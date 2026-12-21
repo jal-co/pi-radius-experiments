@@ -107,8 +107,9 @@ export const colors: Record<string, string> = {
 	"border-edge": alpha(p.fg, 0.08),
 
 	// Focus.
-	"focus-ring": p.blue,
-	"focus-halo": alpha(p.blue, 0.35),
+	// Focus stays neutral (emil-ui-polish §6): a coloured ring clashes with the interface.
+	"focus-ring": p.gray800,
+	"focus-halo": alpha(p.fg, 0.18),
 	"focus-halo-negative": alpha(p.red, 0.35),
 
 	// Text.

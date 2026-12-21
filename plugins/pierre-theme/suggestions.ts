@@ -57,15 +57,15 @@ ${popup} {
 	max-inline-size: none;
 	max-block-size: min(50vh, 420px);
 	padding: 6px;
-	border: 1px solid var(--semantic-color-border-edge);
-	border-radius: 20px;
+	border: 0;
+	border-radius: 24px;
 	background: color-mix(in oklab, var(--semantic-color-background-surface) 70%, var(--semantic-color-background-fill-secondary));
-	box-shadow: 0 16px 40px -16px rgb(0 0 0 / 0.6);
+	box-shadow: var(--jalco-elev-float);
 }
 ${popup} [role="option"] {
 	justify-content: flex-start;
 	gap: 10px;
-	border-radius: 12px;
+	border-radius: 18px; /* 24 − 6 padding: concentric */
 	padding-block: 8px;
 }
 /* T3's rows: the name in bold, its description right after it in the secondary colour. */

@@ -23,7 +23,7 @@ export function surfacesSheet(): string {
 /* ---- Your messages: a soft bubble, the time tucked into its corner. ---- */
 [data-transcript-user] > :first-child {
 	padding: 10px 14px;
-	border: 1px solid var(--semantic-color-border-edge);
+	box-shadow: var(--jalco-elev);
 	border-radius: 18px;
 	background: ${RAISED};
 }
@@ -39,15 +39,16 @@ export function surfacesSheet(): string {
 }
 [data-transcript] article[data-status],
 [data-transcript] [data-reveal-border] {
-	border: 1px solid var(--semantic-color-border-edge);
+	border: 0;
 	border-radius: 14px;
 	background: ${RAISED};
-	transition: border-color 140ms ease-out, background-color 140ms ease-out;
+	box-shadow: var(--jalco-elev);
+	transition: box-shadow 150ms ease-out;
 }
 @media (hover: hover) {
 	[data-transcript] article[data-status]:hover,
 	[data-transcript] [data-reveal-border]:hover {
-		border-color: color-mix(in srgb, var(--semantic-color-text-primary) 16%, transparent);
+		box-shadow: var(--jalco-elev-hover);
 	}
 }
 
@@ -80,7 +81,7 @@ export function surfacesSheet(): string {
 
 /* ---- The sidebar: rounder rows, a filled New, quieter times. ---- */
 [data-coding-rail] [data-coding-new] {
-	border: 1px solid var(--semantic-color-border-edge);
+	box-shadow: var(--jalco-elev);
 	border-radius: 10px;
 	background: ${RAISED};
 }
@@ -111,7 +112,7 @@ export function surfacesSheet(): string {
 }
 [data-account] {
 	padding-inline: 10px;
-	border: 1px solid var(--semantic-color-border-edge);
+	box-shadow: var(--jalco-elev);
 	border-radius: 999px;
 	color: var(--semantic-color-text-primary);
 	background: ${RAISED};

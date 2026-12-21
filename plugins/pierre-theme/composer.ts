@@ -11,7 +11,7 @@
 
 /** Room at the card's sides, and Send's size: the pickers stand just before Send. */
 const INSET = 8;
-const SEND = 34;
+const SEND = 32;
 
 /** The composer's stylesheet, for every scheme. */
 export function composerSheet(): string {
@@ -36,16 +36,13 @@ ${card}::before {
 	grid-column: 1;
 	z-index: -1;
 	background: color-mix(in oklab, var(--semantic-color-background-surface) 70%, var(--semantic-color-background-fill-secondary));
-	border: 1px solid var(--semantic-color-border-edge);
-	border-radius: 20px;
-	box-shadow:
-		inset 0 1px 0 0 color-mix(in srgb, var(--semantic-color-text-primary) 4%, transparent),
-		0 2px 6px -2px rgb(0 0 0 / 0.35),
-		0 16px 36px -16px rgb(0 0 0 / 0.55);
-	transition: border-color 160ms ease-out;
+	/* Concentric with Send: 8px inset + Send's 16px radius (emil-surfaces §1). */
+	border-radius: ${INSET + SEND / 2}px;
+	box-shadow: var(--jalco-elev-float);
+	transition: box-shadow 150ms ease-out;
 }
 ${card}:focus-within::before {
-	border-color: color-mix(in srgb, var(--semantic-color-text-primary) 16%, transparent);
+	box-shadow: var(--jalco-elev-focus);
 }
 
 /* The notices over the field. */
@@ -168,7 +165,7 @@ ${card} [data-composer-send] {
 	background: var(--semantic-color-background-fill-primary);
 	color: var(--semantic-color-text-on-primary-fill);
 	border: 0;
-	transition: background-color 140ms ease-out, transform 120ms ease-out;
+	transition: background-color 150ms ease-out, transform 150ms ease-out;
 }
 ${card} [data-composer-send] svg {
 	color: inherit;
@@ -179,7 +176,7 @@ ${card} [data-composer-send] svg {
 	}
 }
 ${card} [data-composer-send]:not(:disabled):active {
-	transform: scale(0.94);
+	transform: scale(0.97);
 	background: var(--semantic-color-background-fill-primary-active);
 }
 ${card} [data-composer-send]:disabled {

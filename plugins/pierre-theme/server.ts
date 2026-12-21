@@ -4,6 +4,7 @@
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { PageHeadScripts } from "@earendil-works/pi-roam/v1/server";
 import { composerSheet } from "./composer.ts";
+import { craftSheet } from "./craft.ts";
 import { MODEL_LOGO_SCRIPT, modelLogoSheet } from "./model-logos.ts";
 import { pierreSheet } from "./palette.ts";
 import { SUGGESTIONS_SCRIPT, suggestionsSheet } from "./suggestions.ts";
@@ -14,7 +15,7 @@ import { surfacesSheet } from "./surfaces.ts";
 const SCRIPT = `(() => {
 	try {
 		const sheet = new CSSStyleSheet();
-		sheet.replaceSync(${JSON.stringify(pierreSheet() + composerSheet() + modelLogoSheet() + suggestionsSheet() + surfacesSheet() + stepsFoldSheet())});
+		sheet.replaceSync(${JSON.stringify(pierreSheet() + craftSheet() + composerSheet() + modelLogoSheet() + suggestionsSheet() + surfacesSheet() + stepsFoldSheet())});
 		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 	} catch {}
 })();`;
