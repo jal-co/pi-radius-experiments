@@ -205,7 +205,7 @@ export function stepsFoldSheet(): string {
 }
 [data-row-key][data-jalco-in] > :first-child {
 	margin-inline-start: 6px;
-	padding-inline-start: 14px;
+	padding-inline-start: 8px;
 	border-inline-start: 1px solid var(--semantic-color-border-secondary);
 	font: var(--semantic-typography-ui-secondary);
 	color: var(--semantic-color-text-secondary);
@@ -217,13 +217,17 @@ export function stepsFoldSheet(): string {
 [data-row-key^="th:"][data-jalco-in] {
 	display: none !important;
 }
-[data-row-key][data-jalco-in] :where(button, summary, [data-open]) {
-	background: transparent !important;
+/* One highlight per row: the line's own (its ::before, Pi Roam's), kept inside the guide line and the row. */
+[data-row-key][data-jalco-in] > :first-child > button {
+	padding-inline: 6px;
 }
-@media (hover: hover) {
-	[data-row-key][data-jalco-in] button:hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover) !important;
-	}
+[data-row-key][data-jalco-in] > :first-child > button::before {
+	inset: 4px 0 !important;
+	border-radius: 8px;
+}
+[data-row-key][data-jalco-in] > :first-child > button:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
 }
 [data-row-key][data-jalco-in] code {
 	color: var(--semantic-color-text-secondary);

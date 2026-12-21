@@ -55,13 +55,16 @@ export function surfacesSheet(): string {
 /* ---- Run lines: a quiet pill on hover; a settled one leads with a hammer ("Used 2 tools"). ---- */
 [data-transcript-activity] {
 	position: relative;
-	border-radius: 8px;
-	transition: background-color 120ms ease-out, box-shadow 120ms ease-out;
 }
+/* Its hover is the line's own (Pi Roam's ::before): rounder, no second fill of ours. */
+[data-transcript-activity]::before {
+	border-radius: 8px;
+}
+/* A settled line's ::before is its hammer, so its hover is a fill of its own. */
 @media (hover: hover) {
-	[data-transcript-activity]:hover {
+	[data-transcript-activity][data-value="done"]:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
-		box-shadow: 0 0 0 6px var(--semantic-color-background-fill-ghost-neutral-hover);
+		border-radius: 8px;
 	}
 }
 [data-transcript-activity][data-value="done"] {
@@ -80,6 +83,10 @@ export function surfacesSheet(): string {
 }
 
 /* ---- The sidebar: rounder rows, a filled New, quieter times. ---- */
+/* Room above New, so it never sits against the window's top edge or the desktop app's bar. */
+[data-coding-rail] [data-coding-rail-actions] {
+	padding-block-start: 6px;
+}
 [data-coding-rail] [data-coding-new] {
 	box-shadow: var(--jalco-elev);
 	border-radius: 10px;
@@ -122,8 +129,7 @@ export function surfacesSheet(): string {
 }
 
 @media (prefers-reduced-motion: reduce) {
-	[data-transcript] article[data-status],
-	[data-transcript-activity] {
+	[data-transcript] article[data-status] {
 		transition: none;
 	}
 }
