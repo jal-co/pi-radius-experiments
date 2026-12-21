@@ -11,63 +11,107 @@
 export const STEPS_FOLD_SCRIPT = `(() => {
 	const FOLD = "data-jalco-fold";
 	const HIDDEN = "data-jalco-folded";
+	const INSIDE = "data-jalco-in";
 	const chosen = new Map();
-	const isStep = (row) => /^(s|th):/.test(row.getAttribute("data-row-key") || "");
-	const isLive = (row) => /^act:/.test(row.getAttribute("data-row-key") || "") || row.querySelector("[data-active]") !== null;
-	const label = (steps, thoughts) => {
-		if (steps === 0) return thoughts === 1 ? "Thought" : "Thought " + thoughts + " times";
-		return "Used " + steps + (steps === 1 ? " tool" : " tools");
+	const keyOf = (row) => row.getAttribute("data-row-key") || "";
+	const isStep = (row) => /^(s|th):/.test(keyOf(row));
+	const isUser = (row) => row.querySelector("[data-transcript-user]") !== null;
+	const isLive = (row) => /^act:/.test(keyOf(row)) || row.querySelector("[data-active]") !== null;
+	// What a step did, from its verb: the noun it counts, or none (a thought).
+	const NOUNS = { "ran a script": ["ran", "script", "scripts"], ran: ["ran", "command", "commands"], read: ["read", "file", "files"], wrote: ["wrote", "file", "files"], edited: ["edited", "file", "files"] };
+	const verbOf = (row) => {
+		const el = row.querySelector("[class*=rows_verb]");
+		return ((el && el.textContent) || "").trim().toLowerCase();
+	};
+	const summary = (steps) => {
+		const counts = new Map();
+		let other = 0;
+		let n = 0;
+		for (const row of steps) {
+			if (keyOf(row).startsWith("th:")) continue;
+			n++;
+			const verb = verbOf(row);
+			const noun = NOUNS[verb];
+			if (!noun) {
+				other++;
+				continue;
+			}
+			const id = noun.join(" ");
+			counts.set(id, { noun, count: ((counts.get(id) || {}).count || 0) + 1 });
+		}
+		const parts = [];
+		const byVerb = new Map();
+		for (const { noun, count } of counts.values()) {
+			const words = count === 1 ? "a " + noun[1] : count + " " + noun[2];
+			if (byVerb.has(noun[0])) byVerb.get(noun[0]).push(words);
+			else byVerb.set(noun[0], [words]);
+		}
+		for (const [verb, words] of byVerb) parts.push(verb + " " + words.join(" and "));
+		if (other > 0) parts.push("used " + (other === 1 ? "a tool" : other + " tools"));
+		if (parts.length === 0) return "Thought";
+		const text = parts.join(", ");
+		return text[0].toUpperCase() + text.slice(1) + " · " + n + (n === 1 ? " step" : " steps");
+	};
+	const liveText = (steps) => {
+		const running = [...steps].reverse().find((r) => r.querySelector("[data-active]"));
+		const t = running ? (running.textContent || "").trim() : "";
+		return t ? t.replace(/\\s+/g, " ").slice(0, 140) : "Working…";
 	};
 	const pass = () => {
-		const seen = new Set();
+		const keep = new Set();
 		for (const list of new Set([...document.querySelectorAll("[data-row-key]")].map((r) => r.parentElement))) {
 			const rows = [...list.children].filter((el) => el.hasAttribute("data-row-key"));
-			let i = 0;
-			while (i < rows.length) {
-				if (!isStep(rows[i])) {
-					rows[i].removeAttribute(HIDDEN);
-					i++;
-					continue;
-				}
-				const group = [];
-				while (i < rows.length && isStep(rows[i])) group.push(rows[i++]);
-				const next = rows[i];
-				const live = group.some(isLive) || (next !== undefined && isLive(next));
-				const key = group[0].getAttribute("data-row-key");
-				seen.add(key);
-				const steps = group.filter((r) => r.getAttribute("data-row-key").startsWith("s:")).length;
-				const thoughts = group.length - steps;
-				const open = chosen.has(key) ? chosen.get(key) : live;
-				let fold = group[0].previousElementSibling;
+			// Turns: the rows between two of your messages.
+			const turns = [[]];
+			for (const row of rows) {
+				if (isUser(row)) turns.push([]);
+				else turns[turns.length - 1].push(row);
+			}
+			for (const turn of turns) {
+				const steps = turn.filter(isStep);
+				if (steps.length === 0) continue;
+				const key = keyOf(steps[0]);
+				keep.add(key);
+				const live = turn.some(isLive);
+				const open = chosen.get(key) === true;
+				let fold = steps[0].previousElementSibling;
 				if (!fold || fold.getAttribute(FOLD) !== key) {
 					// A row of the list's own look (its class: the column's padding), holding the fold's button.
 					fold = document.createElement("div");
-					fold.className = group[0].className;
+					fold.className = steps[0].className;
 					fold.setAttribute(FOLD, key);
 					const button = document.createElement("button");
 					button.type = "button";
+					const words = document.createElement("span");
+					button.append(words);
 					button.addEventListener("click", () => {
 						chosen.set(fold.getAttribute(FOLD), button.getAttribute("aria-expanded") !== "true");
 						pass();
 					});
 					fold.append(button);
-					list.insertBefore(fold, group[0]);
+					list.insertBefore(fold, steps[0]);
 				}
 				const button = fold.firstElementChild;
-				const text = label(steps, thoughts);
-				if (button.textContent !== text) button.textContent = text;
+				const text = live && !open ? liveText(steps) : summary(steps);
+				if (button.firstElementChild.textContent !== text) button.firstElementChild.textContent = text;
 				button.setAttribute("aria-expanded", String(open));
 				if (live) fold.setAttribute("data-live", "");
 				else fold.removeAttribute("data-live");
-				for (const row of group) {
-					if (open) row.removeAttribute(HIDDEN);
-					else row.setAttribute(HIDDEN, "");
+				for (const row of steps) {
+					if (open) {
+						row.removeAttribute(HIDDEN);
+						row.setAttribute(INSIDE, "");
+					} else {
+						row.setAttribute(HIDDEN, "");
+						row.removeAttribute(INSIDE);
+					}
 				}
 			}
+			for (const row of rows) if (!isStep(row)) row.removeAttribute(HIDDEN), row.removeAttribute(INSIDE);
 		}
 		for (const fold of document.querySelectorAll("[" + FOLD + "]")) {
 			const next = fold.nextElementSibling;
-			if (!seen.has(fold.getAttribute(FOLD)) || !next || next.getAttribute("data-row-key") !== fold.getAttribute(FOLD)) fold.remove();
+			if (!keep.has(fold.getAttribute(FOLD)) || !next || keyOf(next) !== fold.getAttribute(FOLD)) fold.remove();
 		}
 	};
 	let queued = false;
@@ -81,7 +125,7 @@ export const STEPS_FOLD_SCRIPT = `(() => {
 	};
 	const start = () => {
 		pass();
-		new MutationObserver(later).observe(document.body, { childList: true, subtree: true });
+		new MutationObserver(later).observe(document.body, { childList: true, subtree: true, characterData: true });
 	};
 	if (document.body) start();
 	else document.addEventListener("DOMContentLoaded", start, { once: true });
@@ -136,6 +180,55 @@ export function stepsFoldSheet(): string {
 [data-jalco-fold] > button[aria-expanded="true"]::after {
 	rotate: 90deg;
 }
+[data-jalco-fold] > button > span {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+/* The run going on: its newest step on the line, the hammer pulsing. */
+[data-jalco-fold][data-live] > button {
+	color: var(--semantic-color-text-primary);
+}
+[data-jalco-fold][data-live] > button::before {
+	animation: jalco-fold-pulse 1.2s ease-in-out infinite;
+}
+@keyframes jalco-fold-pulse {
+	50% {
+		opacity: 0.35;
+	}
+}
+
+/* Unfolded: a tight list on a guide line, as T3's. */
+[data-row-key][data-jalco-in] {
+	padding-block: 0 !important;
+}
+[data-row-key][data-jalco-in] > :first-child {
+	margin-inline-start: 6px;
+	padding-inline-start: 14px;
+	border-inline-start: 1px solid var(--semantic-color-border-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	color: var(--semantic-color-text-secondary);
+}
+[data-row-key][data-jalco-in] > :first-child button {
+	min-block-size: 30px;
+}
+/* Thoughts stay out of the unfolded list (a list of what was done, as T3's); the Steps pane has them. */
+[data-row-key^="th:"][data-jalco-in] {
+	display: none !important;
+}
+[data-row-key][data-jalco-in] :where(button, summary, [data-open]) {
+	background: transparent !important;
+}
+@media (hover: hover) {
+	[data-row-key][data-jalco-in] button:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover) !important;
+	}
+}
+[data-row-key][data-jalco-in] code {
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.92em;
+}
 @media (hover: hover) {
 	[data-jalco-fold] > button:hover {
 		color: var(--semantic-color-text-primary);
@@ -151,6 +244,9 @@ export function stepsFoldSheet(): string {
 	[data-jalco-fold] > button,
 	[data-jalco-fold] > button::after {
 		transition: none;
+	}
+	[data-jalco-fold][data-live] > button::before {
+		animation: none;
 	}
 }
 `;
