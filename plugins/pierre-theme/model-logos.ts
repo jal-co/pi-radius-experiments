@@ -78,7 +78,20 @@ export const MODEL_LOGO_SCRIPT = `(() => {
 		if (maker === undefined) delete option.dataset.jalcoLogo;
 		else if (option.dataset.jalcoLogo !== maker) option.dataset.jalcoLogo = maker;
 	};
+	const levels = { off: 0, minimal: 1, low: 2, medium: 3, high: 4, xhigh: 5 };
+	const markLevel = (trigger) => {
+		const first = trigger.querySelector("span > span");
+		const text = ((first ? first.textContent : trigger.textContent) || "").trim().toLowerCase();
+		const level = levels[text];
+		if (level === undefined) {
+			delete trigger.dataset.jalcoLevel;
+			return;
+		}
+		if (trigger.dataset.jalcoLevel !== String(level)) trigger.dataset.jalcoLevel = String(level);
+		if (trigger.title !== "Thinking: " + text) trigger.title = "Thinking: " + text;
+	};
 	const pass = () => {
+		for (const trigger of document.querySelectorAll("[data-composer-footer] [data-providers-thinking]")) markLevel(trigger);
 		for (const name of document.querySelectorAll("[data-providers-model-trigger] [data-providers-name]")) mark(name);
 		for (const option of document.querySelectorAll("[role=option][data-providers-model]")) markOption(option);
 	};
@@ -110,6 +123,49 @@ function svgUrl(logo: Logo): string {
 	return `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 }
 
+/** The thinking level's bars: five of rising height, as many lit as the level (off: none, xhigh: all). */
+const BARS = 5;
+const BAR_W = 3;
+const BAR_GAP = 2;
+const BAR_H = [5, 7, 9, 11, 13] as const;
+
+function barsSheet(): string {
+	const trigger = "[data-composer-footer] [data-providers-thinking][data-jalco-level]";
+	const width = BARS * BAR_W + (BARS - 1) * BAR_GAP;
+	const height = BAR_H[BARS - 1];
+	const lit = "currentColor";
+	const dim = "color-mix(in srgb, currentColor 22%, transparent)";
+	const layer = (color: string) => `linear-gradient(${color}, ${color})`;
+	const positions = BAR_H.map((_, i) => `${i * (BAR_W + BAR_GAP)}px 100%`).join(", ");
+	const sizes = BAR_H.map((h) => `${BAR_W}px ${h}px`).join(", ");
+	const levels = Array.from({ length: BARS + 1 }, (_, level) => {
+		const images = BAR_H.map((_, i) => layer(i < level ? lit : dim)).join(", ");
+		return `${trigger}[data-jalco-level="${level}"]::before { background-image: ${images}; }`;
+	}).join("\n");
+	return `
+/* The level's words take no room (they stay for screen readers); the bars stand in their place. */
+${trigger} > span {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}
+${trigger}::before {
+	content: "";
+	display: inline-block;
+	inline-size: ${width}px;
+	block-size: ${height}px;
+	background-repeat: no-repeat;
+	background-position: ${positions};
+	background-size: ${sizes};
+	border-radius: 1px;
+}
+${levels}
+`;
+}
+
 /** The stylesheet: the logo before a marked name, the short name in place of the long one, the provider's label gone. */
 export function modelLogoSheet(): string {
 	const name = "[data-providers-model-trigger] [data-providers-name]";
@@ -122,7 +178,7 @@ export function modelLogoSheet(): string {
 			return `${name}${at}, ${option}${at} { mask-image: ${svgUrl(logo)}; }`;
 		})
 		.join("\n");
-	return `
+	return `${barsSheet()}
 ${name}[data-jalco-logo]::before {
 	content: "";
 	display: inline-block;
