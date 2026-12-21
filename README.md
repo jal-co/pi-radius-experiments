@@ -1,0 +1,16 @@
+# pi-radius-experiments
+
+Justin's Pi Roam plugins and experiments.
+
+| Plugin | Folder | What it does |
+| --- | --- | --- |
+| `jalco.pierre` | `plugins/pierre-theme/` | Pierre Dark theme (Rex's palette), the redone composer, maker logos in the model picker |
+| `jalco.ask` | `plugins/ask/` | Asking primitives for agents: `questions`, `confirm`, `select`, `input`, with the form above the composer |
+
+Each folder under `plugins/` is one plugin, installed into Pi Roam as a folder source:
+
+```sh
+pi-roam plugin install ~/dev/pi-radius-experiments/plugins/<folder>
+```
+
+Edit, then Apply on the Plugins page (or `pi-roam apply`) and reload.
