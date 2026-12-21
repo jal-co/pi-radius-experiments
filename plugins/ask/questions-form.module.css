@@ -1,0 +1,249 @@
+/* The Questions form: tabs, options with descriptions, a preview beside them, a quiet footer. */
+
+.form {
+	min-inline-size: 0;
+}
+
+.title {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-emphasis);
+}
+
+.why {
+	margin: 0;
+	white-space: pre-wrap;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.tabs {
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.tab {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small, 6px);
+	white-space: nowrap;
+}
+
+.dot {
+	inline-size: 6px;
+	block-size: 6px;
+	border-radius: 50%;
+	background: var(--semantic-color-border-primary);
+	transition: background-color 150ms ease-out;
+}
+
+.dot[data-answered] {
+	background: var(--semantic-color-background-fill-selected);
+}
+
+.panel {
+	padding-block-start: var(--semantic-dimension-space-padding-medium);
+}
+
+.question {
+	margin: 0;
+	font: var(--semantic-typography-ui-primary);
+	font-weight: var(--semantic-font-weight-ui-selected);
+	overflow-wrap: anywhere;
+	text-wrap: pretty;
+}
+
+.hint {
+	margin: 0;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.body {
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-medium);
+	grid-template-columns: minmax(0, 1fr);
+}
+
+.body[data-previews] {
+	grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+	align-items: start;
+}
+
+@container (max-width: 560px) {
+	.body[data-previews] {
+		grid-template-columns: minmax(0, 1fr);
+	}
+}
+
+.options {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+}
+
+.option {
+	align-items: flex-start;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border-radius: var(--semantic-dimension-radius-medium);
+	cursor: pointer;
+	transition: background-color 120ms ease-out;
+}
+
+@media (hover: hover) {
+	.option:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.optionText {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	min-inline-size: 0;
+}
+
+.optionLabel {
+	overflow-wrap: anywhere;
+}
+
+.optionDescription {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.preview {
+	min-block-size: 3lh;
+	max-block-size: 420px;
+	overflow: auto;
+	padding: var(--semantic-dimension-space-padding-medium);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-surface);
+	font-size: 0.925em;
+}
+
+.preview :where(pre) {
+	margin: 0;
+}
+
+.link {
+	align-self: flex-start;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	cursor: pointer;
+}
+
+@media (hover: hover) {
+	.link:hover {
+		color: var(--semantic-color-text-primary);
+	}
+}
+
+.footer {
+	display: flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-small);
+	flex-wrap: wrap;
+}
+
+.grow {
+	flex: 1;
+}
+
+.error {
+	margin: 0;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+.reviewRow {
+	display: flex;
+	flex-direction: column;
+	gap: 2px;
+	inline-size: 100%;
+	padding: var(--semantic-dimension-space-padding-small) var(--semantic-dimension-space-padding-medium);
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: none;
+	color: inherit;
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.reviewRow[data-static] {
+	cursor: default;
+	padding-inline: 0;
+}
+
+@media (hover: hover) {
+	.reviewRow:not([data-static]):hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.reviewQuestion {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	overflow-wrap: anywhere;
+}
+
+.reviewAnswer {
+	overflow-wrap: anywhere;
+}
+
+.reviewAnswer[data-missing] {
+	color: var(--semantic-color-text-warning);
+}
+
+.reviewNote {
+	color: var(--semantic-color-text-secondary);
+}
+
+.summary {
+	padding-block-start: var(--semantic-dimension-space-padding-small);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.dot,
+	.option {
+		transition: none;
+	}
+}
+
+/* The form in the dock, above the composer: a raised panel that scrolls past most of the window's height. */
+.docked {
+	max-block-size: min(70vh, 720px);
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: var(--semantic-dimension-space-padding-large) var(--semantic-dimension-space-padding-x-large);
+	border: var(--semantic-dimension-border-width-small) solid var(--semantic-color-border-primary);
+	border-radius: var(--semantic-dimension-radius-large);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	animation: dock-in 180ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+@keyframes dock-in {
+	from {
+		opacity: 0;
+		transform: translateY(6px);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.docked {
+		animation: none;
+	}
+}
+
+/* The card's line while its form stands in the dock. */
+.away {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

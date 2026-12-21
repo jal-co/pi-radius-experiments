@@ -1,0 +1,42 @@
+/*
+ * The dock (as the transcript's own, `transcript/dock.module.css`): the area below the list, 8px between its parts, its
+ * foot the room below the composer to the window's edge. With the slot for open questions first.
+ */
+.dock {
+	--dock-room: var(--semantic-dimension-space-padding-x-large);
+
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	padding-block-end: max(
+		calc(var(--dock-room) - var(--semantic-dimension-space-padding-small)),
+		var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px))
+	);
+}
+
+@container (inline-size <= 42rem) {
+	@media (pointer: coarse) {
+		.dock {
+			--dock-room: var(--semantic-dimension-space-padding-xx-large);
+		}
+	}
+}
+
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	.dock:has([data-composer][data-keyboard-up] [data-composer-field]:focus-within) {
+		padding-block-end: 0;
+	}
+}
+
+/* Empty while nothing waits: no gap for it. */
+.slot {
+	display: flex;
+	flex-direction: column;
+	gap: var(--semantic-dimension-space-gap-small);
+	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+}
+
+.slot:empty {
+	display: none;
+}
