@@ -6,17 +6,18 @@ import { PageHeadScripts } from "@earendil-works/pi-roam/v1/server";
 import { composerSheet } from "./composer.ts";
 import { MODEL_LOGO_SCRIPT, modelLogoSheet } from "./model-logos.ts";
 import { pierreSheet } from "./palette.ts";
+import { SUGGESTIONS_SCRIPT, suggestionsSheet } from "./suggestions.ts";
 
 /** The head script: the sheet, adopted after the document's own (so it wins over the brand's dark tokens). */
 const SCRIPT = `(() => {
 	try {
 		const sheet = new CSSStyleSheet();
-		sheet.replaceSync(${JSON.stringify(pierreSheet() + composerSheet() + modelLogoSheet())});
+		sheet.replaceSync(${JSON.stringify(pierreSheet() + composerSheet() + modelLogoSheet() + suggestionsSheet())});
 		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 	} catch {}
 })();`;
 
 export default defineFacet((_host, self) => {
 	// One contribution per plugin: the sheet's script, then the model logos' marker.
-	self.contribute(PageHeadScripts, { source: `${SCRIPT}\n${MODEL_LOGO_SCRIPT}`, when: "always" });
+	self.contribute(PageHeadScripts, { source: `${SCRIPT}\n${MODEL_LOGO_SCRIPT}\n${SUGGESTIONS_SCRIPT}`, when: "always" });
 });

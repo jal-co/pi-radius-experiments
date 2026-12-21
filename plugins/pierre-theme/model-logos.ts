@@ -143,14 +143,12 @@ function barsSheet(): string {
 		return `${trigger}[data-jalco-level="${level}"]::before { background-image: ${images}; }`;
 	}).join("\n");
 	return `
-/* The level's words take no room (they stay for screen readers); the bars stand in their place. */
-${trigger} > span {
-	position: absolute;
-	inline-size: 1px;
-	block-size: 1px;
-	overflow: hidden;
-	clip-path: inset(50%);
-	white-space: nowrap;
+/* The bars before the level's word (T3's icon, then "High"). */
+${trigger} {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	text-transform: capitalize;
 }
 ${trigger}::before {
 	content: "";

@@ -4,19 +4,24 @@
 // slot first. The form finds the slot from its card (`useDockSlot`), so the dock needs to know nothing of requests.
 
 import { type TranscriptDockProps, TranscriptColumn } from "@earendil-works/pi-roam/v1/web/transcript";
-import { type RefObject, useLayoutEffect, useState } from "react";
+import { Children, type RefObject, useLayoutEffect, useState } from "react";
 import styles from "./dock.module.css";
 
 /** The slot's attribute. */
 const SLOT = "data-jalco-ask-slot";
 
-/** `TranscriptDock`'s implementation: the slot, then `children`, in the conversation's column. */
+/**
+ * `TranscriptDock`'s implementation: `children` in the conversation's column, the slot right above the last of them
+ * (the composer, after the subagents' line), so what stands in it sits on the composer as T3's asks do.
+ */
 export function AskDock({ children }: TranscriptDockProps) {
+	const parts = Children.toArray(children);
+	const slot = <div className={styles.slot} key="jalco-ask-slot" {...{ [SLOT]: "" }} />;
+	const at = Math.max(parts.length - 1, 0);
 	return (
 		<TranscriptColumn>
 			<div className={styles.dock} data-main-foot="">
-				<div className={styles.slot} {...{ [SLOT]: "" }} />
-				{children}
+				{[...parts.slice(0, at), slot, ...parts.slice(at)]}
 			</div>
 		</TranscriptColumn>
 	);

@@ -11,7 +11,7 @@
 
 /** Room at the card's sides, and Send's size: the pickers stand just before Send. */
 const INSET = 8;
-const SEND = 32;
+const SEND = 34;
 
 /** The composer's stylesheet, for every scheme. */
 export function composerSheet(): string {
@@ -37,7 +37,7 @@ ${card}::before {
 	z-index: -1;
 	background: color-mix(in oklab, var(--semantic-color-background-surface) 70%, var(--semantic-color-background-fill-secondary));
 	border: 1px solid var(--semantic-color-border-edge);
-	border-radius: 18px;
+	border-radius: 20px;
 	box-shadow:
 		inset 0 1px 0 0 color-mix(in srgb, var(--semantic-color-text-primary) 4%, transparent),
 		0 2px 6px -2px rgb(0 0 0 / 0.35),
@@ -62,7 +62,11 @@ ${field} {
 ${field} > [role="presentation"] {
 	grid-row: 2;
 	grid-column: 1;
-	margin: 6px ${INSET}px 0;
+	margin: 10px ${INSET}px 4px;
+}
+/* A roomier field: two lines before it grows. */
+${field} [data-message] {
+	min-block-size: calc(2lh + 12px);
 }
 ${field} [data-message] {
 	padding-inline: 8px;
@@ -82,8 +86,9 @@ ${field} > :last-child {
 ${field} > :last-child > * {
 	pointer-events: auto;
 }
+/* Attach beside Send at the end (T3's order: pickers start, Attach and Send end). */
 ${card} [data-composer-attach] {
-	margin-inline-end: auto;
+	margin-inline-end: 0;
 }
 
 /*
@@ -97,15 +102,15 @@ ${footer}:not(:has([data-composer-figures], [data-sessions-location])),
 ${footer}:has([data-composer-figures], [data-sessions-location]) > :first-child {
 	grid-row: 3;
 	grid-column: 1;
-	justify-self: end;
+	justify-self: start;
 	align-self: center;
 	z-index: 1;
 	display: flex;
 	align-items: center;
-	gap: 0;
+	gap: 2px;
 	min-inline-size: 0;
-	max-inline-size: calc(100% - ${INSET * 2 + SEND * 2 + 16}px);
-	margin: 0 ${INSET + SEND + 6}px ${INSET}px 0;
+	max-inline-size: calc(100% - ${INSET * 2 + SEND * 2 + 24}px);
+	margin: 0 0 ${INSET}px ${INSET}px;
 	padding: 0;
 }
 ${footer}:has([data-composer-figures], [data-sessions-location]) > :last-child {
@@ -130,8 +135,23 @@ ${footer} [data-providers-model-trigger],
 ${footer} [data-providers-thinking] {
 	border-radius: 999px;
 }
+${footer} [data-providers-model-trigger],
 ${footer} [data-providers-thinking] {
-	padding-inline: 6px 8px;
+	gap: 6px;
+	padding-inline: 8px 6px;
+	color: var(--semantic-color-text-primary);
+}
+${footer} [data-providers-model-trigger]::after,
+${footer} [data-providers-thinking]::after {
+	content: "";
+	position: static;
+	inset: auto;
+	display: inline-block;
+	flex: none;
+	inline-size: 12px;
+	block-size: 12px;
+	background-color: var(--semantic-color-text-secondary);
+	mask: url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')}") center / contain no-repeat;
 }
 
 /* Attach and Stop: round, quiet. */
