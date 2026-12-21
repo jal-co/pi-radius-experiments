@@ -117,6 +117,20 @@ export function surfacesSheet(): string {
 [data-pane-tab][data-active] {
 	background: var(--semantic-color-background-fill-secondary);
 }
+/* One pane alone: nothing to tell apart, so no focused-pane mark and no filled tab. */
+[data-pane-tabs][data-pane-solo] [data-pane-tab]::before {
+	opacity: 0;
+}
+[data-pane-tabs][data-pane-solo] [data-pane-tab][data-active] {
+	background: transparent;
+}
+
+/* Jump to the newest: a round raised button, as the composer's. */
+[data-transcript-to-end] [data-icon-button] {
+	border-radius: 999px !important;
+	background: ${RAISED} !important;
+	box-shadow: var(--jalco-elev-float);
+}
 [data-account] {
 	padding-inline: 10px;
 	box-shadow: var(--jalco-elev);
