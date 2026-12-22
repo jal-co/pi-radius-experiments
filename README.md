@@ -1,8 +1,8 @@
 # pi-roam-stuff
 
-Plugins I made for [Pi Roam](https://pi.dev/roam), Earendil's app for working with coding agents, to make it feel like my
-terminal setup: a command center over my Linear issues and agents, a darker theme, and small things I missed while using
-it all day.
+Plugins I made or use (with modifications) for [Pi Roam](https://pi.dev/roam), Earendil's app for working with coding
+agents, to make it feel like my terminal setup: a command center over my Linear issues and agents, a darker theme, and
+small things I missed while using it all day.
 
 They are built for one person's setup and change often. Take what is useful; expect rough edges.
 
