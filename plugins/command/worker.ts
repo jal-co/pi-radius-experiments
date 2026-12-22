@@ -12,6 +12,8 @@ import {
 	opt,
 	type RequestId,
 	SessionId,
+	SessionRequests,
+	SessionRequestWrites,
 	sessionOf,
 	str,
 	ThingsList,
@@ -26,9 +28,10 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
+import { coveredBy, wordsOf } from "./approvals.ts";
 import { openFriction } from "./friction.ts";
 import { historyOf } from "./history.ts";
-import { Board, BoardKind, Dispatch, Followed, Goal, Fix, Friction, FrictionKind, isLaunched, Issue, Launched, Probed, Record, Reopened, Report, Settled, Teardown } from "./contract.ts";
+import { ApprovalAsk, Board, BoardKind, Dispatch, Followed, Goal, Fix, Friction, FrictionKind, isLaunched, Issue, Launched, Probed, Record, Reopened, Report, Settled, Teardown } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -208,6 +211,89 @@ export default defineFacet((_host, self) => {
 					const board = await chord(async (ctx) => until((await opened(here, "read", ctx)).board.board, () => true, ctx), context);
 					return answered({ tasks: historyOf(board, query, limit) });
 				},
+			}),
+			defineTool({
+				name: "ask-approval",
+				description:
+					"For a task launched from Command: asks Justin's yes to push, open a PR, merge or publish, once, on a card he can " +
+					"answer in this chat, the board's Inbox or Command. `ask` one plain sentence that stands alone (\"Push the login fix and " +
+					"open its PR?\"), `commits` those it covers, `about` what he needs to decide. Ask this way, never in your answer's " +
+					"text. Answers `status`: approved (he said yes already: go on), waiting (asked before) or asked; then end your turn, " +
+					"or do what doesn't need it. His answer arrives here by itself.",
+				parameters: obj({ ask: str({ min: 1, max: 300 }), about: opt(str({ max: 1000 })), commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })) }),
+				structuredOutputSchema: obj({ status: oneOf("approved", "waiting", "asked"), id: str(), detail: opt(str()) }),
+				execute: async ({ ask, about, commits }, _api, context) => {
+					const known = await chord(async (ctx) => {
+						const { session, board } = await opened(here, "read", ctx);
+						const now = await until(board.board, () => true, ctx);
+						if (session === now.coordinator || !now.tasks.some((each) => each.session === session && isLaunched(each)))
+							throw invalid("args", "this session isn't a task launched from Command: ask Justin here instead");
+						return coveredBy(now, { session, ask, commits });
+					}, context);
+					if (known) return answered({ status: known.answer ? ("approved" as const) : ("waiting" as const), id: known.id, ...(known.answer ? { detail: wordsOf(known) } : {}) });
+					const input = { ask, ...(about === undefined ? {} : { about }), ...(commits === undefined ? {} : { commits }) };
+					const { request } = await raiseAsAgents(ApprovalAsk, { input, why: "" }, context);
+					await chord(async (ctx) => (await opened(here, "use", ctx)).board.approvalAsked({ id: request, ask, ...(commits === undefined ? {} : { commits }) }, ctx), context);
+					return answered({
+						status: "asked" as const,
+						id: String(request),
+						detail: "End your turn, or do what doesn't need it. A \"Request status update\" with this id means he pressed the card: resolved is his yes, declined is not now. Call approval with the id before you act on any answer.",
+					});
+				},
+			}),
+			defineTool({
+				name: "approval",
+				description:
+					"For a task: where an approval stands (`id`), its card closed once it is answered. When Justin answers in this chat " +
+					"in words instead of on the card, pass `yes` and his exact `words`, so Command knows. Never on your own account.",
+				parameters: obj({ id: str({ max: 200 }), yes: opt(bool()), words: opt(str({ min: 1, max: 500 })) }),
+				structuredOutputSchema: obj({ status: oneOf("approved", "declined", "waiting"), detail: str() }),
+				execute: async ({ id, yes, words }, api, context) =>
+					answered(
+						await chord(async (ctx): Promise<{ readonly status: "approved" | "declined" | "waiting"; readonly detail: string }> => {
+							if (yes !== undefined) {
+								if (words === undefined) throw invalid("args", "quote his words");
+								await (await opened(here, "use", ctx)).board.approvalAnswered({ id, yes, words, call: String(api.taskId) }, ctx);
+							}
+							const { session, board } = await opened(here, "read", ctx);
+							const found = (await until(board.board, () => true, ctx)).approvals?.find((each) => each.id === id && each.session === session);
+							if (found === undefined) throw invalid("args", `this task has no approval ${id}`);
+							if (found.answer === undefined) {
+								// Pressed just now: the board takes it in a moment later.
+								const { status } = await (await ctx.get(SessionRequests, { session })).read({ request: id as RequestId }, ctx);
+								if (status === "resolved") return { status: "approved", detail: wordsOf({ ...found, answer: { yes: true, where: "card", at: 0 } }) };
+								if (status === "declined") return { status: "declined", detail: wordsOf({ ...found, answer: { yes: false, where: "card", at: 0 } }) };
+								return { status: "waiting", detail: "He hasn't answered yet." };
+							}
+							// One he gave unasked has no card.
+							if (!id.startsWith("said:")) await (await ctx.get(SessionRequestWrites, { session })).withdraw({ request: id as RequestId }, ctx);
+							return { status: found.answer.yes ? "approved" : "declined", detail: wordsOf(found) };
+						}, context),
+					),
+			}),
+			defineTool({
+				name: "pass-answer",
+				description:
+					"Command session only: passes on Justin's yes or no to a push, PR, merge or release that he gave here, in his exact " +
+					"`words`. `id` the approval's, from \"Approval asked\" or read's `approvals`. Where the task didn't ask yet: its " +
+					"`session`, `ask` what he approved and the `commits` it covers. The task gets it at once, also while it works.",
+				parameters: obj({
+					id: opt(str({ max: 200 })),
+					session: opt(SessionId),
+					ask: opt(str({ min: 1, max: 300 })),
+					commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })),
+					yes: bool(),
+					words: str({ min: 1, max: 500 }),
+				}),
+				structuredOutputSchema: obj({ detail: str() }),
+				execute: async (args, api, context) =>
+					answered(
+						await chord(async (ctx) => {
+							const { session, board } = await opened(here, "use", ctx);
+							if ((await until((await opened(here, "read", ctx)).board.board, () => true, ctx)).coordinator !== session) throw invalid("args", "only the Command session passes answers on");
+							return board.approvalAnswered({ ...args, call: String(api.taskId) }, ctx);
+						}, context),
+					),
 			}),
 			defineTool({
 				name: "queue-fix",

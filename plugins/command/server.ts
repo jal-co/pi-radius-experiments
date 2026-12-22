@@ -9,13 +9,14 @@ import {
 	forbidden,
 	invalid,
 	type JsonValue,
+	type RequestId,
 	type SessionId,
 	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { makeWorkspace, ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { makeWorkspace, RequestOutcomeOf, ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
@@ -27,6 +28,8 @@ import { CLEAN_UP, cleanedOf } from "./clean-up.ts";
 import { checkoutProbeOf, PROBE } from "./probe.ts";
 import {
 	AllSessions,
+	type Approval,
+	ApprovalAsk,
 	Board,
 	BoardKind,
 	type Checkout,
@@ -49,6 +52,7 @@ import {
 	type Task,
 } from "./contract.ts";
 import { dependencyProblem, goalBrief, isClosed, organize, planOf } from "./goals.ts";
+import { answeredWith, coveredBy, withApproval, wordsOf } from "./approvals.ts";
 import { noted, reviewOf } from "./friction.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
@@ -57,10 +61,10 @@ import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 import { type Run, step as recoveryStep, WAIT } from "./recovery.ts";
 import { broughtBack, workLeft } from "./work-left.ts";
 
-/** Versions 2 to 12 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 13 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 12, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 13, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
@@ -149,7 +153,7 @@ async function readLinear(): Promise<void> {
 }
 
 export default defineFacet((host, facet) => {
-	serveRequestTypes(facet, [Dispatch, Teardown]);
+	serveRequestTypes(facet, [ApprovalAsk, Dispatch, Teardown]);
 	serveSelections(host, [AllSessions]);
 	// The pull requests' sweep and the follow-ups' delivery, while the server runs, as the server.
 	contribute(host, commandPlugin.id("sweeper"), (self) => {
@@ -325,6 +329,29 @@ export default defineFacet((host, facet) => {
 						),
 					ctx,
 				);
+			};
+			const nameOfTask = (session: SessionId) => `${boardNow().tasks.find((each) => each.session === session)?.title ?? "A task"} (session ${session})`;
+			/** Takes in what the person pressed on the open approvals' cards. */
+			const readCards = async (ctx: Ctx): Promise<void> => {
+				for (const { id, session, ask } of (boardNow().approvals ?? []).filter((each) => each.answer === undefined)) {
+					const outcome = await runtime.value.host.root(async (root) => {
+						const held = await root.get(RequestOutcomeOf, { request: id as RequestId });
+						try {
+							return await until(held.outcome, () => true, root);
+						} finally {
+							held.release();
+						}
+					}, ctx);
+					if (outcome.kind === "open") continue;
+					if (outcome.kind !== "resolved" && outcome.kind !== "declined") {
+						// Expired or closed unanswered: it can be asked again.
+						await stored.update((now) => ({ ...now, approvals: (now.approvals ?? []).filter((each) => each.id !== id || each.answer !== undefined) }), ctx);
+						continue;
+					}
+					const yes = outcome.kind === "resolved";
+					await stored.update((now) => answeredWith(now, id, { yes, where: "card", at: Date.now() }), ctx);
+					await notify(`Approval answered on its card: ${yes ? "yes" : "not now"}, for ${nameOfTask(session)}: ${ask}. The task has it; don't pass it on.`, `command-approval-answered:${id}`, ctx);
+				}
 			};
 			/** Looks at the tasks' runs: one that failed on a passing error is restarted once, any other is told to Command. */
 			const recover = async (ctx: Ctx): Promise<void> => {
@@ -1043,6 +1070,58 @@ export default defineFacet((host, facet) => {
 					await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, report, closing: Date.now() }) }), ctx);
 					return null;
 				},
+				approvalAsked: async ({ id, ask, commits }, ctx) => {
+					if (caller.kind !== "agent") throw forbidden("command: a task's own agent asks for an approval");
+					const session = caller.session;
+					await stored.update((now) => withApproval(now, { id, session, ask, ...(commits === undefined ? {} : { commits }), at: Date.now() }), ctx);
+					await notify(
+						`Approval asked by ${nameOfTask(session)}: ${ask}${commits?.length ? ` (${commits.join(", ")})` : ""}. Approval id: ${id}. Its card is in that chat and the board's Inbox.`,
+						`command-approval-asked:${id}`,
+						ctx,
+					);
+					return null;
+				},
+				approvalAnswered: async ({ id, session: named, ask, commits, yes, words, call }, ctx) => {
+					const board = boardNow();
+					const coordinator = caller.kind === "agent" && caller.session === board.coordinator;
+					if (caller.kind !== "agent") throw forbidden("command: a person answers on the card");
+					let approval = board.approvals?.find((each) => each.id === id);
+					if (id !== undefined && approval === undefined) throw invalid("args", `there is no approval ${id}`);
+					const session = approval?.session ?? named;
+					if (!coordinator && session !== caller.session) throw forbidden("command: only the Command session answers for another task");
+					const where = coordinator ? ("command" as const) : ("task" as const);
+					const answer = { yes, words, where, at: Date.now() };
+					if (approval === undefined) {
+						if (session === undefined || ask === undefined || !board.tasks.some((each) => each.session === session && isLaunched(each))) throw invalid("args", "name the approval's id, or a launched task's session and what he approved");
+						const open = coveredBy(board, { session, ask, commits });
+						approval = open ?? { id: `said:${caller.session}:${call}`, session, ask, ...(commits === undefined ? {} : { commits }), at: Date.now() };
+					}
+					const at = approval.id;
+					const known: Approval = approval;
+					if (known.answer !== undefined) return { detail: `Answered before: ${wordsOf(known)}` };
+					await stored.update((now) => answeredWith(withApproval(now, known), at, answer), ctx);
+					const text = wordsOf({ ...known, answer });
+					if (!coordinator) {
+						await notify(`Approval answered in its task: ${text} Task: ${nameOfTask(session!)}. Don't ask him again.`, `command-approval-answered:${at}`, ctx);
+						return { detail: text };
+					}
+					if ((await markOfSession(session!, ctx)) === "archived") return { detail: "Kept, but that task is settled or stashed: reopen it and it can go on." };
+					// Into the run it is in: a yes shouldn't wait behind work that waits for it.
+					await runtime.value.host.root(
+						async (root) =>
+							(await root.get(SessionControl, { session: session! })).send(
+								{
+									text: `Justin answered in Command. ${text} Approval id: ${at}. Call jalco__command__board__approval with that id before you act: it closes the card. Don't ask him again.`,
+									author: { kind: "agent", session: caller.session, name: "Command" },
+									requestId: `command-approval:${at}`.slice(0, 200),
+									whenBusy: "steer",
+								},
+								root,
+							),
+						ctx,
+					);
+					return { detail: "The task has it now, also if it is working." };
+				},
 				noteFriction: async ({ kind, text, session, call }, ctx) => {
 					const board = boardNow();
 					if (caller.kind !== "agent" || !(caller.session === board.coordinator || board.tasks.some((each) => each.session === caller.session && isLaunched(each))))
@@ -1132,6 +1211,7 @@ export default defineFacet((host, facet) => {
 					return { dropped };
 				},
 				deliver: async (_args, ctx) => {
+					await readCards(ctx).catch(() => {});
 					await recover(ctx).catch(() => {});
 					for (const task of boardNow().tasks.filter((each) => each.closing !== undefined)) await tearDown(task, ctx).catch(() => {});
 					// One task's trouble doesn't keep the others' waiting.

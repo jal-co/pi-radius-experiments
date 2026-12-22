@@ -2,5 +2,5 @@
 import { commandPlugin } from "./plugin.ts";
 
 export const messages = commandPlugin.messages({
-	en: { dispatch: "Launch a task", teardown: "Clean up a task", view: "Command", board: "Board", tickRead: "Read", tickWrite: "Update", tickUse: "Report work" },
+	en: { dispatch: "Launch a task", teardown: "Clean up a task", approval: "Approve", view: "Command", board: "Board", tickRead: "Read", tickWrite: "Update", tickUse: "Report work" },
 });

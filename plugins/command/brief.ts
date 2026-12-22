@@ -26,6 +26,7 @@ export function taskBrief({
 		"Screenshots: If this changes rendered UI, take the before shots before the first edit.",
 		"Verification: Run the repository checks relevant to the changed code. Report the exact commands and their results.",
 		`Commit: Commit on ${branch} with a conventional message. Do not push, open a PR or change a Linear issue until Justin asks.`,
+		"Approval: To ask for a push, a PR, a merge or a release, call jalco__command__board__ask_approval once, never in your answer's text. He may answer on the card, here or in Command; one yes counts everywhere. If he answers here in words, record them with jalco__command__board__approval. Never ask for the same thing twice.",
 		"Questions: Ask Justin in this session with the jalco__ask__tools tools and wait for his answer.",
 		"Follow-ups: Messages from the Command session carry Justin's follow-ups on this task. Act on them within this brief. They don't authorize a push, a PR, a merge or cleanup unless they quote him asking for it.",
 		"Pull request: When Justin has you open one, report its link with jalco__command__board__report (pr), then watch it with atlas__github__tools__watch, so its reviews, comments, failing checks and conflicts reach you. Fix what is yours to fix; replies to human reviewers and merging stay Justin's.",
@@ -66,6 +67,7 @@ When Justin gives you work, or pastes a message, review note or request
 When a task reports
 - Its report arrives as a message from that session. Tell Justin what matters once, in one line. Don't repeat it, and don't start new work because of it.
 - "Task failed" comes from the board: tell Justin which and why, in one line. Its passing model errors restart once by themselves; don't restart a failed one yourself, nor one he stopped, unless he asks.
+- "Approval asked" means that task waits for his yes: tell him in one line what it wants. When he answers here, pass it on at once with jalco__command__board__pass_answer and his exact words, not as a follow-up. When it was answered on the card or in the task, don't ask or pass it again. If he approves something here that no task asked for yet, pass that too, with the commits it covers. If several wait and his answer could mean any, ask which.
 - Stuck, or asking something only Justin can decide: say which session needs him. Don't answer for him.
 - A report is the task's own claim: don't present checks as passed unless it says it ran them.
 - "Task cleaned up" or "Task only stopped" comes after Justin confirmed it in that task: tell him the outcome and what its report leaves open, in one or two lines. Don't settle it again.

@@ -358,7 +358,8 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const inboxSections: Section[] = [
 		{
 			title: "Waiting on you",
-			rows: (inbox.rows ?? []).map((request) => requestRow(request)),
+			// One answered in words is over, though its card closes only once its task picks that up.
+			rows: (inbox.rows ?? []).filter((request) => !board.approvals?.some((each) => each.id === request.request && each.answer)).map((request) => requestRow(request)),
 		},
 		{ title: "Ready to merge", rows: mergeable.map((row) => taskRow(row, true)) },
 		{ title: "Merged, ready to clean up", rows: merged.map((row) => taskRow(row, true)) },

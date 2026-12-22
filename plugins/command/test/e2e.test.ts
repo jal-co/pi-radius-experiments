@@ -572,6 +572,92 @@ it("tears a task down once a person confirms it there, keeps work that isn't saf
 	assert.equal((await board()).tasks.find((each) => each.session === dirty)?.closing, undefined);
 });
 
+it("asks for an approval once, and a yes on the card, in Command or in the task counts everywhere", async () => {
+	const asks = (commit: string) => calling("ask_approval", { ask: `Push ${commit}?`, commits: [commit] });
+	const checking = (commit: string) =>
+		callAnswer("codemode", {
+			code: `const read = await tools.jalco__command__board__read({}); const { id } = (read.structuredContent ?? read).approvals.find((each) => each.commits?.includes("${commit}")); return JSON.stringify(await tools.jalco__command__board__approval({ id }));`,
+		});
+	const card = await session("Card", [asks("aaaaaaa"), "Asked.", checking("aaaaaaa"), "Pushed A.", asks("aaaaaaa"), "Again."]);
+	const inTask = await session("In task", [asks("bbbbbbb"), "Asked.", "Never."]);
+	const early = await session("Early", [asks("ccccccc"), "Going on."]);
+	const stranger = await session("Stranger", [asks("ddddddd"), calling("pass_answer", { session: early, ask: "Push?", yes: true, words: "yes" }), "Tried."]);
+	const command = await session("Command", [
+		calling("pass_answer", { session: early, ask: "Push ccccccc?", commits: ["ccccccc"], yes: true, words: "yes, push it" }),
+		"Passed.",
+		...Array.from({ length: 8 }, () => "Heard."),
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		for (const [session, title] of [[card, "Card"], [inTask, "In task"], [early, "Early"]] as const) await board.launched({ session, title, folder }, ctx);
+	});
+	const deliver = () => onBoard((board, ctx) => board.deliver({}, ctx));
+	const answerOf = async (commit: string) => (await board()).approvals?.find((each) => each.commits?.includes(commit))?.answer;
+
+	await say(stranger, "Go");
+	await heard(stranger, "isn't a task launched from Command");
+	await heard(stranger, "only the Command session passes answers on");
+
+	// He says yes in Command before the task asks: it goes on without asking.
+	await say(command, "Yes, push it");
+	await heard(command, "Passed.");
+	await heard(early, 'Justin answered in Command. Yes, to \\"Push ccccccc?\\" (ccccccc).');
+	await heard(early, "Going on.");
+	assert.match(await words(early), /status[\\"]+:[\\"]+approved/);
+
+	// On the card.
+	await say(card, "Ask");
+	await heard(card, "Asked.");
+	await heard(command, "Approval asked by Card");
+	const request = await asked();
+	await as(async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: {} }, ctx));
+	await heard(card, "Pushed A.");
+	assert.match(await words(card), /status[\\"]+:[\\"]+approved/);
+	await deliver();
+	await heard(command, "Approval answered on its card: yes, for Card");
+	assert.equal((await answerOf("aaaaaaa"))?.where, "card");
+	await say(card, "And again");
+	await heard(card, "Again.");
+	assert.equal((await board()).approvals?.length, 2, "not asked twice");
+	assert.doesNotMatch(JSON.stringify(await board()), /ddddddd/);
+
+	// In Command, by its id, while its card is open: the task gets the yes, and closes the card.
+	await say(inTask, "Ask");
+	await heard(inTask, "Asked.");
+	const { id } = (await board()).approvals!.find((each) => each.commits?.includes("bbbbbbb"))!;
+	const passing = await session("Command two", [calling("pass_answer", { id, yes: true, words: "yes" }), "Passed."]);
+	await onBoard((board, ctx) => board.setCoordinator({ session: passing }, ctx));
+	await say(passing, "yes");
+	await heard(passing, "The task has it now");
+	await heard(inTask, `Approval id: ${id}`);
+	assert.deepEqual({ ...(await answerOf("bbbbbbb")), at: 0 }, { yes: true, words: "yes", where: "command", at: 0 });
+});
+
+it("closes an approval's card once it was answered in the task's words", async () => {
+	const task = await session("Task", [
+		calling("ask_approval", { ask: "Push it?" }),
+		"Asked.",
+		callAnswer("codemode", {
+			code: `const read = await tools.jalco__command__board__read({}); const { id } = (read.structuredContent ?? read).approvals[0]; return JSON.stringify(await tools.jalco__command__board__approval({ id, yes: true, words: "yeah do it" }));`,
+		}),
+		"Pushed.",
+	]);
+	const command = await session("Command", ["Heard.", "Heard."]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: task, title: "Task", folder }, ctx);
+	});
+	await say(task, "Ask");
+	await heard(task, "Asked.");
+	const count = () => as(async (ctx) => (await (await ctx.get(RequestInbox, {})).actionablePage({ limit: 10 }, ctx)).rows.length);
+	assert.equal(await count(), 1);
+	await say(task, "yeah do it");
+	await heard(task, "Pushed.");
+	await heard(command, 'Approval answered in its task: Yes, to \\"Push it?\\".');
+	assert.equal((await board()).approvals![0]!.answer?.where, "task");
+	assert.equal(await count(), 0, "its card is closed");
+});
+
 it("notes friction, reviews it once, and queues a fix that starts nothing", async () => {
 	const task = await session("Fix it", [calling("friction", { kind: "relay", text: "Justin carried a message to me" }), "Noted."]);
 	const stranger = await session("Stranger", [calling("friction", { text: "Mine" }), calling("queue_fix", { text: "Mine" }), "Tried."]);

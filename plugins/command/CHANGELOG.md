@@ -2,6 +2,8 @@
 
 ### Added
 
+- One shared approval per task: a task asks once for a push, PR or merge, and a yes on the card, in its chat or in
+  Command counts in all three. A yes given in Command reaches the task at once, also while it works.
 - A friction log, after the Rex coordinator's: tasks and Command note what gets in the way of coordinating, and once a
   day Command queues a fix per cause. Command can queue a fix without starting it (`queue-fix`).
 - A task whose model error passes by itself is restarted once; any other failure, or a second one, is told to Command.

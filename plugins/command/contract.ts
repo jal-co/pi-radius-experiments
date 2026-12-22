@@ -142,6 +142,18 @@ export const Goal = obj({
 });
 export type Goal = Static<typeof Goal>;
 
+/** What a task asks the person's yes for. `id` its card's request, or Command's call where he said yes unasked. */
+export const Approval = obj({
+	id: str({ min: 1, max: 200 }),
+	session: SessionId,
+	ask: str({ min: 1, max: 300 }),
+	/** The commits it covers, short or whole. */
+	commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })),
+	at: int({ min: 0 }),
+	answer: opt(obj({ yes: bool(), words: opt(str({ max: 500 })), where: oneOf("card", "command", "task"), at: int({ min: 0 }) })),
+});
+export type Approval = Static<typeof Approval>;
+
 /** Something that got in the way: `relay` a message carried by hand, `stale` a state that was wrong, `interrupt` the
  * person asked something that was no real question. */
 export const FrictionKind = oneOf("relay", "stale", "interrupt", "other");
@@ -180,6 +192,7 @@ export const Board = obj({
 	goals: opt(arr(Goal, { max: 60 })),
 	/** The next goal's or fix's number. */
 	nextWork: opt(int({ min: 1 })),
+	approvals: opt(arr(Approval, { max: 100 })),
 	friction: opt(arr(Friction, { max: 200 })),
 	nextFriction: opt(int({ min: 1 })),
 	/** When Command last got the review. */
@@ -342,6 +355,19 @@ export const Record = obj({
 });
 export type Record = Static<typeof Record>;
 
+/** The card of an `Approval`: a press is a yes. The agent goes on or ends its turn meanwhile, and hears the answer. */
+export const ApprovalAsk = commandPlugin.request("approval", {
+	version: 1,
+	input: obj({ ask: str({ min: 1, max: 300 }), about: opt(str({ max: 1000 })), commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })) }),
+	answer: obj({}),
+	answeredBy: { atLeast: editor },
+	raisedBy: "agents",
+	workerRaise: true,
+	title: messages.message("approval"),
+	describe: ({ ask }) => ask,
+	waiting: "Waiting for a person's yes",
+});
+
 /** A task asks to be torn down: a person's yes, which its parked call waits for. */
 export const Teardown = commandPlugin.request("teardown", {
 	version: 1,
@@ -452,6 +478,21 @@ export const BoardKind = commandPlugin.thing("board", {
 			}),
 			Goal,
 		),
+		/** A task's ask, with its card raised: kept, and told to Command. */
+		approvalAsked: method(obj({ id: str({ min: 1, max: 200 }), ask: str({ min: 1, max: 300 }), commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })) }), nul()),
+		/** The person's answer, in his words: to a task in Command (`session` and `ask` where nothing asked), or in the task. */
+		approvalAnswered: method(
+			obj({
+				id: opt(str({ max: 200 })),
+				session: opt(SessionId),
+				ask: opt(str({ min: 1, max: 300 })),
+				commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })),
+				yes: bool(),
+				words: str({ min: 1, max: 500 }),
+				call: Call,
+			}),
+			obj({ detail: str() }),
+		),
 		/** Notes something that got in the way; any task's agent may, and Command. */
 		noteFriction: method(obj({ kind: FrictionKind, text: str({ min: 1, max: 500 }), session: opt(SessionId), call: Call }), nul()),
 		/** Says how entries ended. */
@@ -485,7 +526,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "teardown", "noteFriction", "endFriction", "planFix", "settle", "reopen", "probe", "stashTask", "launch"],
+			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "teardown", "approvalAsked", "approvalAnswered", "noteFriction", "endFriction", "planFix", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},
