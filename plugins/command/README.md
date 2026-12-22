@@ -16,7 +16,7 @@ The server reads Linear itself (`linear.ts`), every five minutes while the board
 1Password reference in `~/.rex/linear.json`, read with `op` and kept in memory. Pull requests come from `gh`. Clean up runs
 `git worktree remove` on the task's machine, never by force and never on the main checkout (`clean-up.ts`).
 
-- **The sidebar's sessions** are the Threads copy's (`~/dev/pi-roam-threads`), by the repository they work in. Command adds a
+- **The sidebar's sessions** come from [Threads](../threads), by the repository they work in. Command adds a
   task's "Stuck" and "Ready" to them.
 - **The Command session**: made from the app, with the coordinator's rules as instructions. It can also read Linear
   through a Linear MCP server and write the issues.
