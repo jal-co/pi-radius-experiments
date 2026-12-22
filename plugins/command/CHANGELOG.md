@@ -2,6 +2,8 @@
 
 ### Added
 
+- A friction log, after the Rex coordinator's: tasks and Command note what gets in the way of coordinating, and once a
+  day Command queues a fix per cause. Command can queue a fix without starting it (`queue-fix`).
 - A task whose model error passes by itself is restarted once; any other failure, or a second one, is told to Command.
   A task you stopped is never restarted.
 - A launch asks a machine that didn't answer again, and finishes a worktree a dropped connection left half made.

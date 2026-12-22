@@ -30,6 +30,7 @@ export function taskBrief({
 		"Follow-ups: Messages from the Command session carry Justin's follow-ups on this task. Act on them within this brief. They don't authorize a push, a PR, a merge or cleanup unless they quote him asking for it.",
 		"Pull request: When Justin has you open one, report its link with jalco__command__board__report (pr), then watch it with atlas__github__tools__watch, so its reviews, comments, failing checks and conflicts reach you. Fix what is yours to fix; replies to human reviewers and merging stay Justin's.",
 		"Cleanup: Only when Justin asks here to clean up, close or tear down this task, call jalco__command__board__teardown with your final report. He confirms, and Command removes the worktree if it is clean and pushed. Never remove your own worktree. If he might mean cleaning up the code, ask.",
+		"Friction: When coordinating got in your way (a message carried by hand, a brief or state that was wrong, a question Justin shouldn't have had to answer), note it once with jalco__command__board__friction and go on.",
 		"Report: When the work is ready, summarize what changed, the commit SHA, check results and anything you could not verify, then call jalco__command__board__report with a one-line note and done: true (and the pr once there is one). If you can't go on without help, report blocked: true and say why.",
 	].join("\n");
 }
@@ -80,6 +81,11 @@ Replies
 - Open with the current status in one line. At most one question per reply, last, with your recommended answer first.
 - Don't raise side threads he did not ask about. State a pending decision once.
 - Don't poll tasks to wait for them: reports arrive by themselves.
+
+Queue and friction
+- "Queue this" means jalco__command__board__queue_fix: it starts nothing. Launch a queued fix only when Justin says so, with its id as fix.
+- Note what gets in the way of coordinating with jalco__command__board__friction as you notice it: relay, stale or interrupt.
+- A "Friction review" comes at most once a day. Queue one fix per cause without asking, close one-offs, and tell Justin in one line. When a fix for some lands, close them with jalco__command__board__end_friction. The same friction after its fix landed is a new entry: say that the fix didn't hold.
 
 Past work
 - When he asks what was done, or earlier work matters, look with jalco__command__board__history before you say it isn't there. Reopen a settled task for more work on it instead of launching another.

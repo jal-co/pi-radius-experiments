@@ -366,8 +366,12 @@ it("launches a task itself once, its worktree and session made, never a second w
 	process.env.COMMAND_WORKTREES = join(folder, "worktrees");
 	try {
 		const args = { title: "Fix the footer", goal: "The footer is fixed", context: "He said: fix the footer", folder: join(folder, "repo") };
-		const command = await session("Command", [calling("launch", args), calling("launch", { ...args, title: "Again", branch: "jal/fix-the-footer" }), "Launched."]);
-		await onBoard((board, ctx) => board.setCoordinator({ session: command }, ctx));
+		const queued = { ...args, fix: "queued" };
+		const command = await session("Command", [calling("launch", queued), calling("launch", { ...args, title: "Again", branch: "jal/fix-the-footer" }), "Launched."]);
+		await onBoard(async (board, ctx) => {
+			await board.setCoordinator({ session: command }, ctx);
+			for (const id of ["queued", "other"]) await board.queueFix({ id, text: id, at: 1 }, ctx);
+		});
 		await say(command, "Do it");
 		await heard(command, "Launched.");
 		const said = await words(command);
@@ -375,6 +379,7 @@ it("launches a task itself once, its worktree and session made, never a second w
 		assert.match(said, /\\"kind\\":\\"exists\\"/);
 		const tasks = (await board()).tasks;
 		assert.equal(tasks.length, 1, "one writer");
+		assert.deepEqual((await board()).fixes?.map(({ id }) => id), ["other"], "it left the queue");
 		const [task] = tasks;
 		assert.equal(task!.branch, "jal/fix-the-footer");
 		assert.match(task!.worktree!, new RegExp(`^${folder}/worktrees/repo-[0-9a-f]{12}/jal-fix-the-footer-[0-9a-f]{24}$`));
@@ -449,7 +454,7 @@ echo '{"title":"A PR","state":"'$state'","isDraft":false,"mergedAt":null,"headRe
 
 		await say(stranger, "Look");
 		await heard(stranger, "isn't a task of an active goal");
-		await heard(stranger, "only people and the Command session plan goals");
+		await heard(stranger, "only people and the Command session plan goals and fixes");
 
 		await say(screen, "Go");
 		await heard(screen, "waits on w2");
@@ -565,6 +570,41 @@ it("tears a task down once a person confirms it there, keeps work that isn't saf
 	assert.equal(await there(join(folder, "dirty", "new.txt")), true);
 	assert.equal(await archived(dirty), false);
 	assert.equal((await board()).tasks.find((each) => each.session === dirty)?.closing, undefined);
+});
+
+it("notes friction, reviews it once, and queues a fix that starts nothing", async () => {
+	const task = await session("Fix it", [calling("friction", { kind: "relay", text: "Justin carried a message to me" }), "Noted."]);
+	const stranger = await session("Stranger", [calling("friction", { text: "Mine" }), calling("queue_fix", { text: "Mine" }), "Tried."]);
+	const command = await session("Command", [
+		calling("queue_fix", { text: "Tasks tell each other when they push", friction: ["f1"] }),
+		"Queued one fix.",
+		calling("end_friction", { ids: ["f1"], how: "Landed" }),
+		"Closed.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: task, title: "Fix it", folder }, ctx);
+	});
+	await say(stranger, "Note it");
+	await heard(stranger, "only tasks launched from Command and the Command session note friction");
+	await heard(stranger, "only people and the Command session plan goals and fixes");
+
+	await say(task, "Go");
+	await heard(task, "Noted.");
+	await onBoard((board, ctx) => board.sweep({}, ctx));
+	await heard(command, "f1 relay (Fix it): Justin carried a message to me");
+	await heard(command, "Queued one fix.");
+	await onBoard((board, ctx) => board.sweep({}, ctx));
+	assert.equal((await words(command)).split("Friction review:").length - 1, 1);
+	let now = await board();
+	assert.deepEqual(now.fixes?.map(({ text }) => text), ["Tasks tell each other when they push"]);
+	assert.equal(now.friction?.[0]?.fix, now.fixes?.[0]?.id);
+	assert.equal(now.tasks.length, 1, "nothing started");
+
+	await say(command, "It landed");
+	await heard(command, "Closed.");
+	now = await board();
+	assert.equal(now.friction?.[0]?.ended, "Landed");
 });
 
 it("asks a machine that doesn't answer again, then says so", async () => {
@@ -730,6 +770,7 @@ type Write = {
 	deliver(args: object, ctx: Scope): Promise<unknown>;
 	saveFix(args: object, ctx: Scope): Promise<unknown>;
 	checkout(args: object, ctx: Scope): Promise<unknown>;
+	queueFix(args: object, ctx: Scope): Promise<unknown>;
 	reopen(args: object, ctx: Scope): Promise<unknown>;
 };
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>

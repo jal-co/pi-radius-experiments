@@ -64,6 +64,11 @@ ten seconds), settles it as Command would: uncommitted or unpushed work keeps th
 comes first calls it off. Command gets the outcome and the report. `history` (`history.ts`) searches the board's last
 500 tasks, settled ones too; `reopen` brings one back.
 
+**Friction** (`friction.ts`). Tasks and Command note what gets in the way of coordinating with `friction`: a message
+carried by hand, a state that was wrong, a question you shouldn't have had. A sibling request that found no task notes
+itself. At most once a day, while entries are open with no fix queued, Command gets them, queues a fix per cause with
+`queue-fix` (under Queued fixes; nothing starts) and closes them with `end-friction` once it lands.
+
 **Recovery** (`recovery.ts`). Pi Roam keeps a session's run through a restart, so the board only looks after runs that
 failed. Every ten seconds it reads each launched task's run. A model error that passes by itself (busy, a lost
 connection) gets one restart after a minute; a second failure, any other error, and one from while Pi was closed are told

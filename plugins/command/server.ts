@@ -35,6 +35,7 @@ import {
 	Teardown,
 	EMPTY,
 	type Followed,
+	type Fix,
 	type FollowUp,
 	type Goal,
 	type GoalFix,
@@ -48,6 +49,7 @@ import {
 	type Task,
 } from "./contract.ts";
 import { dependencyProblem, goalBrief, isClosed, organize, planOf } from "./goals.ts";
+import { noted, reviewOf } from "./friction.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { PULL } from "./linear.ts";
@@ -55,10 +57,10 @@ import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 import { type Run, step as recoveryStep, WAIT } from "./recovery.ts";
 import { broughtBack, workLeft } from "./work-left.ts";
 
-/** Versions 2 to 11 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 12 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 11, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 12, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
@@ -514,7 +516,7 @@ export default defineFacet((host, facet) => {
 			/** Refuses all but people and the Command session's agents. */
 			const planners = () => {
 				if (caller.kind === "agent" ? caller.session !== boardNow().coordinator : caller.kind !== "person")
-					throw forbidden("command: only people and the Command session plan goals");
+					throw forbidden("command: only people and the Command session plan goals and fixes");
 			};
 			/** The active goal and its fix `id`. */
 			const fixNamed = (id: string): { readonly goal: Goal; readonly fix: GoalFix } => {
@@ -597,6 +599,12 @@ export default defineFacet((host, facet) => {
 						}
 					}
 					await organizeGoals(ctx);
+					const now = Date.now();
+					const review = boardNow().coordinator === null ? undefined : reviewOf(boardNow(), now);
+					if (review !== undefined) {
+						await notify(review, `command-friction:${now}`, ctx);
+						await stored.update((board) => ({ ...board, frictionAt: now }), ctx);
+					}
 				})().finally(() => {
 					sweeping = undefined;
 				}));
@@ -690,7 +698,8 @@ export default defineFacet((host, facet) => {
 				// The same call again (a retry, a reload): its launch, never a second one.
 				const again = board.tasks.find((each) => each.request === request);
 				// With its goal's plan, for a goal's fix.
-				const planned = asked.fix === undefined ? undefined : fixNamed(asked.fix);
+				const queued = board.fixes?.some((each) => each.id === asked.fix) ? asked.fix : undefined;
+				const planned = asked.fix === undefined || queued !== undefined ? undefined : fixNamed(asked.fix);
 				if (planned !== undefined && isClosed(planned.fix)) throw invalid("args", `fix ${planned.fix.id} is ${planned.fix.state}: open it again first`);
 				const brief = planned === undefined ? asked.brief : `${asked.brief}\n\n${goalBrief(planned.goal, planned.fix)}`;
 				if (again !== undefined) {
@@ -765,7 +774,7 @@ export default defineFacet((host, facet) => {
 					...(asked.team === undefined ? {} : { team: asked.team }),
 				};
 				await stored.update((now) => {
-					const next = withFolder({ ...now, tasks: merged(now.tasks, task) }, task);
+					const next = withFolder({ ...now, tasks: merged(now.tasks, task), ...(queued === undefined ? {} : { fixes: (now.fixes ?? []).filter((each) => each.id !== queued) }) }, task);
 					if (planned === undefined) return next;
 					const own = (fix: GoalFix): GoalFix => (fix.id === planned.fix.id ? { ...fix, session, branch: asked.branch, ...(asked.issue === undefined ? {} : { issue: asked.issue }) } : fix);
 					return { ...next, goals: (next.goals ?? []).map((goal) => (goal.id === planned.goal.id ? { ...goal, fixes: goal.fixes.map(own) } : goal)) };
@@ -1034,6 +1043,39 @@ export default defineFacet((host, facet) => {
 					await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, report, closing: Date.now() }) }), ctx);
 					return null;
 				},
+				noteFriction: async ({ kind, text, session, call }, ctx) => {
+					const board = boardNow();
+					if (caller.kind !== "agent" || !(caller.session === board.coordinator || board.tasks.some((each) => each.session === caller.session && isLaunched(each))))
+						throw forbidden("command: only tasks launched from Command and the Command session note friction");
+					const about = session ?? (caller.session === board.coordinator ? undefined : caller.session);
+					await stored.update((now) => noted(now, { kind, text, session: about, made: `${caller.session}:${call}` }, Date.now()), ctx);
+					return null;
+				},
+				endFriction: async ({ ids, how }, ctx) => {
+					planners();
+					await stored.update((now) => {
+						const missing = ids.find((id) => !now.friction?.some((each) => each.id === id));
+						if (missing !== undefined) throw invalid("args", `there is no friction entry ${missing}`);
+						return { ...now, friction: now.friction!.map((each) => (ids.includes(each.id) ? { ...each, ended: how } : each)) };
+					}, ctx);
+					return null;
+				},
+				planFix: async ({ text, friction = [], call }, ctx): Promise<Fix> => {
+					planners();
+					const id = `fix:${call}`;
+					const fix: Fix = { id, text, at: Date.now() };
+					await stored.update((now) => {
+						const missing = friction.find((each) => !now.friction?.some((entry) => entry.id === each));
+						if (missing !== undefined) throw invalid("args", `there is no friction entry ${missing}`);
+						const fixes = now.fixes ?? [];
+						return {
+							...now,
+							fixes: fixes.some((each) => each.id === id) ? fixes : [...fixes, fix].slice(-100),
+							...(friction.length > 0 ? { friction: now.friction!.map((each) => (friction.includes(each.id) ? { ...each, fix: id } : each)) } : {}),
+						};
+					}, ctx);
+					return fix;
+				},
 				sibling: async ({ kind, to, request, pr, call }, ctx) => {
 					if (caller.kind !== "agent") throw forbidden("command: a session's agents reach their own goal's tasks");
 					const mine = (boardNow().goals ?? []).filter((goal) => goal.state === "active" && goal.fixes.some((fix) => fix.session === caller.session));
@@ -1055,12 +1097,14 @@ export default defineFacet((host, facet) => {
 						);
 						const { status, detail } = await deliverTo(session, ctx);
 						// Only Command can reopen it.
-						if (status === "held")
+						if (status === "held") {
+							await stored.update((now) => noted(now, { kind: "stale", text: `${from.id} asked ${target.fix.id} for something, but that task is settled or stashed`, session, made: `held:${caller.session}:${call}` }, Date.now()), ctx);
 							await notify(
 								`Goals: ${from.id} (${from.title}) asked ${target.fix.id} (${target.fix.title}, session ${session}) for something, but that task is settled or stashed. The request is kept: reopen it to deliver it.`,
 								`command-held:${caller.session}:${call}`,
 								ctx,
 							);
+						}
 						return { text: status === "delivered" ? `Delivered to ${target.fix.id}. Its answer arrives here by itself.` : `Kept for ${target.fix.id}: ${detail}. Its answer arrives here by itself; don't ask again.` };
 					}
 					if (pr === undefined || !PULL.test(pr)) throw invalid("args", "wait needs `pr`, a GitHub pull request's link");

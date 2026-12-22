@@ -26,8 +26,9 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
+import { openFriction } from "./friction.ts";
 import { historyOf } from "./history.ts";
-import { Board, BoardKind, Dispatch, Followed, Goal, isLaunched, Issue, Launched, Probed, Record, Reopened, Report, Settled, Teardown } from "./contract.ts";
+import { Board, BoardKind, Dispatch, Followed, Goal, Fix, Friction, FrictionKind, isLaunched, Issue, Launched, Probed, Record, Reopened, Report, Settled, Teardown } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -95,7 +96,7 @@ export default defineFacet((_host, self) => {
 					"card: its worktree on `machine` (This device when left out) from the repository at `folder` (the team's " +
 					"remembered one when left out), a session in it named `title`, and its brief, made from `goal` and `context` " +
 					"(quote him; acceptance; links) as dispatch makes it. `branch` jal/<slug> by default, `issue` and `team` " +
-					"when it has a Linear issue, `fix` when it is a goal's fix (its agent gets the plan). Answers `kind`: launched (with `session` and `path`), exists (a task already " +
+					"when it has a Linear issue, `fix` when it is a goal's fix (its agent gets the plan) or a queued one (it leaves the queue). Answers `kind`: launched (with `session` and `path`), exists (a task already " +
 					"owns that branch or issue: follow it up or reopen it instead) or failed with `detail`.",
 				parameters: obj({
 					title: str({ min: 1, max: 120 }),
@@ -104,7 +105,7 @@ export default defineFacet((_host, self) => {
 					branch: opt(str({ min: 1, max: 200 })),
 					issue: opt(str({ max: 40 })),
 					team: opt(str({ max: 40 })),
-					fix: opt(str({ max: 20 })),
+					fix: opt(str({ max: 100 })),
 					machine: opt(str({ max: 200 })),
 					folder: opt(str({ max: 1000 })),
 				}),
@@ -206,6 +207,44 @@ export default defineFacet((_host, self) => {
 				execute: async ({ query = "", limit = 10 }, _api, context) => {
 					const board = await chord(async (ctx) => until((await opened(here, "read", ctx)).board.board, () => true, ctx), context);
 					return answered({ tasks: historyOf(board, query, limit) });
+				},
+			}),
+			defineTool({
+				name: "queue-fix",
+				description:
+					"Command session only: queues a fix on the board, starting nothing: `text` one sentence saying what should change " +
+					"and where. `friction` the entries it is to end. Justin launches it, or tells you to.",
+				parameters: obj({ text: str({ min: 1, max: 1000 }), friction: opt(arr(str({ max: 20 }), { max: 50 })) }),
+				structuredOutputSchema: Fix,
+				execute: async (args, api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.planFix({ ...args, call: String(api.taskId) }, ctx), context)),
+			}),
+			defineTool({
+				name: "friction",
+				description:
+					"Notes, with `text`, what got in the way of the coordinating, as soon as you notice it, for a task launched from " +
+					"Command or Command itself. `kind`: relay (you or Justin carried a message by hand), stale (what the board or a " +
+					"brief said was wrong), interrupt (Justin was asked something that was no real question) or other. `session` the " +
+					"task it is about. Not for bugs in the work itself. Without `text` it only answers what is open.",
+				parameters: obj({ text: opt(str({ min: 1, max: 500 })), kind: opt(FrictionKind), session: opt(SessionId) }),
+				structuredOutputSchema: obj({ open: arr(Friction) }),
+				execute: async ({ text, kind = "other", session }, api, context) =>
+					answered(
+						await chord(async (ctx) => {
+							const { board } = await opened(here, text === undefined ? "read" : "use", ctx);
+							if (text !== undefined) await (await opened(here, "use", ctx)).board.noteFriction({ kind, text, ...(session === undefined ? {} : { session }), call: String(api.taskId) }, ctx);
+							return { open: [...openFriction(await until(board.board, () => true, ctx))] };
+						}, context),
+					),
+			}),
+			defineTool({
+				name: "end-friction",
+				description: "Command session only: closes friction entries (`ids`), `how` saying what ended them: the fix that landed, or why none is needed.",
+				parameters: obj({ ids: arr(str({ max: 20 }), { min: 1, max: 50 }), how: str({ min: 1, max: 300 }) }),
+				structuredOutputSchema: obj({ ended: bool() }),
+				execute: async (args, _api, context) => {
+					await chord(async (ctx) => (await opened(here, "use", ctx)).board.endFriction(args, ctx), context);
+					return answered({ ended: true });
 				},
 			}),
 			defineTool({

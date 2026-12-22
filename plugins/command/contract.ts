@@ -142,6 +142,24 @@ export const Goal = obj({
 });
 export type Goal = Static<typeof Goal>;
 
+/** Something that got in the way: `relay` a message carried by hand, `stale` a state that was wrong, `interrupt` the
+ * person asked something that was no real question. */
+export const FrictionKind = oneOf("relay", "stale", "interrupt", "other");
+export const Friction = obj({
+	id: str({ min: 1, max: 20 }),
+	kind: FrictionKind,
+	text: str({ min: 1, max: 500 }),
+	at: int({ min: 0 }),
+	/** The task it was about, or that noted it. */
+	session: opt(SessionId),
+	/** The queued fix that is to end it. */
+	fix: opt(str({ max: 100 })),
+	/** How it ended. */
+	ended: opt(str({ max: 300 })),
+	made: str({ max: 200 }),
+});
+export type Friction = Static<typeof Friction>;
+
 export const Board = obj({
 	issues: arr(Issue, { max: 200 }),
 	refreshedAt: int({ min: 0 }),
@@ -162,6 +180,10 @@ export const Board = obj({
 	goals: opt(arr(Goal, { max: 60 })),
 	/** The next goal's or fix's number. */
 	nextWork: opt(int({ min: 1 })),
+	friction: opt(arr(Friction, { max: 200 })),
+	nextFriction: opt(int({ min: 1 })),
+	/** When Command last got the review. */
+	frictionAt: opt(int({ min: 0 })),
 	/** The rows put out of sight, by key. */
 	hidden: opt(arr(str({ max: 100 }), { max: 1000 })),
 });
@@ -267,8 +289,8 @@ export const LaunchArgs = obj({
 	machine: opt(str({ max: 200 })),
 	/** The repository's folder on that machine; the team's remembered one when left out. */
 	folder: opt(str({ max: 1000 })),
-	/** The goal's fix it is for, by id. */
-	fix: opt(str({ max: 20 })),
+	/** The goal's fix or the queued one it is for, by id. */
+	fix: opt(str({ max: 100 })),
 });
 export type LaunchArgs = Static<typeof LaunchArgs>;
 
@@ -430,6 +452,12 @@ export const BoardKind = commandPlugin.thing("board", {
 			}),
 			Goal,
 		),
+		/** Notes something that got in the way; any task's agent may, and Command. */
+		noteFriction: method(obj({ kind: FrictionKind, text: str({ min: 1, max: 500 }), session: opt(SessionId), call: Call }), nul()),
+		/** Says how entries ended. */
+		endFriction: method(obj({ ids: arr(str({ max: 20 }), { min: 1, max: 50 }), how: str({ min: 1, max: 300 }) }), nul()),
+		/** Command queues a fix, starting nothing; `friction` the entries it is to end. */
+		planFix: method(obj({ text: str({ min: 1, max: 1000 }), friction: opt(arr(str({ max: 20 }), { max: 50 })), call: Call }), Fix),
 		/** A task in a goal: asks a sibling, waits for a pull request, or reads the plan. */
 		sibling: method(
 			obj({ kind: oneOf("ask", "wait", "status"), to: opt(str({ max: 300 })), request: opt(str({ min: 1, max: 4000 })), pr: opt(str({ max: 500 })), call: Call }),
@@ -457,7 +485,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "teardown", "settle", "reopen", "probe", "stashTask", "launch"],
+			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "teardown", "noteFriction", "endFriction", "planFix", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},
