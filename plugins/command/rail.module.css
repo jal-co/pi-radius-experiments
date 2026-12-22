@@ -1,9 +1,5 @@
 /* The sidebar has one Command row, the header's, which carries the selection. */
-.rail { inline-size: 100%; justify-content: flex-start; padding-inline: 14px 8px; border-radius: 10px; color: var(--semantic-color-text-secondary); }
-.railRow { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 8px; }
-.count { min-inline-size: 18px; padding-inline: 5px; border-radius: 999px; background: var(--semantic-color-background-fill-primary); color: var(--semantic-color-text-on-primary-fill); font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 [data-coding-item]:has(.treeRow) { display: none; }
-.rail[aria-current="page"] { color: var(--semantic-color-text-primary); background: var(--semantic-color-background-fill-secondary-hover); }
 
 /* Sessions lead with where they stand, on the keyline of the icons above: a ring at rest, a dot in its state's colour
    (`rail.tsx` publishes those, by session). Twice the row's attribute, so it goes over a theme's own lead. */

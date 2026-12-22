@@ -1,58 +1,120 @@
-// The sidebar: Command's row at the top, with how many requests wait on you; each session led by where it stands; and
-// each repository's group open the first time it shows.
-import { ButtonLink } from "@earendil-works/elanor-react";
+// The sidebar: Command's group at the top, its board and its coordinator; each session led by where it stands.
 import { RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { InboxIcon, useAction, useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
+import { useAction, useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow, CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
+import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useState } from "react";
-import { AllProjects, AllSessions, type BoardId, BoardKind } from "./contract.ts";
+import { AllSessions, type BoardId, BoardKind } from "./contract.ts";
+import { Badge, LayoutListIcon, MessageSquareIcon, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./kit/kit.js";
+import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
+import { useShowsElsewhere } from "./shown-elsewhere.ts";
 import { type State, stateOf } from "./state.ts";
 
-function CommandRow({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
+/** Command's two: the board (what waits on you, your issues) and the coordinator (the chat that runs it). */
+function CommandRows({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const links = useLinks();
 	const boards = useThings(root, { kind: BoardKind });
 	const board = boards.kind === "ready" ? boards.rows[0]?.thing : undefined;
+	const waiting = useWaitingOn();
+	// Selection is told by the row's kind and ids alone (the rail's `isSelected`).
+	const shown = model.state.useSelected({ kind: "thing", workspace: root, thing: board ?? "" } as RailRow);
+	if (board === undefined) return null;
+	return (
+		<div data-ui="command">
+			<Dots root={root} thing={board as BoardId} />
+			<SidebarMenu className="font-sans">
+				<SidebarMenuItem>
+					<SidebarMenuButton asChild isActive={shown}>
+						<a
+							aria-current={shown ? "page" : undefined}
+							href={links.href({ kind: "thing", workspace: root, thing: board }, { kind: "app", app: CodingApp })}
+						>
+							<LayoutListIcon />
+							<span className="flex-1">Board</span>
+							{waiting.length > 0 && (
+								<Badge className="h-4 min-w-4 px-1 tabular-nums" role="img" aria-label={`${waiting.length} waiting on you`}>
+									{waiting.length}
+								</Badge>
+							)}
+						</a>
+					</SidebarMenuButton>
+				</SidebarMenuItem>
+				<Coordinator root={root} thing={board as BoardId} model={model} waiting={waiting} />
+			</SidebarMenu>
+		</div>
+	);
+}
+
+function Coordinator({
+	root,
+	thing,
+	model,
+	waiting,
+}: {
+	readonly root: WorkspaceId;
+	readonly thing: BoardId;
+	readonly model: RailModel;
+	readonly waiting: readonly (string | undefined)[];
+}) {
+	const links = useLinks();
+	const hold = useHeld(BoardKind.contract, { workspace: root, thing }, ["board"]);
+	const sessions = useSelection(AllSessions, { workspace: root });
+	const id = hold.kind === "ready" ? hold.held.data.board.coordinator : null;
+	const row = sessions.kind === "ready" ? sessions.rows.find((each) => each.row === id) : undefined;
+	useShowsElsewhere(row?.row);
+	const shown = model.state.useSelected({ kind: "workspace", workspace: row?.row ?? "" } as RailRow);
+	if (row === undefined) return null;
+	const state = stateOf(row, undefined);
+	return (
+		<SidebarMenuItem>
+			<SidebarMenuButton asChild isActive={shown}>
+				<a
+					aria-current={shown ? "page" : undefined}
+					href={links.href({ kind: "workspace", workspace: row.row }, { kind: "app", app: CodingApp })}
+				>
+					<MessageSquareIcon />
+					<span className="flex-1 truncate">Coordinator</span>
+					<span className="text-xs text-muted-foreground tabular-nums">
+						{waiting.includes(row.row) ? (
+							<span className="text-warning">Needs you</span>
+						) : state === "working" ? (
+							<span className="text-info">Working</span>
+						) : state === "failed" ? (
+							<span className="text-destructive">Failed</span>
+						) : state === "unread" ? (
+							<span className="text-success">New</span>
+						) : (
+							<TimeAgo at={row.touchedAt} />
+						)}
+					</span>
+				</a>
+			</SidebarMenuButton>
+		</SidebarMenuItem>
+	);
+}
+
+/** The session each request waiting on you is from (`undefined`: from none). */
+function useWaitingOn(): readonly (string | undefined)[] {
 	const hold = useHeld(RequestInbox, {}, ["revision"]);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const revision = held?.data.revision;
 	const { overlap } = useAction(held);
-	const [count, setCount] = useState(0);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `revision` is the reason to count again
+	const [from, setFrom] = useState<readonly (string | undefined)[]>([]);
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `revision` is the reason to read again
 	useEffect(() => {
 		if (held === undefined) return;
 		let live = true;
-		void overlap((ctx) => held.plain.count({}, ctx)).then((result) => {
-			if (live && result.kind === "done") setCount(result.value);
+		void overlap((ctx) => held.plain.actionablePage({ limit: 50 }, ctx)).then((result) => {
+			if (live && result.kind === "done") setFrom(result.value.rows.map((row) => row.conversation?.session));
 		});
 		return () => {
 			live = false;
 		};
 	}, [held, revision, overlap]);
-	// Selection is told by the row's kind and ids alone (the rail's `isSelected`).
-	const shown = model.state.useSelected({ kind: "thing", workspace: root, thing: board ?? "" } as RailRow);
-	if (board === undefined) return null;
-	return (
-		<>
-		<Dots root={root} thing={board as BoardId} />
-		<OpenGroups root={root} model={model} />
-		<ButtonLink
-			aria-current={shown ? "page" : undefined}
-			className={styles.rail}
-			hierarchy="tertiary"
-			semantic="neutral"
-			iconStart={<InboxIcon />}
-			href={links.href({ kind: "thing", workspace: root, thing: board }, { kind: "app", app: CodingApp })}
-		>
-			<span className={styles.railRow}>
-				Command
-				{count > 0 && <span className={styles.count} role="img" aria-label={`${count} waiting on you`}>{count}</span>}
-			</span>
-		</ButtonLink>
-		</>
-	);
+	return from;
 }
 
 /** Each state's dot; an idle session keeps the ring. */
@@ -67,7 +129,7 @@ const DOTS: Record<Exclude<State, "idle">, string> = {
 /** What a task reported, in place of the Threads plugin's own word or time on its row (dbachelder.threads: the row's
  * second child). Not over "Needs you", nor on a snoozed or settled session. */
 function threadsWord(session: string, state: "stuck" | "done"): string {
-	const word = `:is([data-threads-group="inbox"], [data-threads-group="project"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
+	const word = `:is([data-threads-group="inbox"], [data-threads-group="repo"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
 	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-tertiary); }`;
 }
 
@@ -97,33 +159,13 @@ function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: Boa
 	return null;
 }
 
-const OPENED = "jalco.command.opened";
-
-/** Opens each project the first time this browser shows it; from then on its fold is yours. */
-function OpenGroups({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
-	const projects = useSelection(AllProjects, { workspace: root });
-	const ids = projects.kind === "ready" ? projects.rows.map((row) => row.row).join(" ") : "";
-	const { toggle } = model;
-	useEffect(() => {
-		if (ids === "") return;
-		try {
-			const before = new Set((localStorage.getItem(OPENED) ?? "").split(" ").filter(Boolean));
-			const fresh = ids.split(" ").filter((id) => !before.has(id));
-			if (fresh.length === 0) return;
-			localStorage.setItem(OPENED, [...before, ...fresh].join(" "));
-			for (const id of fresh) toggle(id as WorkspaceId, true);
-		} catch {
-			// No storage: the groups open as the person opens them.
-		}
-	}, [ids, toggle]);
-	return null;
-}
-
 export const COMMAND_SECTION: CodingRailSection = {
-	slot: "header",
+	slot: "body",
+	title: messages.message("view"),
 	part: commandPlugin.id("rail"),
-	order: 3,
-	component: CommandRow,
+	// Before the pins (10).
+	order: 5,
+	component: CommandRows,
 };
 
 /** The board's own row, which the tree adds while the board shows: marked, and hidden (app.module.css). */

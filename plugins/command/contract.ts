@@ -20,7 +20,6 @@ import {
 	union,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
-import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
@@ -137,7 +136,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			atLeast: viewer,
 		},
 	},
-	seed: { name: "Command board", input: {} },
+	seed: { name: "Board", input: {} },
 });
 export type BoardId = IdOf<typeof BoardKind>;
 export const BoardId = str<BoardId>();
@@ -145,13 +144,6 @@ export const BoardId = str<BoardId>();
 /** Every session of the Pi, the newest activity first. */
 export const AllSessions = commandPlugin.selection("sessions", {
 	kinds: [SessionWorkspace],
-	depth: "below",
-	sort: [{ by: "touchedAt", dir: "desc" }],
-});
-
-/** Every project of the Pi: Launch reuses the one named after the repository. */
-export const AllProjects = commandPlugin.selection("projects", {
-	kinds: [Project],
 	depth: "below",
 	sort: [{ by: "touchedAt", dir: "desc" }],
 });

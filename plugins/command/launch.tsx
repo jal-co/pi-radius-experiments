@@ -1,5 +1,5 @@
 // Launching a task, from an issue (a modal) or from the Command session's dispatch (its card): the machine and folder,
-// the brief to read over, then the repository's project (made when there is none), the session in it, its place on the
+// the brief to read over, then the session, its place on the
 // board, and the brief sent. All as the person who pressed Launch. Every step is one try whose refusal shows, and a
 // dispatch launched halfway (the page closed) is finished, never launched twice.
 
@@ -12,7 +12,7 @@ import {
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -21,7 +21,6 @@ import {
 	useAction,
 	useHeld,
 	useLinks,
-	useSelection,
 	useThings,
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
@@ -33,7 +32,7 @@ import {
 	Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, FieldTitle,
 	Input, RadioGroup, RadioGroupItem, Spinner, Textarea,
 } from "./kit/kit.js";
-import { AllProjects, type Board, type BoardId, BoardKind, type Dispatch, type Issue, type Task } from "./contract.ts";
+import { type Board, type BoardId, BoardKind, type Dispatch, type Issue, type Task } from "./contract.ts";
 
 const NONE = [] as const;
 const READ_BOARD = ["board"] as const;
@@ -120,8 +119,6 @@ function LaunchForm({
 	const board: Board | undefined = hold.kind === "ready" ? hold.held.data.board : undefined;
 	const write = hold.kind === "ready" ? hold.held.can.write : undefined;
 	const machines = useThings(rootId, { kind: Machine });
-	const projects = useSelection(AllProjects, { workspace: rootId });
-	const root = useWorkspace(rootId, NONE);
 	const action = useAction();
 	const id = useId();
 	const [edits, setEdits] = useState<Edits>(() => EDITS.get(draft.request ?? "") ?? {});
@@ -131,7 +128,7 @@ function LaunchForm({
 		if (draft.request !== undefined) EDITS.set(draft.request, all);
 	};
 	const brief = edits.brief ?? draft.brief;
-	const [project, setProject] = useState<WorkspaceId>();
+	const [making, setMaking] = useState(false);
 	const [made, setMade] = useState<SessionId>();
 	const [message, setMessage] = useState<Outgoing>();
 	// This dispatch's session, launched before (the page closed before its answer went): finished, not made again.
@@ -142,10 +139,9 @@ function LaunchForm({
 	const machine = edits.machine ?? known.find((row) => row.thing === draft.machine || row.name.toLowerCase() === asked)?.thing;
 	const folder = edits.folder ?? draft.folder ?? last?.folder ?? "";
 	const path = folder.trim().replace(/\/+$/, "");
-	const started = project !== undefined || made !== undefined;
-	const makeAtRoot = root.kind === "ready" ? root.held.can.make : undefined;
+	const started = making || made !== undefined;
 	const ready =
-		write !== undefined && machine !== undefined && /^(\/|~\/)./.test(path) && brief.trim() !== "" && projects.kind === "ready";
+		write !== undefined && machine !== undefined && /^(\/|~\/)./.test(path) && brief.trim() !== "";
 
 	const send = (session: SessionId) =>
 		// A dispatch's brief goes under the dispatch's id, so finishing it sends it once.
@@ -168,19 +164,6 @@ function LaunchForm({
 			})
 			.then((result) => result.kind === "done" && send(session));
 	};
-	const launch = () =>
-		action.run(async (ctx) => {
-			if (projects.kind !== "ready" || machine === undefined) return;
-			const name = path.split("/").at(-1)!;
-			const found = projects.rows.find((row) => row.name === name);
-			if (found) return setProject(found.row as WorkspaceId);
-			if (makeAtRoot === undefined) throw new Error("You need Editor at Global to make a project.");
-			const { workspace } = await makeAtRoot.makeWorkspace(
-				{ kind: Project.name, name, input: { folder: path, machine: machine as MachineId } },
-				ctx,
-			);
-			setProject(workspace);
-		});
 	const sending = message && <Sender key={message.id} message={message} onDone={() => {
 				if (draft.request !== undefined) EDITS.delete(draft.request);
 				onLaunched(message.session);
@@ -223,14 +206,14 @@ function LaunchForm({
 				<Textarea id={`${id}-brief`} className="field-sizing-fixed resize-y" rows={rows} value={brief} onChange={(event) => edit({ brief: event.target.value })} disabled={started} />
 			</Field>
 			<ErrorLine text={action.error ?? (hold.kind === "failed" ? hold.error : undefined)} />
-			{project && made === undefined && machine && (
+			{making && made === undefined && machine && (
 				<MakeSession
-					project={project}
+					place={rootId}
 					name={draft.title.slice(0, 120)}
 					machine={machine as MachineId}
 					folder={path}
 					onMade={(workspace) => record(sessionOf(workspace))}
-					onRetry={() => setProject(undefined)}
+					onRetry={() => setMaking(false)}
 				/>
 			)}
 			{sending}
@@ -239,7 +222,7 @@ function LaunchForm({
 				{made && !message && action.error ? (
 					<Button onClick={() => record(made)}>Try again</Button>
 				) : (
-					<Button disabled={!ready || started || action.pending} onClick={launch}>
+					<Button disabled={!ready || started || action.pending} onClick={() => setMaking(true)}>
 						{(action.pending || started) && <Busy />}
 						Launch
 					</Button>
@@ -309,12 +292,12 @@ export function DispatchForm(props: DispatchProps) {
 				</Button>
 			</div>
 		);
-	// Launching makes a project and a session, which refreshes the request: the form stays through it, its launch with it.
+	// Launching makes a session, which refreshes the request: the form stays through it, its launch with it.
 	if (!(canAnswer || refreshing) || root === undefined) return null;
 	return (
 		<div data-ui="command" style={{ display: "contents" }}>
 			<div className="flex w-full flex-col gap-3 font-sans text-sm text-foreground">
-			<ErrorLine text={failed ? "Launched, but Command wasn't told. Press Finish launching." : undefined} />
+			<ErrorLine text={failed ? "Launched, but the coordinator wasn't told. Press Finish launching." : undefined} />
 			<OnBoard
 				root={root}
 				draft={{ ...input, request }}
@@ -335,25 +318,25 @@ function OnBoard({ root, ...form }: { readonly root: WorkspaceId } & Pick<Parame
 	return thing ? <LaunchForm rootId={root} thing={thing} cancel="Not now" {...form} /> : null;
 }
 
-/** Makes the task's session in its project once the project is held; one try, its refusal shown with a way back. */
+/** Makes the task's session in `place`; one try, its refusal shown with a way back. */
 function MakeSession({
-	project,
+	place,
 	name,
 	machine,
 	folder,
 	onMade,
 	onRetry,
 }: {
-	readonly project: WorkspaceId;
+	readonly place: WorkspaceId;
 	readonly name: string;
 	readonly machine: MachineId;
 	readonly folder: string;
 	readonly onMade: (workspace: WorkspaceId) => void;
 	readonly onRetry: () => void;
 }) {
-	const hold = useWorkspace(project, NONE);
+	const hold = useWorkspace(place, NONE);
 	const make = hold.kind === "ready" ? hold.held.can.make : undefined;
-	const model = useStartModel(project);
+	const model = useStartModel(place);
 	const action = useAction();
 	const started = useRef(false);
 	useEffect(() => {

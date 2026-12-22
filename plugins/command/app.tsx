@@ -1,5 +1,5 @@
 // The Command view, after rex-linear: one line to talk to Command, then a dense list a tab: Inbox (what needs you) and
-// Issues (Linear, with Launch). The sessions themselves are in the sidebar, by repository (`rail.tsx`). A row is a status
+// Issues (Linear, with Launch). The sessions themselves are in the sidebar, by repository (the Threads plugin). A row is a status
 // dot, its title, its repository and id at the end, and a dim line of facts; keys act on the selected row, and the
 // legend at the foot says which. Session states and requests are Pi Roam's, read live; the board adds issues, notes, PRs.
 
@@ -21,7 +21,7 @@ import { useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } f
 import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { COORDINATOR_RULES, REFRESH } from "./brief.ts";
-import { AllProjects, AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
+import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
 import { Alert, AlertAction, AlertDescription, Badge, Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
 import { Busy, ErrorLine, IN_CODING, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { ago, List, type Row, type Section } from "./list.tsx";
@@ -38,7 +38,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const hold = useHeld(BoardKind.contract, { workspace: rootId, thing }, READ_BOARD);
 	const root = useWorkspace(rootId, NONE);
 	const sessions = useSelection(AllSessions, { workspace: rootId });
-	const projects = useSelection(AllProjects, { workspace: rootId });
 	const inbox = useWaiting();
 	const action = useAction();
 	const links = useLinks();
@@ -58,7 +57,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const command = all.find((row) => row.row === board.coordinator);
 	const tasks = all.filter((row) => row.row !== board.coordinator);
 	const taskOf = new Map(board.tasks.map((task) => [task.session as string, task]));
-	const projectOf = new Map(projects.kind === "ready" ? projects.rows.map((row) => [row.row as string, row.name]) : []);
 	const issueOf = new Map(board.issues.map((issue) => [issue.id, issue]));
 
 	const to = (workspace: string) => links.href({ kind: "workspace", workspace: workspace as WorkspaceId }, IN_CODING);
@@ -67,9 +65,9 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 
 	const makeCommand = () =>
 		action.run(async (ctx) => {
-			if (make === undefined || write === undefined) throw new Error("You need Editor at Global to make the Command session.");
+			if (make === undefined || write === undefined) throw new Error("You need Editor at Global to make the coordinator.");
 			if (model === undefined) throw new Error("No model to start a session with.");
-			const { workspace } = await make.makeWorkspace({ kind: SessionWorkspace.name, name: "Command", input: { model } }, ctx);
+			const { workspace } = await make.makeWorkspace({ kind: SessionWorkspace.name, name: "Coordinator", input: { model } }, ctx);
 			await write.setCoordinator({ session: sessionOf(workspace) }, ctx);
 			setRules(workspace);
 		});
@@ -83,7 +81,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			key: row.row,
 			dot: DOTS[state],
 			title: row.name,
-			end: [projectOf.get(row.parent), task?.issue],
+			end: [repoOf(task?.folder), task?.issue],
 			facts: [said ? undefined : LABELS[state], state === "failed" ? reasonOf(row) : task?.note, task?.pr && `PR #${task.pr.split("/").at(-1)}`, ago(row.touchedAt)],
 			open: { label: "open", href: to(row.row) },
 			reply: (text) => send(row, text),
@@ -148,23 +146,23 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 				: board.refreshedAt > 0
 					? "No open issues assigned to you."
 					: command
-						? "Your Linear issues show here once Command has read them."
-						: "Make the Command session first. It reads your issues from Linear.";
+						? "Your Linear issues show here once the coordinator has read them."
+						: "Make the coordinator first. It reads your issues from Linear.";
 	const error = action.error ?? inbox.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 
 	return (
 		<div data-ui="command" style={{ display: "contents" }}>
 			<div className="flex min-h-full">
 			<div className="@container mx-auto flex w-full max-w-5xl flex-col gap-3 font-sans text-sm text-foreground">
-				<h1 className="sr-only">Command</h1>
+				<h1 className="sr-only">Board</h1>
 				{command ? (
 					<Talk field={talk} href={to(command.row)} onSend={(text) => send(command, text)} />
 				) : (
 					<div className="flex min-h-10 items-center gap-3">
-						<span className="flex-1 text-muted-foreground">No Command session yet</span>
+						<span className="flex-1 text-muted-foreground">No coordinator yet</span>
 						<Button disabled={action.pending || sessions.kind !== "ready" || model === undefined} onClick={makeCommand}>
 							{action.pending && <Busy />}
-							Make the Command session
+							Make the coordinator
 						</Button>
 					</div>
 				)}
@@ -200,7 +198,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 								return true;
 							}}
 							keys={[
-								...(command ? [["c", "tell Command"] as const] : []),
+								...(command ? [["c", "tell coordinator"] as const] : []),
 								...(tab === "issues" && refresh ? [["r", "refresh"] as const] : []),
 								["1 2", "tabs"],
 							]}
@@ -238,6 +236,9 @@ const started = (issues: readonly Issue[], state: string) =>
 const mainOf = (row: SelectionRow): ConversationKey =>
 	typeof row.summary?.main === "string" ? (row.summary.main as ConversationKey) : ROOT_MAIN;
 
+/** The folder's own name: a launched task's repository. */
+const repoOf = (folder: string | undefined) => folder?.replace(/\/+$/, "").split("/").at(-1);
+
 function Count({ of }: { readonly of: number }) {
 	return of > 0 ? <Badge variant="secondary" className="tabular-nums">{of}</Badge> : null;
 }
@@ -258,8 +259,8 @@ function Talk({ field, href, onSend }: { readonly field: RefObject<HTMLInputElem
 			<InputGroup className="h-10">
 				<InputGroupInput
 					ref={field}
-					aria-label="Tell Command"
-					placeholder="Tell Command what you need…"
+					aria-label="Tell the coordinator"
+					placeholder="Tell the coordinator what you need…"
 					value={text}
 					onChange={(event) => setText(event.target.value)}
 					onKeyDown={(event) => event.key === "Escape" && event.currentTarget.blur()}
@@ -319,7 +320,7 @@ function Rules({ workspace, onDone }: { readonly workspace: WorkspaceId; readonl
 			.run((ctx) => make.makeThing({ kind: InstructionsKind.name, name: RULES_NAME, input: { text: COORDINATOR_RULES } }, ctx))
 			.then((result) => result.kind === "done" && onDone());
 	}, [make, action, onDone]);
-	return <ErrorLine text={action.error && `The Command session was made without its rules: ${action.error}`} />;
+	return <ErrorLine text={action.error && `The coordinator was made without its rules: ${action.error}`} />;
 }
 
 function Stopper({ session, conversation, onDone }: { readonly session: SessionId; readonly conversation: ConversationKey; readonly onDone: () => void }) {
@@ -349,7 +350,7 @@ function RulesMissing({ workspace }: { readonly workspace: WorkspaceId }) {
 	return making ? (
 		<Rules workspace={workspace} onDone={() => setMaking(false)} />
 	) : (
-		<Notice text="Command has no rules yet.">
+		<Notice text="The coordinator has no rules yet.">
 			<Button size="xs" variant="outline" onClick={() => setMaking(true)}>Add rules</Button>
 		</Notice>
 	);
@@ -362,7 +363,7 @@ function RulesText({ workspace, thing }: { readonly workspace: WorkspaceId; read
 	const edit = hold.held.can.edit;
 	return (
 		<>
-			<Notice text="New rules let Command launch tasks and follow them up. They replace the ones it has.">
+			<Notice text="New rules let the coordinator launch tasks and follow them up. They replace the ones it has.">
 				<Button size="xs" variant="outline" disabled={action.pending || edit === undefined} onClick={() => edit && action.run((ctx) => edit.set({ text: COORDINATOR_RULES }, ctx))}>
 					{action.pending && <Busy />}
 					Update rules

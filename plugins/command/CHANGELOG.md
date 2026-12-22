@@ -7,3 +7,5 @@
 - Dispatch with a Launch card, follow-ups to tasks, and reports that wake the Command session.
 - Built with shadcn/ui, its keys shown as `Kbd`.
 - "Stuck" and "Ready" on the Threads plugin's rows, where it is installed.
+- Launch makes the session alone, no project for its repository.
+- In the sidebar: a Command group with the Board and the Coordinator, which the session list leaves out.

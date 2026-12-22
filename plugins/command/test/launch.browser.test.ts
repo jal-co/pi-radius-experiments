@@ -1,5 +1,5 @@
-// The Launch card in a real browser: the owner opens Command's chat, picks the machine and presses Launch; the project
-// and session are made, the brief arrives, and Command is told. Needs CHROMIUM_BIN and PI_ROAM_BROWSER_TESTS=1.
+// The Launch card in a real browser: the owner opens Command's chat, picks the machine and presses Launch; the
+// session is made, the brief arrives, and Command is told. Needs CHROMIUM_BIN and PI_ROAM_BROWSER_TESTS=1.
 import assert from "node:assert/strict";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -92,7 +92,7 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		await says(task!.session, "On it.");
 		await says(command, "It's launched.");
 
-		// The Issues tab's Launch: the same machine and folder, so the same project.
+		// The Issues tab's Launch: the same machine and folder, a session of its own.
 		const thing = await client.root(async (ctx) => {
 			const things = await ctx.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
 			return (await until(things.list, (list) => list.rows.length > 0, ctx)).rows[0]!.thing;
@@ -114,14 +114,7 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		const second = both.tasks.find((each) => each.issue === "ENG-7")!;
 		await says(second.session, "Goal: Resolve ENG-7: Show the empty state");
 		await browser.wait(`location.pathname.includes(${JSON.stringify(second.session)})`);
-		await browser.size(DESKTOP);
-		await browser.wait(`document.querySelector("[data-coding-rail] [data-coding-row]") !== null`);
-		const [a, b] = [task!.session, second.session];
-		const projects = await browser.evaluate<string[]>(
-			`[...document.querySelectorAll("[data-coding-rail] [data-coding-row]")].map((row) => row.textContent)`,
-		);
-		assert.notEqual(a, b);
-		assert.equal(projects.filter((name) => name.includes("command-launch-")).length, 1, "one project for the repository");
+		assert.notEqual(task!.session, second.session);
 	} finally {
 		await page.close(context);
 		await rm(folder, { recursive: true, force: true });

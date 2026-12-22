@@ -2,7 +2,7 @@
 import { type Context, defineFacet, forbidden, invalid, type JsonValue, type SessionId } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, serveRequestTypes, serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import { AllProjects, AllSessions, Board, BoardKind, Dispatch, EMPTY, isLaunched, type Task } from "./contract.ts";
+import { AllSessions, Board, BoardKind, Dispatch, EMPTY, isLaunched, type Task } from "./contract.ts";
 import { commandPlugin } from "./plugin.ts";
 
 /** Version 2 added only optional fields to a task (`blocked`, `title`, `request`): a version 1 board is one already. */
@@ -24,7 +24,7 @@ function merged(tasks: readonly Task[], next: Task): Task[] {
 
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [Dispatch]);
-	serveSelections(host, [AllSessions, AllProjects]);
+	serveSelections(host, [AllSessions]);
 	thingServer(host, BoardKind, {
 		values: [Stored],
 		implement: ({ thing, self, caller }) => {
