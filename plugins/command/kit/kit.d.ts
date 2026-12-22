@@ -2,7 +2,7 @@
 
 import * as CLSX from 'clsx';
 import { cn } from 'cn';
-import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Undo2Icon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Undo2Icon } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React$1 from 'react';
 
@@ -247,6 +247,7 @@ export {
 	PanelLeftIcon,
 	PlusIcon,
 	RadioTowerIcon,
+	SearchIcon,
 	ServerIcon,
 	SettingsIcon,
 	SquareIcon,

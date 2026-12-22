@@ -5,5 +5,5 @@
 - `questions`, `confirm`, `select` and `input` tools that wait for a person's answer.
 - The questions form: tabs and a review for several questions, previews, Other, notes; above the composer while open.
 - The questions form is built with shadcn/ui.
-- Words selected in a conversation: "Add to chat" beside them, or mod+l, quotes them into its composer.
+- Words selected in a conversation: "Add to chat" beside them, or mod+l, puts them into its composer as a chip; the agent reads them whole.
 - Answers stay through a layout change.

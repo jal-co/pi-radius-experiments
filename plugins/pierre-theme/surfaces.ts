@@ -177,6 +177,13 @@ export function surfacesSheet(): string {
 		background: var(--semantic-color-background-canvas);
 		box-shadow: var(--jalco-elev);
 	}
+	/* Share stands on its tab row (share.tsx), whose tabs end before it. */
+	[data-coding-area]:has(> [data-pierre-share]) {
+		position: relative;
+	}
+	[data-coding-area]:has(> [data-pierre-share]) [data-pane-tabs] {
+		padding-inline-end: 64px;
+	}
 	/* A page that isn't a session (Command's board, Settings) starts below the window's title row, a session in it: the
 	   panel goes up over the row as a session's does, its content staying put, so its edge is one place on every page. */
 	:has(> [data-coding-hosted]) {

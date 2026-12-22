@@ -33,6 +33,7 @@ export const messages = askPlugin.messages({
 		pickMany: "Pick any",
 		pickOne: "Pick one",
 		preview: "Preview",
+		selection: "Quote",
 		addToChat: "Add to chat",
 		answerBelow: "Waiting for your answer, above the composer ↓",
 	},

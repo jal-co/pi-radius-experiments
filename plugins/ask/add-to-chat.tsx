@@ -1,7 +1,8 @@
 // "Add to chat": beside words selected in a conversation, and on its key, puts them into that conversation's composer
-// as a quote where the caret is. It comes when the selecting is over, never takes the focus (that would drop the
+// as a chip where the caret is. It comes when the selecting is over, never takes the focus (that would drop the
 // selection), and goes with the selection, a scroll or Escape.
 
+import { mentionPart } from "@earendil-works/pi-roam/v1/mentions";
 import { type Command, useCommand, useCommandKeys, useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ComposerHandle } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type RefObject, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -9,6 +10,7 @@ import { createPortal } from "react-dom";
 import { Button, Kbd, portalRoot, TextQuoteIcon } from "./kit/kit.js";
 import { messages } from "./messages.ts";
 import { askPlugin } from "./plugin.ts";
+import { labelOf, SELECTION_MAX, SelectionMention } from "./selection.ts";
 import { markdownOf } from "./selection-markdown.ts";
 
 export const AddSelection: Command = {
@@ -91,7 +93,10 @@ export function AddToChat({ to }: { readonly to: RefObject<ComposerHandle | null
 		getSelection()?.removeAllRanges();
 		setRange(undefined);
 		// In the press's own handler: a phone raises its keyboard only for a focus made there.
-		to.current?.quote({ kind: "text", markdown });
+		const text = markdown.slice(0, SELECTION_MAX);
+		// The editor's id of the chip: two of the same words are two chips.
+		const chip = { ...mentionPart(SelectionMention, { text }, labelOf(text)), id: crypto.randomUUID() };
+		to.current?.insert([chip, " "]);
 	}, [to]);
 	useCommand(AddSelection, range === undefined ? undefined : add);
 	useLayoutEffect(() => {

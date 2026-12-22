@@ -27,7 +27,7 @@ import {
 import { firstOffered, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useId, useRef, useState } from "react";
-import { branchOf, issueBrief } from "./brief.ts";
+import { branchOf, issueBrief, taskBrief } from "./brief.ts";
 import {
 	Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, FieldTitle,
 	Input, RadioGroup, RadioGroupItem, Spinner, Textarea,
@@ -82,7 +82,7 @@ export function Sender({ message, onDone }: { readonly message: Outgoing; readon
 }
 
 /** What to launch. */
-type Draft = {
+export type Draft = {
 	readonly title: string;
 	readonly branch: string;
 	readonly brief: string;
@@ -137,7 +137,7 @@ function LaunchForm({
 	const known = machines.kind === "ready" ? machines.rows : [];
 	const asked = draft.machine?.toLowerCase();
 	const machine = edits.machine ?? known.find((row) => row.thing === draft.machine || row.name.toLowerCase() === asked)?.thing;
-	const folder = edits.folder ?? draft.folder ?? last?.folder ?? "";
+	const folder = edits.folder ?? draft.folder ?? last?.folder ?? board?.folders?.find(({ team }) => team === draft.team)?.folder ?? "";
 	const path = folder.trim().replace(/\/+$/, "");
 	const started = making || made !== undefined;
 	const ready =
@@ -152,6 +152,7 @@ function LaunchForm({
 			session,
 			title: draft.title.slice(0, 200),
 			folder: path,
+			branch: draft.branch,
 			...(machine === undefined ? {} : { machine }),
 			...(draft.issue === undefined ? {} : { issue: draft.issue }),
 			...(draft.team === undefined ? {} : { team: draft.team }),
@@ -232,32 +233,45 @@ function LaunchForm({
 	);
 }
 
-/** An issue's Launch. */
+/** An issue as what to launch. */
+export const issueDraft = (issue: Issue): Draft => ({
+	title: `${issue.id} ${issue.title}`,
+	branch: branchOf(issue),
+	brief: issueBrief(issue),
+	issue: issue.id,
+	...(issue.team === undefined ? {} : { team: issue.team }),
+});
+
+/** A line of the person's own as what to launch. */
+export function goalDraft(goal: string): Draft {
+	const title = goal.split("\n")[0]!.slice(0, 120);
+	const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).replace(/-$/, "");
+	const branch = `jal/${slug || "task"}`;
+	return { title, branch, brief: taskBrief({ goal, context: [], branch }) };
+}
+
+/** Launch, from the board. */
 export function LaunchModal({
 	rootId,
 	thing,
-	issue,
+	draft,
 	onClose,
+	onDone,
 }: {
 	readonly rootId: WorkspaceId;
 	readonly thing: BoardId;
-	readonly issue: Issue;
+	readonly draft: Draft;
 	readonly onClose: () => void;
+	/** Once it is launched. */
+	readonly onDone?: (() => void) | undefined;
 }) {
 	const links = useLinks();
-	const [draft] = useState<Draft>(() => ({
-		title: `${issue.id} ${issue.title}`,
-		branch: branchOf(issue),
-		brief: issueBrief(issue),
-		issue: issue.id,
-		...(issue.team === undefined ? {} : { team: issue.team }),
-	}));
 	return (
 		<Dialog open onOpenChange={(open: boolean) => !open && onClose()}>
 			<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain font-sans sm:max-w-xl">
 				<DialogHeader>
-					<DialogTitle>Launch {issue.id}</DialogTitle>
-					<DialogDescription>{issue.title}</DialogDescription>
+					<DialogTitle>Launch {draft.issue ?? "a task"}</DialogTitle>
+					<DialogDescription>{draft.title.replace(`${draft.issue} `, "")}</DialogDescription>
 				</DialogHeader>
 				<LaunchForm
 					rootId={rootId}
@@ -267,6 +281,7 @@ export function LaunchModal({
 					cancel="Cancel"
 					onCancel={onClose}
 					onLaunched={(session) => {
+						onDone?.();
 						onClose();
 						links.open({ kind: "workspace", workspace: session }, IN_CODING);
 					}}

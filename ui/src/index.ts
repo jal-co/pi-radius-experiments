@@ -38,6 +38,7 @@ export {
   PanelLeftIcon,
   PlusIcon,
   RadioTowerIcon,
+  SearchIcon,
   ServerIcon,
   SettingsIcon,
   SquareIcon,

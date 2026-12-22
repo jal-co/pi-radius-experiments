@@ -4,8 +4,8 @@
 
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
-	Button, CircleStopIcon, cn, Empty, EmptyDescription, EmptyHeader, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Item,
-	ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Kbd, KbdGroup, MessageSquareIcon,
+	Button, cn, DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuShortcut, DropdownMenuTrigger, Empty, EmptyDescription, EmptyHeader, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Item,
+	ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Kbd, KbdGroup, MessageSquareIcon, MoreHorizontalIcon,
 } from "./kit/kit.js";
 
 export type Row = {
@@ -16,12 +16,22 @@ export type Row = {
 	readonly end: readonly (string | undefined)[];
 	readonly facts: readonly (string | undefined)[];
 	/** Enter, or a press: a link, or something done here. */
-	readonly open: { readonly label: string; readonly href: string } | { readonly label: string; readonly run: () => void };
+	readonly open: { readonly label: string; readonly href: string } | { readonly label: string; readonly run: () => void; /** Its button's word, where that isn't Launch. */ readonly button?: string };
 	readonly reply?: (text: string) => void;
-	readonly stop?: () => void;
-	readonly pr?: string;
-	readonly linear?: string;
+	/** What else can be done with it, each by its key; the row's menu lists them all. */
+	readonly acts: readonly Act[];
 };
+
+/** Something a row can do: on its key, in its menu, and at its end where `quick`. */
+export type Act = {
+	readonly key: string;
+	readonly label: string;
+	readonly danger?: true;
+	/** A button of its own on the row. */
+	readonly quick?: ReactNode;
+} & ({ readonly run: () => void } | { readonly href: string });
+
+const doAct = (act: Act) => ("href" in act ? window.open(act.href, "_blank", "noopener") : act.run());
 
 export type Section = { readonly title: string; readonly rows: readonly Row[] };
 
@@ -69,10 +79,11 @@ export function List({
 		if (selected) {
 			if (key === "Enter") root.current?.querySelector<HTMLElement>(`[data-row="${CSS.escape(selected.key)}"] [data-open]`)?.click();
 			else if (key === "s" && selected.reply) setReplying(selected.key);
-			else if (key === "x" && selected.stop) selected.stop();
-			else if (key === "o" && selected.pr) window.open(selected.pr, "_blank", "noopener");
-			else if (key === "l" && selected.linear) window.open(selected.linear, "_blank", "noopener");
-			else return onKey(key);
+			else {
+				const act = selected.acts.find((each) => each.key === key);
+				if (act === undefined) return onKey(key);
+				doAct(act);
+			}
 			return true;
 		}
 		return onKey(key);
@@ -98,9 +109,7 @@ export function List({
 		...(rows.length > 1 ? [["j k", "move"] as const] : []),
 		...(selected ? [["enter", selected.open.label] as const] : []),
 		...(selected?.reply ? [["s", "message"] as const] : []),
-		...(selected?.stop ? [["x", "stop"] as const] : []),
-		...(selected?.pr ? [["o", "PR"] as const] : []),
-		...(selected?.linear ? [["l", "Linear"] as const] : []),
+		...(selected?.acts ?? []).map(({ key, label }) => [key, label.replace(/…$/, "").toLowerCase()] as const),
 		...keys,
 	];
 	return (
@@ -198,10 +207,17 @@ function ListRow({
 					{row.end.filter(Boolean).map((each) => <span key={each} className="truncate last:shrink-0">{each}</span>)}
 				</div>
 				{/* One width, so what stands before it lines up from row to row. */}
-				<ItemActions className={cn("relative z-10 col-start-3 row-span-2 row-start-1 justify-end gap-1 @xl:col-start-4 @xl:row-span-1 @xl:min-w-18", !on && "pointer-fine:opacity-0")}>
-					{"run" in row.open && <Button size="sm" variant="outline" onClick={row.open.run}>Launch</Button>}
-					{row.stop && <Button size="icon-sm" variant="ghost" aria-label={`Stop ${row.title}`} onClick={row.stop}><CircleStopIcon /></Button>}
+				<ItemActions className={cn("relative z-10 col-start-3 row-span-2 row-start-1 justify-end gap-1 @xl:col-start-4 @xl:row-span-1 @xl:min-w-26", !on && "pointer-fine:opacity-0 focus-within:opacity-100 has-aria-expanded:opacity-100")}>
+					{"run" in row.open && <Button size="sm" variant="outline" onClick={row.open.run}>{row.open.button ?? "Launch"}</Button>}
+					{row.acts.map((act) =>
+						act.quick ? (
+							<Button key={act.key} size="icon-sm" variant="ghost" aria-label={`${act.label} ${row.title}`} onClick={() => doAct(act)}>
+								{act.quick}
+							</Button>
+						) : null,
+					)}
 					{row.reply && <Button size="icon-sm" variant="ghost" aria-label={`Message ${row.title}`} onClick={() => onReply(!replying)}><MessageSquareIcon /></Button>}
+					<RowMenu row={row} onReply={() => onReply(true)} />
 				</ItemActions>
 				{replying && row.reply && (
 					<form
@@ -231,6 +247,40 @@ function ListRow({
 				)}
 			</li>
 		</Item>
+	);
+}
+
+/** Everything the row can do, with its keys: the way there without a keyboard. */
+function RowMenu({ row, onReply }: { readonly row: Row; readonly onReply: () => void }) {
+	const plain = row.acts.filter((act) => !act.danger);
+	const danger = row.acts.filter((act) => act.danger);
+	const item = (act: Act) => (
+		<DropdownMenuItem key={act.key} variant={act.danger ? "destructive" : "default"} onSelect={() => doAct(act)}>
+			{act.label}
+			<DropdownMenuShortcut className="pointer-coarse:hidden">{act.key}</DropdownMenuShortcut>
+		</DropdownMenuItem>
+	);
+	return (
+		<DropdownMenu modal={false}>
+			<DropdownMenuTrigger asChild>
+				<Button size="icon-sm" variant="ghost" aria-label={`More for ${row.title}`}><MoreHorizontalIcon /></Button>
+			</DropdownMenuTrigger>
+			<DropdownMenuContent align="end" className="w-52 font-sans">
+				<DropdownMenuItem onSelect={() => ("href" in row.open ? window.location.assign(row.open.href) : row.open.run())}>
+					{row.open.label[0]!.toUpperCase() + row.open.label.slice(1)}
+					<DropdownMenuShortcut className="pointer-coarse:hidden">enter</DropdownMenuShortcut>
+				</DropdownMenuItem>
+				{row.reply && (
+					<DropdownMenuItem onSelect={onReply}>
+						Message…
+						<DropdownMenuShortcut className="pointer-coarse:hidden">s</DropdownMenuShortcut>
+					</DropdownMenuItem>
+				)}
+				{plain.map(item)}
+				{danger.length > 0 && <DropdownMenuSeparator />}
+				{danger.map(item)}
+			</DropdownMenuContent>
+		</DropdownMenu>
 	);
 }
 

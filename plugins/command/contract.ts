@@ -13,6 +13,7 @@ import {
 	method,
 	nul,
 	obj,
+	oneOf,
 	opt,
 	SessionId,
 	type Static,
@@ -39,6 +40,9 @@ export const Issue = obj({
 	project: opt(str({ max: 200 })),
 	branch: opt(str({ max: 200 })),
 	description: opt(str({ max: 4000 })),
+	completedAt: opt(int({ min: 0 })),
+	/** GitHub pull requests Linear links it to. */
+	prs: opt(arr(str({ max: 300 }), { max: 10 })),
 });
 export type Issue = Static<typeof Issue>;
 
@@ -57,17 +61,53 @@ export const Task = obj({
 	title: opt(str({ max: 200 })),
 	/** The dispatch it was launched from (a request's id). */
 	request: opt(str({ max: 200 })),
+	branch: opt(str({ max: 200 })),
+	/** Put away for later: its session archived, its branch, checkout and uncommitted work as they were. */
+	stashed: opt(int({ min: 0 })),
+	/** The place its archived session was in, which restores it. */
+	place: opt(str({ max: 100 })),
+	/** Its checkout was removed. */
+	cleaned: opt(bool()),
 });
 export type Task = Static<typeof Task>;
+
+/** A fix written down for later; it starts nothing. */
+export const Fix = obj({ id: str({ min: 1, max: 60 }), text: str({ min: 1, max: 1000 }), at: int({ min: 0 }) });
+export type Fix = Static<typeof Fix>;
 
 export const Board = obj({
 	issues: arr(Issue, { max: 200 }),
 	refreshedAt: int({ min: 0 }),
 	tasks: arr(Task, { max: 500 }),
 	coordinator: union([SessionId, nul()]),
+	/** Issues finished since yesterday. */
+	finished: opt(arr(Issue, { max: 100 })),
+	/** Why Linear couldn't be read, last time. */
+	problem: opt(str({ max: 500 })),
+	/** Each team's repository folder on this device, from rex-linear's own config. */
+	folders: opt(arr(obj({ team: str({ max: 40 }), folder: str({ max: 1000 }) }), { max: 50 })),
+	fixes: opt(arr(Fix, { max: 200 })),
+	/** The rows put out of sight, by key. */
+	hidden: opt(arr(str({ max: 100 }), { max: 1000 })),
 });
 export type Board = Static<typeof Board>;
 export const EMPTY: Board = { issues: [], refreshedAt: 0, tasks: [], coordinator: null };
+
+/** A pull request as GitHub has it now. `merge`: approved, mergeable and every check passed. */
+export const Pull = obj({
+	url: str(),
+	title: str(),
+	stage: oneOf("draft", "review", "merge", "merged", "closed"),
+	mergedAt: opt(int({ min: 0 })),
+});
+export type Pull = Static<typeof Pull>;
+
+/**
+ * What became of a task's checkout: `removed`; `none` there; `dirty`: it has uncommitted work, so nothing was done;
+ * `main`: the task worked in the main checkout, which is never removed; `failed`, with what git said.
+ */
+export const Cleaned = obj({ kind: oneOf("removed", "none", "dirty", "main", "failed"), detail: opt(str()) });
+export type Cleaned = Static<typeof Cleaned>;
 
 /** What a session says of its own work. */
 export const Report = obj({
@@ -115,6 +155,18 @@ export const BoardKind = commandPlugin.thing("board", {
 	methods: {
 		setIssues: method(obj({ issues: arr(Issue, { max: 200 }) })),
 		launched: method(Task),
+		/** Reads the person's issues from Linear, unless that was done in the last minute (`force`: anyway). */
+		refresh: method(obj({ force: opt(bool()) })),
+		/** Linear's issues for some words, an issue's id or its link. */
+		search: method(obj({ text: str({ min: 1, max: 500 }) }), arr(Issue)),
+		pulls: method(obj({ urls: arr(str({ max: 300 }), { max: 40 }) }), arr(Pull)),
+		queueFix: method(Fix),
+		dropFix: method(obj({ id: str({ max: 60 }) })),
+		hide: method(obj({ row: str({ max: 100 }), hidden: bool() })),
+		/** Marks a session put away (`stashed`) or back; its archiving is the person's own call. */
+		stash: method(obj({ session: SessionId, title: str({ max: 200 }), stashed: bool(), place: str({ max: 100 }) })),
+		/** Removes a launched task's worktree, never by force; `preserve` commits uncommitted work first. */
+		cleanUp: method(obj({ session: SessionId, preserve: bool() }), Cleaned),
 		setCoordinator: method(obj({ session: SessionId })),
 		report: method(obj({ report: Report, call: Call })),
 		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call })),
@@ -125,7 +177,9 @@ export const BoardKind = commandPlugin.thing("board", {
 		write: {
 			label: messages.message("tickWrite"),
 			for: "people",
-			gives: ["read", "launched", "setCoordinator"],
+			gives: [
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp",
+			],
 			atLeast: editor,
 		},
 		/** Every session's agents: a report on their own work; the issues and follow-ups only as the Command session (server.ts). */

@@ -10,11 +10,13 @@ import "./kit/kit.css";
 import { messages } from "./messages.ts";
 import { AddSelection } from "./add-to-chat.tsx";
 import { AskDock } from "./dock.tsx";
+import { selectionMention } from "./selection-web.tsx";
 import { QuestionsForm } from "./questions-form.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	command(self, AddSelection);
+	selectionMention(self);
 	// The dock with a slot above the composer, where an open Questions form stands.
 	self.contribute(Components, [componentOf(TranscriptDock, AskDock, { replaces: true })]);
 	switchesPage(self, AskToolsKind, {

@@ -1,0 +1,5 @@
+/* On the tab row, in its height and centred there. */
+.spot { position: absolute; inset-block-start: 0; z-index: 3; display: flex; align-items: center; block-size: 40px; }
+.share { gap: 6px; padding-inline: 8px; color: var(--semantic-color-text-secondary); }
+@media (hover: hover) { .share:hover { color: var(--semantic-color-text-primary); } }
+.names { max-inline-size: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
