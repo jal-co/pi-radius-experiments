@@ -98,10 +98,10 @@ pull_plugins() {
 fetch_version() {
 	local version="$1" to="$HOME_DIR/versions/$1"
 	[ -f "$to/.done" ] && return 0
-	mise install "node@$NODE_VERSION" >/dev/null
+	mise install -q "node@$NODE_VERSION"
 	rm -rf "$to"; mkdir -p "$to"
 	echo '{ "private": true }' > "$to/package.json"
-	(cd "$to" && PATH="$(node_dir)/bin:$PATH" npm install --no-audit --no-fund --loglevel=error --allow-scripts=esbuild,protobufjs "$PACKAGE@$version" >/dev/null)
+	(cd "$to" && PATH="$(node_dir)/bin:$PATH" npm install --no-audit --no-fund --loglevel=error "$PACKAGE@$version" >/dev/null)
 	touch "$to/.done"
 }
 
@@ -155,7 +155,7 @@ update_roam() {
 setup() {
 	mac && { fail "on a Mac install the Pi Roam app"; return 1; }
 	command -v mise >/dev/null || { fail "it needs mise (https://mise.jdx.dev)"; return 1; }
-	mise install "node@$NODE_VERSION" >/dev/null
+	mise install -q "node@$NODE_VERSION"
 	local version="${want:-$(newest_version)}"
 	say "installing Pi Roam $version"
 	mkdir -p "$HOME_DIR"
