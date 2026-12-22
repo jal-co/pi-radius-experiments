@@ -9,8 +9,7 @@ Geist with Geist Mono for type.
 Choose **Dark** (or System on a device in dark mode) under your account, Preferences, Appearance. The light scheme is
 left as it is.
 
-Geist Mono is used from the fonts installed on the device. For Geist in the UI too, install it
-(`brew install --cask font-geist`); until then the UI uses the system font.
+Geist and Geist Mono come with the plugin.
 
 ## How it works
 
@@ -20,3 +19,9 @@ under the `pi` brand's own dark selectors; an adopted sheet comes after the docu
 from the tokens follows, terminals included.
 
 Every colour is in `palette.ts`. Edit it, then Apply on the Plugins page and reload.
+
+`model-picker.tsx` replaces Pi Roam's `ModelPicker` everywhere it asks for a model: the composer, forms and Settings.
+
+`composer-controls.tsx` draws Attach, chat mode, Send and Stop. Pi Roam has nothing to replace those by, so they stand in
+the composer's slot for plugins and press Pi's own buttons, which `composer.ts` hides while these are there. If this
+part doesn't load, Pi's buttons show again. The text field is Pi Roam's own.

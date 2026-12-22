@@ -184,44 +184,12 @@ ${footer}:not(:has([data-composer-figures], [data-sessions-location])) > ${picke
 	max-inline-size: 100%;
 }
 
-/* The pickers read as one control: model, then the thinking bars, one pill on hover. */
-${footer} [data-providers-model-trigger],
-${footer} [data-providers-thinking] {
-	border-radius: 999px;
-	min-block-size: 28px;
-	transition: background-color 120ms ease-out, transform 120ms ease-out;
+/* Pi's own +, chat mode, Send and Stop, out of the way of the theme's (composer-controls.tsx), which press them. */
+${field} > :last-child:has([data-jalco-controls]) > :is([data-composer-attach], [data-composer-chat-mode], [data-composer-send], [data-composer-stop], :has(> [data-composer-send])) {
+	display: none;
 }
-${footer} [data-providers-picker]:active {
-	transform: scale(0.97);
-}
-${footer} [data-providers-picker][aria-expanded="true"] {
-	background: var(--semantic-color-background-fill-ghost-neutral-hover);
-}
-@media (hover: hover) {
-	${footer} [data-providers-picker]:hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover);
-	}
-}
-@media (pointer: coarse) {
-	${footer} [data-providers-picker] { min-block-size: ${SEND}px; }
-}
-${footer} [data-providers-model-trigger],
-${footer} [data-providers-thinking] {
-	gap: 6px;
-	padding-inline: 8px 6px;
-	color: var(--semantic-color-text-primary);
-}
-${footer} [data-providers-model-trigger]::after,
-${footer} [data-providers-thinking]::after {
-	content: "";
-	position: static;
-	inset: auto;
-	display: inline-block;
-	flex: none;
-	inline-size: 12px;
-	block-size: 12px;
-	background-color: var(--semantic-color-text-secondary);
-	mask: url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 12 12"><path d="M3 4.5 6 7.5 9 4.5" fill="none" stroke="black" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>')}") center / contain no-repeat;
+${field} > :last-child > :has([data-jalco-controls]) {
+	margin-inline-start: auto;
 }
 
 /* Attach: round, quiet. Stop: Send's own shape in its place, neutral, so a working chat's one button is easy to hit. */
@@ -283,7 +251,6 @@ ${card} [data-composer-send]:disabled {
 @media (prefers-reduced-motion: reduce) {
 	${card}::before,
 	${card} :is([data-composer-send], [data-composer-attach], [data-composer-stop]),
-	${footer} [data-providers-picker],
 	${footer} > * {
 		transition: none;
 	}

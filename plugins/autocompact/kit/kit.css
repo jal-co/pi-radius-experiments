@@ -181,31 +181,31 @@
   :root[data-color-scheme="dark"] & {
     --float: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -12px rgb(0 0 0 / 0.7);
   }
-  :where(&, & *:not([data-guest-of="autocompact"] *)) {
+  :where(&, & *:not([data-guest-of="autocompact"] *:not([data-guest-of="autocompact"] [data-ui="autocompact"], [data-guest-of="autocompact"] [data-ui="autocompact"] *))) {
     &, &::before, &::after {
       box-sizing: border-box;
       border: 0 solid var(--border);
     }
   }
-  :where(& *):where(:not([data-guest-of="autocompact"] *)) {
+  :where(& *):where(:not([data-guest-of="autocompact"] *:not([data-guest-of="autocompact"] [data-ui="autocompact"], [data-guest-of="autocompact"] [data-ui="autocompact"] *))) {
     margin: 0;
     padding: 0;
   }
-  :where(& a):where(:not([data-guest-of="autocompact"] *)) {
+  :where(& a):where(:not([data-guest-of="autocompact"] *:not([data-guest-of="autocompact"] [data-ui="autocompact"], [data-guest-of="autocompact"] [data-ui="autocompact"] *))) {
     color: inherit;
     text-decoration: inherit;
   }
-  :where(& :is(button, input, textarea)):where(:not([data-guest-of="autocompact"] *)) {
+  :where(& :is(button, input, textarea)):where(:not([data-guest-of="autocompact"] *:not([data-guest-of="autocompact"] [data-ui="autocompact"], [data-guest-of="autocompact"] [data-ui="autocompact"] *))) {
     background: transparent;
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
     border-radius: 0;
   }
-  :where(& :is(ul, ol)):where(:not([data-guest-of="autocompact"] *)) {
+  :where(& :is(ul, ol)):where(:not([data-guest-of="autocompact"] *:not([data-guest-of="autocompact"] [data-ui="autocompact"], [data-guest-of="autocompact"] [data-ui="autocompact"] *))) {
     list-style: none;
   }
-  :where(& button):where(:not([data-guest-of="autocompact"] *)) {
+  :where(& button):where(:not([data-guest-of="autocompact"] *:not([data-guest-of="autocompact"] [data-ui="autocompact"], [data-guest-of="autocompact"] [data-ui="autocompact"] *))) {
     cursor: pointer;
   }
   .\@container\/field-group {

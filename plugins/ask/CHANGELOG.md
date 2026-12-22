@@ -1,3 +1,8 @@
+## [0.3.0]
+
+- Everything an agent asks shows in a card drawn with the kit, whichever plugin asked: what, why, how it stands, and who answered what. So does the full request, in its dialog and on Command's board.
+- Pi Roam's plain question has a form of the kit's.
+
 ## [0.2.0]
 
 - A yes or no has a form of its own, with its question above it.

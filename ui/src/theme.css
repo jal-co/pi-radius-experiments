@@ -72,12 +72,12 @@
 
 	/* Tailwind's preflight, for these components alone, and weaker than any utility. What another plugin draws inside
 	   (a request's own form, in an element with `data-guest-of="<plugin>"`) keeps its own look. */
-	:where(&, & *:not([data-guest-of="kit-scope"] *)) { &, &::before, &::after { box-sizing: border-box; border: 0 solid var(--border); } }
-	:where(& *):where(:not([data-guest-of="kit-scope"] *)) { margin: 0; padding: 0; }
-	:where(& a):where(:not([data-guest-of="kit-scope"] *)) { color: inherit; text-decoration: inherit; }
-	:where(& :is(button, input, textarea)):where(:not([data-guest-of="kit-scope"] *)) { background: transparent; color: inherit; font: inherit; letter-spacing: inherit; border-radius: 0; }
-	:where(& :is(ul, ol)):where(:not([data-guest-of="kit-scope"] *)) { list-style: none; }
-	:where(& button):where(:not([data-guest-of="kit-scope"] *)) { cursor: pointer; }
+	:where(&, & *:not([data-guest-of="kit-scope"] *:not([data-guest-of="kit-scope"] [data-ui="kit-scope"], [data-guest-of="kit-scope"] [data-ui="kit-scope"] *))) { &, &::before, &::after { box-sizing: border-box; border: 0 solid var(--border); } }
+	:where(& *):where(:not([data-guest-of="kit-scope"] *:not([data-guest-of="kit-scope"] [data-ui="kit-scope"], [data-guest-of="kit-scope"] [data-ui="kit-scope"] *))) { margin: 0; padding: 0; }
+	:where(& a):where(:not([data-guest-of="kit-scope"] *:not([data-guest-of="kit-scope"] [data-ui="kit-scope"], [data-guest-of="kit-scope"] [data-ui="kit-scope"] *))) { color: inherit; text-decoration: inherit; }
+	:where(& :is(button, input, textarea)):where(:not([data-guest-of="kit-scope"] *:not([data-guest-of="kit-scope"] [data-ui="kit-scope"], [data-guest-of="kit-scope"] [data-ui="kit-scope"] *))) { background: transparent; color: inherit; font: inherit; letter-spacing: inherit; border-radius: 0; }
+	:where(& :is(ul, ol)):where(:not([data-guest-of="kit-scope"] *:not([data-guest-of="kit-scope"] [data-ui="kit-scope"], [data-guest-of="kit-scope"] [data-ui="kit-scope"] *))) { list-style: none; }
+	:where(& button):where(:not([data-guest-of="kit-scope"] *:not([data-guest-of="kit-scope"] [data-ui="kit-scope"], [data-guest-of="kit-scope"] [data-ui="kit-scope"] *))) { cursor: pointer; }
 
 	@tailwind utilities source(none);
 

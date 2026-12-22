@@ -187,31 +187,31 @@
   :root[data-color-scheme="dark"] & {
     --float: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -12px rgb(0 0 0 / 0.7);
   }
-  :where(&, & *:not([data-guest-of="github"] *)) {
+  :where(&, & *:not([data-guest-of="github"] *:not([data-guest-of="github"] [data-ui="github"], [data-guest-of="github"] [data-ui="github"] *))) {
     &, &::before, &::after {
       box-sizing: border-box;
       border: 0 solid var(--border);
     }
   }
-  :where(& *):where(:not([data-guest-of="github"] *)) {
+  :where(& *):where(:not([data-guest-of="github"] *:not([data-guest-of="github"] [data-ui="github"], [data-guest-of="github"] [data-ui="github"] *))) {
     margin: 0;
     padding: 0;
   }
-  :where(& a):where(:not([data-guest-of="github"] *)) {
+  :where(& a):where(:not([data-guest-of="github"] *:not([data-guest-of="github"] [data-ui="github"], [data-guest-of="github"] [data-ui="github"] *))) {
     color: inherit;
     text-decoration: inherit;
   }
-  :where(& :is(button, input, textarea)):where(:not([data-guest-of="github"] *)) {
+  :where(& :is(button, input, textarea)):where(:not([data-guest-of="github"] *:not([data-guest-of="github"] [data-ui="github"], [data-guest-of="github"] [data-ui="github"] *))) {
     background: transparent;
     color: inherit;
     font: inherit;
     letter-spacing: inherit;
     border-radius: 0;
   }
-  :where(& :is(ul, ol)):where(:not([data-guest-of="github"] *)) {
+  :where(& :is(ul, ol)):where(:not([data-guest-of="github"] *:not([data-guest-of="github"] [data-ui="github"], [data-guest-of="github"] [data-ui="github"] *))) {
     list-style: none;
   }
-  :where(& button):where(:not([data-guest-of="github"] *)) {
+  :where(& button):where(:not([data-guest-of="github"] *:not([data-guest-of="github"] [data-ui="github"], [data-guest-of="github"] [data-ui="github"] *))) {
     cursor: pointer;
   }
   .sr-only {

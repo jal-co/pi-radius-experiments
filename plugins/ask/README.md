@@ -23,4 +23,5 @@ While it waits, an open questions form stands above the composer (the plugin rep
 that has a slot for it); the Inbox and the request's sheet show the same form.
 
 Files: `contract.ts` (request types and schemas), `tools.ts` (the tools, raise and park), `questions-form.tsx` (the
-form), `dock.tsx` (the slot above the composer).
+form), `dock.tsx` (the slot above the composer), `request-card.tsx` (the card of any request in the chat, and its full
+sheet: it replaces Pi Roam's `RequestCard` and `RequestSheet`; the form inside is the asking plugin's).

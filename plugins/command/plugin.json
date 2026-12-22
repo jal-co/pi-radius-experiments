@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "jalco.command",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"title": "Command",
 	"description": "One board for what waits on you: questions to answer in place, pull requests to merge, your Linear issues, and every agent task. Launch, message, stash and clean up from the keyboard, or tell the coordinator.",
 	"icon": "inbox",

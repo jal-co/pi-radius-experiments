@@ -2,7 +2,7 @@
 // or no), and its texts.
 
 import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, command, Components, componentOf, ForumIcon, requestForm, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, command, Components, componentOf, ForumIcon, RequestCard, requestForm, RequestSheet, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
 import { TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { ASK_SWITCHES, AskToolsKind, Confirm, Questions } from "./contract.ts";
@@ -12,6 +12,7 @@ import { AddSelection } from "./add-to-chat.tsx";
 import { ConfirmDescription, ConfirmForm } from "./confirm-form.tsx";
 import { AskDock } from "./dock.tsx";
 import { selectionMention } from "./selection-web.tsx";
+import { AskRequestCard, AskRequestSheet } from "./request-card.tsx";
 import { QuestionsForm } from "./questions-form.tsx";
 
 export default defineFacet((_host, self) => {
@@ -19,7 +20,11 @@ export default defineFacet((_host, self) => {
 	command(self, AddSelection);
 	selectionMention(self);
 	// The dock with a slot above the composer, where an open Questions form stands.
-	self.contribute(Components, [componentOf(TranscriptDock, AskDock, { replaces: true })]);
+	self.contribute(Components, [
+		componentOf(TranscriptDock, AskDock, { replaces: true }),
+		componentOf(RequestCard, AskRequestCard, { replaces: true }),
+		componentOf(RequestSheet, AskRequestSheet, { replaces: true }),
+	]);
 	switchesPage(self, AskToolsKind, {
 		makeRow: CheckRow,
 		title: messages.message("kindTitle"),

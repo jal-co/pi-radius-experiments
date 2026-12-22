@@ -1,9 +1,9 @@
-// A request answered on the board itself: its form is its own plugin's (`renderForm`), the same as in the chat. A closed
+// A request answered on the board itself: `RequestSheet`, the same as in the chat. A closed
 // one, from the history, shows how it ended.
 import { type RequestId, RequestInbox, type RequestInboxPage, type Static } from "@earendil-works/pi-roam/v1";
-import { useAction, useHeld, useMessageText, useRequest } from "@earendil-works/pi-roam/v1/web";
+import { RequestSheet, useAction, useHeld, useRequest } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useState } from "react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ErrorLine, Spinner } from "./kit/kit.js";
+import { Button, Dialog, DialogContent, DialogTitle, ErrorLine } from "./kit/kit.js";
 import { ago } from "./list.tsx";
 
 export type Requests = Static<typeof RequestInboxPage>["rows"];
@@ -53,8 +53,7 @@ export function Answer({
 	readonly onClose: () => void;
 }) {
 	const state = useRequest(request);
-	const text = useMessageText();
-	const { shown, settled } = state;
+	const { shown } = state;
 	const over = shown !== undefined && (shown.outcome !== null || shown.youAnswered || shown.youDeclined === true);
 	const [openAtFirst, setOpenAtFirst] = useState<boolean>();
 	if (shown !== undefined && openAtFirst === undefined) setOpenAtFirst(!over);
@@ -62,8 +61,6 @@ export function Answer({
 	useEffect(() => {
 		if (openAtFirst && over) onClose();
 	}, [openAtFirst, over, onClose]);
-	const label = state.title === undefined ? undefined : typeof state.title === "string" ? state.title : text(state.title);
-	const said = settled?.answer === undefined ? undefined : settled.answer.kind === "text" ? settled.answer.text : settled.answer.label === true ? "Yes" : settled.answer.label === false ? "No" : settled.answer.label;
 	return (
 		<Dialog open onOpenChange={(open: boolean) => open || onClose()}>
 			<DialogContent
@@ -75,35 +72,34 @@ export function Answer({
 					(event.currentTarget as HTMLElement).focus();
 				}}
 			>
-				<DialogHeader>
-					<DialogDescription className="flex flex-wrap items-center gap-x-1.5 pr-8 text-xs">
-						{shown && <span>{[label, shown.asker, ago(shown.raisedAt)].filter(Boolean).join(" · ")}</span>}
-						{href && (
-							<>
-								<span aria-hidden>·</span>
-								<a className="underline-offset-4 hover:underline" href={href}>Open session</a>
-							</>
-						)}
-					</DialogDescription>
-					<DialogTitle className="leading-snug text-pretty wrap-anywhere">{shown ? state.renderDescription(shown) : "Request"}</DialogTitle>
-					{shown?.why && <p className="text-pretty text-muted-foreground">{shown.why}</p>}
-				</DialogHeader>
-				{shown?.outcome && (
-					<p className="text-muted-foreground" role="status">
-						{endOf(shown)}{settled?.by ? ` by ${settled.by.name}` : ""}, {ago(shown.outcome.at)}{said ? `: ${said}` : ""}
-					</p>
-				)}
+				<DialogTitle className="sr-only">Request</DialogTitle>
 				{state.failed ? (
-					<div className="flex items-center gap-2">
+					<div className="flex items-center gap-2 pr-8">
 						<div className="flex-1"><ErrorLine text="Couldn't read this request." /></div>
 						<Button size="sm" variant="outline" onClick={state.retry}>Try again</Button>
 					</div>
-				) : state.unavailable ? (
-					<p className="text-muted-foreground">This request is gone, or you can't see it any more.</p>
-				) : shown === undefined ? (
-					<Spinner className="size-4 text-muted-foreground" />
 				) : (
-					<div data-guest-of="command">{state.renderForm()}</div>
+					// Ask's, where it is installed; Pi Roam's own otherwise.
+					<div data-guest-of="command">
+						<RequestSheet
+							state={state}
+							requester={
+								shown && (
+									<div data-ui="command">
+										<p className="flex flex-wrap items-center gap-x-1.5 pr-8 font-sans text-xs text-muted-foreground">
+											<span>{shown.asker} · {ago(shown.raisedAt)}</span>
+											{href && (
+												<>
+													<span aria-hidden>·</span>
+													<a className="underline-offset-4 hover:underline" href={href}>Open session</a>
+												</>
+											)}
+										</p>
+									</div>
+								)
+							}
+						/>
+					</div>
 				)}
 			</DialogContent>
 		</Dialog>

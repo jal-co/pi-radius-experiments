@@ -12,7 +12,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | --- | --- |
 | [Command](plugins/command) | One board for what waits on you: questions to answer in place, pull requests to merge, your Linear issues and every agent task. A coordinator chat dispatches work and hears the reports |
 | [Ask](plugins/ask) | Agents stop and ask you: several questions in one form, a yes or no, a pick, a written answer. Also **Add to chat**: select words and press Cmd+L |
-| [Pierre Dark](plugins/pierre-theme) | A near-black theme with Geist, a quieter composer, makers' logos in the model picker, and Share on the tab row |
+| [Pierre Dark](plugins/pierre-theme) | A near-black theme with Geist, its own composer controls and model picker, and Share on the tab row |
 
 **Changed copies of other people's**, for Pi Roam 1.10 and in the same look
 

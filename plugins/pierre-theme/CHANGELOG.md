@@ -1,3 +1,9 @@
+## [0.3.0]
+
+- The model picker, the thinking level, Attach, Send and Stop are drawn with the kit. The picker searches by any words, groups by provider with the one in use first, and shows each maker's logo.
+- Send's menu (right click or long press) sends now, when the agent is done, or the other way in chat mode.
+- The composer's text field stays Pi Roam's.
+
 ## [0.2.1]
 
 - The model picker is back in the composer: another plugin's part in its footer no longer moves it out. A pull request's chip stands on the line below.

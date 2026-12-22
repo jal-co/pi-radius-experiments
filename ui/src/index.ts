@@ -3,6 +3,7 @@ export * from "./components/ui/badge.tsx"
 export * from "./components/ui/button.tsx"
 export * from "./components/ui/checkbox.tsx"
 export * from "./components/ui/collapsible.tsx"
+export * from "./components/ui/command.tsx"
 export * from "./components/ui/dialog.tsx"
 export * from "./components/ui/dropdown-menu.tsx"
 export * from "./components/ui/empty.tsx"
@@ -15,6 +16,7 @@ export * from "./components/ui/kbd.tsx"
 export * from "./components/ui/popover.tsx"
 export * from "./components/ui/radio-group.tsx"
 export * from "./components/ui/sidebar.tsx"
+export * from "./components/ui/skeleton.tsx"
 export * from "./components/ui/spinner.tsx"
 export * from "./components/ui/tabs.tsx"
 export * from "./components/ui/textarea.tsx"
@@ -24,7 +26,9 @@ export { cn } from "cn"
 export { portalRoot } from "./lib/portal.ts"
 export {
   ArrowLeftIcon,
+  ArrowUpIcon,
   CheckIcon,
+  ChevronDownIcon,
   ChevronRightIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -44,6 +48,7 @@ export {
   LayoutListIcon,
   LockIcon,
   MessageSquareIcon,
+  MessagesSquareIcon,
   MoreHorizontalIcon,
   PanelLeftIcon,
   PlusIcon,
@@ -53,6 +58,7 @@ export {
   ServerIcon,
   SettingsIcon,
   SquareIcon,
+  TriangleAlertIcon,
   TextQuoteIcon,
   Undo2Icon,
   UserPlusIcon,

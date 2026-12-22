@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "jalco.ask",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"title": "Ask",
 	"description": "Agents stop and ask you: several questions in one form, a yes or no, a pick from a list, or a written answer. Also Add to chat: quote any words of a conversation with Cmd+L.",
 	"icon": "forum",
