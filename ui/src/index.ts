@@ -18,6 +18,7 @@ export * from "./components/ui/tabs.tsx"
 export * from "./components/ui/textarea.tsx"
 export * from "./components/ui/tooltip.tsx"
 export { cn } from "cn"
+export { portalRoot } from "./lib/portal.ts"
 export {
   CheckIcon,
   ChevronRightIcon,
@@ -27,6 +28,7 @@ export {
   FolderIcon,
   GitBranchIcon,
   InboxIcon,
+  InfoIcon,
   LaptopIcon,
   LayersIcon,
   Layers2Icon,
@@ -39,5 +41,6 @@ export {
   ServerIcon,
   SettingsIcon,
   SquareIcon,
+  TextQuoteIcon,
   Undo2Icon,
 } from "lucide-react"

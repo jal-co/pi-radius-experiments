@@ -2,17 +2,19 @@
 // or no, the default form for an answer of one boolean), and its texts.
 
 import { defineFacet, type Static, Translations } from "@earendil-works/pi-roam/v1";
-import { CheckRow, Components, componentOf, ForumIcon, requestForm, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
+import { CheckRow, command, Components, componentOf, ForumIcon, requestForm, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
 import { TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { ASK_SWITCHES, AskToolsKind, Confirm, Questions } from "./contract.ts";
 import "./kit/kit.css";
 import { messages } from "./messages.ts";
+import { AddSelection } from "./add-to-chat.tsx";
 import { AskDock } from "./dock.tsx";
 import { QuestionsForm } from "./questions-form.tsx";
 
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
+	command(self, AddSelection);
 	// The dock with a slot above the composer, where an open Questions form stands.
 	self.contribute(Components, [componentOf(TranscriptDock, AskDock, { replaces: true })]);
 	switchesPage(self, AskToolsKind, {

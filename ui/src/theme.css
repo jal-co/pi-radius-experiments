@@ -36,6 +36,7 @@
 	--color-sidebar-accent-foreground: var(--foreground);
 	--color-sidebar-border: var(--border);
 	--color-sidebar-ring: var(--ring);
+	--shadow-float: var(--float);
 	--radius-sm: calc(var(--radius) - 4px);
 	--radius-md: calc(var(--radius) - 2px);
 	--radius-lg: var(--radius);
@@ -48,7 +49,7 @@
 	--background: var(--semantic-color-background-surface);
 	--foreground: var(--semantic-color-text-primary);
 	/* A step above the page it floats over. */
-	--popover: color-mix(in srgb, var(--semantic-color-text-primary) 4%, var(--semantic-color-background-surface));
+	--popover: color-mix(in srgb, var(--semantic-color-text-primary) 6%, var(--semantic-color-background-surface));
 	--primary: var(--semantic-color-background-fill-primary);
 	--primary-foreground: var(--semantic-color-text-on-primary-fill);
 	--secondary: var(--semantic-color-background-fill-secondary-hover);
@@ -58,11 +59,16 @@
 	--success: var(--semantic-color-text-positive);
 	--warning: var(--semantic-color-text-warning);
 	--info: var(--semantic-color-text-information);
+	/* What floats: a ring in place of a border, and depth under it. On dark the ring does the work; the shadow only
+	   quiets the text the thing covers. */
+	--float: 0 0 0 1px rgb(0 0 0 / 0.07), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 12px 32px -12px rgb(0 0 0 / 0.18);
 	--border: color-mix(in srgb, var(--semantic-color-text-primary) 9%, transparent);
 	--input: color-mix(in srgb, var(--semantic-color-text-primary) 15%, transparent);
 	--ring: var(--semantic-color-focus-ring);
 	--sidebar-foreground: color-mix(in srgb, var(--semantic-color-text-primary) 72%, var(--semantic-color-background-canvas));
 	--sidebar-accent: color-mix(in srgb, var(--semantic-color-text-primary) 9%, var(--semantic-color-background-canvas));
+
+	:root[data-color-scheme="dark"] & { --float: 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -12px rgb(0 0 0 / 0.7); }
 
 	/* Tailwind's preflight, for these components alone, and weaker than any utility. */
 	:where(&, & *, & *::before, & *::after) { box-sizing: border-box; border: 0 solid var(--border); }

@@ -2,7 +2,7 @@
 
 import * as CLSX from 'clsx';
 import { cn } from 'cn';
-import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, ServerIcon, SettingsIcon, SquareIcon, Undo2Icon } from 'lucide-react';
+import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Undo2Icon } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React$1 from 'react';
 
@@ -151,7 +151,7 @@ export declare function Kbd({ className, ...props }: React$1.ComponentProps<"kbd
 export declare function KbdGroup({ className, ...props }: React$1.ComponentProps<"div">): import("react").React$1.JSX.Element;
 export declare function RadioGroup({ className, ...props }: React$1.ComponentProps<typeof RadioGroupPrimitive.Root>): React$1.JSX.Element;
 export declare function RadioGroupItem({ className, ...props }: React$1.ComponentProps<typeof RadioGroupPrimitive.Item>): React$1.JSX.Element;
-export declare function TooltipProvider({ delayDuration, ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Provider>): React$1.JSX.Element;
+export declare function TooltipProvider({ delayDuration, skipDelayDuration, ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Provider>): React$1.JSX.Element;
 export declare function Tooltip({ ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Root>): React$1.JSX.Element;
 export declare function TooltipTrigger({ ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Trigger>): React$1.JSX.Element;
 export declare function TooltipContent({ className, sideOffset, children, ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Content>): React$1.JSX.Element;
@@ -226,6 +226,7 @@ export declare function TabsList({ className, variant, ...props }: React$1.Compo
 export declare function TabsTrigger({ className, ...props }: React$1.ComponentProps<typeof TabsPrimitive.Trigger>): React$1.JSX.Element;
 export declare function TabsContent({ className, ...props }: React$1.ComponentProps<typeof TabsPrimitive.Content>): React$1.JSX.Element;
 export declare function Textarea({ className, ...props }: React$1.ComponentProps<"textarea">): React$1.JSX.Element;
+export declare function portalRoot(): HTMLElement;
 
 export {
 	CheckIcon,
@@ -236,6 +237,7 @@ export {
 	FolderIcon,
 	GitBranchIcon,
 	InboxIcon,
+	InfoIcon,
 	LaptopIcon,
 	Layers2Icon,
 	LayersIcon,
@@ -248,6 +250,7 @@ export {
 	ServerIcon,
 	SettingsIcon,
 	SquareIcon,
+	TextQuoteIcon,
 	Undo2Icon,
 	cn,
 };
