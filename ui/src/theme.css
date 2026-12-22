@@ -47,7 +47,8 @@
 	--radius: 0.625rem;
 	--background: var(--semantic-color-background-surface);
 	--foreground: var(--semantic-color-text-primary);
-	--popover: var(--semantic-color-background-surface);
+	/* A step above the page it floats over. */
+	--popover: color-mix(in srgb, var(--semantic-color-text-primary) 4%, var(--semantic-color-background-surface));
 	--primary: var(--semantic-color-background-fill-primary);
 	--primary-foreground: var(--semantic-color-text-on-primary-fill);
 	--secondary: var(--semantic-color-background-fill-secondary-hover);

@@ -2,8 +2,8 @@
 
 import * as CLSX from 'clsx';
 import { cn } from 'cn';
-import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, InboxIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, SettingsIcon, SquareIcon, Undo2Icon } from 'lucide-react';
-import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, Label as LabelPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
+import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, ServerIcon, SettingsIcon, SquareIcon, Undo2Icon } from 'lucide-react';
+import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React$1 from 'react';
 
 type ClassValue = CLSX.ClassValue;
@@ -111,6 +111,9 @@ export declare function FieldError({ className, children, errors, ...props }: Re
 		message?: string;
 	} | undefined>;
 }): import("react").React$1.JSX.Element | null;
+export declare function HoverCard({ ...props }: React$1.ComponentProps<typeof HoverCardPrimitive.Root>): React$1.JSX.Element;
+export declare function HoverCardTrigger({ ...props }: React$1.ComponentProps<typeof HoverCardPrimitive.Trigger>): React$1.JSX.Element;
+export declare function HoverCardContent({ className, align, sideOffset, ...props }: React$1.ComponentProps<typeof HoverCardPrimitive.Content>): React$1.JSX.Element;
 export declare function Input({ className, type, ...props }: React$1.ComponentProps<"input">): React$1.JSX.Element;
 export declare function InputGroup({ className, ...props }: React$1.ComponentProps<"div">): React$1.JSX.Element;
 declare const inputGroupAddonVariants: (props?: ({
@@ -230,7 +233,10 @@ export {
 	CircleStopIcon,
 	ClockIcon,
 	FolderGit2Icon,
+	FolderIcon,
+	GitBranchIcon,
 	InboxIcon,
+	LaptopIcon,
 	Layers2Icon,
 	LayersIcon,
 	LayoutListIcon,
@@ -238,6 +244,8 @@ export {
 	MoreHorizontalIcon,
 	PanelLeftIcon,
 	PlusIcon,
+	RadioTowerIcon,
+	ServerIcon,
 	SettingsIcon,
 	SquareIcon,
 	Undo2Icon,

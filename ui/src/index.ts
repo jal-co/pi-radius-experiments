@@ -6,6 +6,7 @@ export * from "./components/ui/dialog.tsx"
 export * from "./components/ui/dropdown-menu.tsx"
 export * from "./components/ui/empty.tsx"
 export * from "./components/ui/field.tsx"
+export * from "./components/ui/hover-card.tsx"
 export * from "./components/ui/input.tsx"
 export * from "./components/ui/input-group.tsx"
 export * from "./components/ui/item.tsx"
@@ -23,7 +24,10 @@ export {
   CircleStopIcon,
   ClockIcon,
   FolderGit2Icon,
+  FolderIcon,
+  GitBranchIcon,
   InboxIcon,
+  LaptopIcon,
   LayersIcon,
   Layers2Icon,
   LayoutListIcon,
@@ -31,6 +35,8 @@ export {
   MoreHorizontalIcon,
   PanelLeftIcon,
   PlusIcon,
+  RadioTowerIcon,
+  ServerIcon,
   SettingsIcon,
   SquareIcon,
   Undo2Icon,

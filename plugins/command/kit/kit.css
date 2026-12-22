@@ -158,7 +158,10 @@
   --radius: 0.625rem;
   --background: var(--semantic-color-background-surface);
   --foreground: var(--semantic-color-text-primary);
-  --popover: var(--semantic-color-background-surface);
+  --popover: var(--semantic-color-text-primary);
+  @supports (color: color-mix(in lab, red, red)) {
+    --popover: color-mix(in srgb, var(--semantic-color-text-primary) 4%, var(--semantic-color-background-surface));
+  }
   --primary: var(--semantic-color-background-fill-primary);
   --primary-foreground: var(--semantic-color-text-on-primary-fill);
   --secondary: var(--semantic-color-background-fill-secondary-hover);
@@ -541,6 +544,9 @@
   .w-5 {
     width: calc(var(--spacing) * 5);
   }
+  .w-64 {
+    width: calc(var(--spacing) * 64);
+  }
   .w-auto {
     width: auto;
   }
@@ -594,6 +600,9 @@
   }
   .origin-\(--radix-dropdown-menu-content-transform-origin\) {
     transform-origin: var(--radix-dropdown-menu-content-transform-origin);
+  }
+  .origin-\(--radix-hover-card-content-transform-origin\) {
+    transform-origin: var(--radix-hover-card-content-transform-origin);
   }
   .origin-\(--radix-tooltip-content-transform-origin\) {
     transform-origin: var(--radix-tooltip-content-transform-origin);
@@ -911,6 +920,9 @@
   }
   .p-2 {
     padding: calc(var(--spacing) * 2);
+  }
+  .p-2\.5 {
+    padding: calc(var(--spacing) * 2.5);
   }
   .p-4 {
     padding: calc(var(--spacing) * 4);
