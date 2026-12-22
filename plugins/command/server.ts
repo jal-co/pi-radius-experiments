@@ -1,11 +1,14 @@
 // The board on the server: one stored value, its writes merged in the store's commit.
-import { type Context, defineFacet, forbidden, invalid, type SessionId } from "@earendil-works/pi-roam/v1";
+import { type Context, defineFacet, forbidden, invalid, type JsonValue, type SessionId } from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, serveRequestTypes, serveSelections, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { AllProjects, AllSessions, Board, BoardKind, Dispatch, EMPTY, isLaunched, type Task } from "./contract.ts";
 import { commandPlugin } from "./plugin.ts";
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 1, schema: Board, empty: EMPTY });
+/** Version 2 added only optional fields to a task (`blocked`, `title`, `request`): a version 1 board is one already. */
+export const migrate = (old: JsonValue): Board => old as Board;
+
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 2, schema: Board, empty: EMPTY, migrate });
 
 /** Links agents write open from the page: web addresses only. */
 function webLink(url: string): string {
