@@ -54,6 +54,13 @@ async function registered(app: string, program: string): Promise<string> {
 	return program;
 }
 
+/** Lines for an outlet that isn't there yet: the newest alerts, without those taken away meanwhile. */
+export function queued(waiting: readonly Line[], line: Line): Line[] {
+	if ("show" in line) return [...waiting.filter((each) => !("show" in each) || each.show.id !== line.show.id), line].slice(-20);
+	const { id, session } = line.clear;
+	return waiting.filter((each) => !("show" in each) || (each.show.id !== id && each.show.session !== session));
+}
+
 /** Runs the app until `close`, starting it again if it ends; `clicked` hears the session of each alert clicked. */
 export function openHelper(folder: string, clicked: (session: string) => void, failed: (what: string, error: unknown) => void): Outlet {
 	let child: ChildProcess | undefined;
@@ -86,7 +93,7 @@ export function openHelper(folder: string, clicked: (session: string) => void, f
 	return {
 		send: (line) => {
 			if (child !== undefined) write(line);
-			else if (!closed) waiting = [...waiting, line].slice(-20);
+			else if (!closed) waiting = queued(waiting, line);
 		},
 		close: () => {
 			closed = true;

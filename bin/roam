@@ -3,6 +3,7 @@
 #
 #   roam update            every machine: Pi Roam, then the plugins
 #   roam status            every machine: versions, what is newer, plugins that aren't loaded
+#   roam open <machine>    opens that machine's Pi Roam in your browser, signed in as its owner, over ssh
 #   roam setup             Linux: install Pi Roam as a service of yours, with these plugins
 #
 #   --here                 this machine alone
@@ -23,7 +24,8 @@ KEEP=3
 MAC_FEED="https://dl.earendil.com/pi-roam-mac/stable/appcast.xml"
 
 command="${1:-status}"; [ $# -gt 0 ] && shift
-here=false yes=false want=""
+here=false yes=false want="" machine=""
+if [ "$command" = open ]; then machine="${1:?a machine: roam open <machine>}"; shift; fi
 while [ $# -gt 0 ]; do
 	case "$1" in
 		--here) here=true ;;
@@ -187,11 +189,23 @@ UNIT
 	starts "$version" || { fail "it didn't start: journalctl --user -u pi-roam"; return 1; }
 	say "Pi Roam $version: running"
 	local plugin
-	for plugin in pierre-theme ask command threads github roam-secrets autocompact; do
+	for plugin in pierre-theme ask command alerts threads github roam-secrets autocompact; do
 		pi_roam plugin install "$REPO/plugins/$plugin" --yes >/dev/null || fail "$plugin wasn't installed"
 	done
 	check_plugins
-	say "sign in: ssh -L 8899:127.0.0.1:8799 <this machine> on your computer, then open the link of: roam link"
+	say "sign in: roam open $(hostname -s), on your own computer"
+}
+
+# The page stays on that machine's loopback; ssh brings it to a port here, until an hour after the last use.
+open_machine() {
+	local port=8899 link folder
+	folder="$(awk -v host="$1" '$1 == host { print $2 }' "$HOSTS" 2>/dev/null)"
+	link="$(ssh -o ConnectTimeout=8 "$1" "${folder:-dev/pi-roam-stuff}/bin/roam link --here" | grep -Eo 'https?://[^[:space:]]+' | head -1)"
+	[ -n "$link" ] || { fail "no sign-in link from $1"; return 1; }
+	nc -z 127.0.0.1 "$port" 2>/dev/null || ssh -f -o ExitOnForwardFailure=yes -o ConnectTimeout=8 -L "127.0.0.1:$port:127.0.0.1:8799" "$1" "sleep 3600"
+	link="$(printf %s "$link" | sed -E "s#^(https?://[^/:]+)(:[0-9]+)?#\1:$port#")"
+	if [ -n "${ROAM_PRINT_LINK:-}" ]; then printf '%s\n' "$link"; elif mac; then open "$link"; else xdg-open "$link"; fi
+	echo "  $1's Pi Roam is in your browser, at port $port. The link works once."
 }
 
 this_machine() {
@@ -210,6 +224,8 @@ this_machine() {
 		*) echo "roam: $command? See the top of $0" >&2; return 2 ;;
 	esac
 }
+
+if [ "$command" = open ]; then open_machine "$machine"; exit; fi
 
 # Not `this_machine || …`: there, a failed step inside it would not stop it.
 failed=0

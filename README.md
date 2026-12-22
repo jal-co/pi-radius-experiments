@@ -47,6 +47,7 @@ everything in your Pi: read it first. `pi-roam plugin remove <folder>` takes one
 ```sh
 bin/roam update   # Pi Roam and these plugins, on this machine and those in ~/.config/roam/hosts
 bin/roam status   # what runs, and what is newer
+bin/roam open box # box's Pi Roam in your browser, signed in, over ssh
 ```
 
 On Linux, `bin/roam setup` installs Pi Roam as a service of yours that starts with the machine (it needs

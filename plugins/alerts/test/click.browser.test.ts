@@ -17,6 +17,8 @@ const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
 it("opens the clicked chat, in the app alone", { skip: BROWSER_SKIP }, async () => {
 	const folder = await mkdtemp(join(tmpdir(), "alerts-"));
 	await fakeHelper(folder);
+	// No machine of this Mac's owner.
+	process.env.JALCO_ALERTS_SSH = "/usr/bin/false";
 	const page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER], as: machineOwner, viewport: { width: 1280, height: 860, phone: false }, colorScheme: "dark" }, context);
 	try {
 		const { server: t, browser } = page;
