@@ -23,6 +23,11 @@ While it waits, an open form stands stacked on the composer: a sheet that comes 
 it is settled (the plugin replaces the transcript's dock with one that has a slot for it). The Inbox and the request's
 sheet show the same form in place.
 
+**Another plugin's form** can stand there too: put `data-ask-dock` on an element of the form it draws for its request,
+and while the request is open Ask moves that form from the request's card to the slot, under the request's title. One
+such form shows at a time; the others wait named above it ("Next: …", with Show), and each goes back to its card once
+settled. Command's Launch card does this.
+
 Words in the composer go along with the answer as its note and leave the composer. A skip leaves them there, to send as
 the reply; so does a draft with a file, a quote or a mention in it, which a note can't hold.
 

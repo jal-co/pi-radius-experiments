@@ -63,5 +63,7 @@ export const messages = askPlugin.messages({
 		selection: "Quote",
 		addToChat: "Add to chat",
 		answerBelow: "Waiting for your answer, above the composer ↓",
+		queued: "Next: ",
+		showNow: "Show",
 	},
 });

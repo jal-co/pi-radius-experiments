@@ -65,7 +65,7 @@ function NoteHint({ has }: { readonly has: boolean }) {
  * Sends `sheet` back down behind the composer: a copy of it, inert, in `slot`, gone once it is down. A copy, as the page
  * takes the form away the moment its answer is sent, and the slot stays.
  */
-function goDown(sheet: HTMLElement, slot: HTMLElement): void {
+export function goDown(sheet: HTMLElement, slot: HTMLElement): void {
 	if (!slot.isConnected) return;
 	const copy = sheet.cloneNode(true) as HTMLElement;
 	for (const el of [copy, ...copy.querySelectorAll("[id]")]) el.removeAttribute("id");

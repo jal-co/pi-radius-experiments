@@ -18,6 +18,8 @@
 
 - The brief tells the agent it starts in its worktree.
 - The board's Clean up runs on the server through the same `settle`.
+- A dispatch's Launch card stands stacked on the composer through Ask's dock while it waits, so the coordinator's words
+  don't push it away; several wait their turn.
 
 ## [0.2.1]
 

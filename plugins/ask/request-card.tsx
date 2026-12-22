@@ -3,8 +3,12 @@
 import { checkValue, NO_TIME, Question, type RequestView, type Static } from "@earendil-works/pi-roam/v1";
 import { type RequestCard, type RequestFormProps, type RequestSheet, useMessages, useMessageText, useNames, useRequest, useSheet, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { AskElevation, AskRole, ElevationAnswer } from "@earendil-works/pi-roam/v1/web/kit";
-import { type ComponentProps, type ReactElement, type ReactNode, useId, useLayoutEffect, useRef, useState } from "react";
+import { type ComponentProps, type ReactElement, type ReactNode, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
 import { Confirm } from "./contract.ts";
+import { useDockSlot } from "./dock.tsx";
+import { goDown } from "./docked.tsx";
+import styles from "./docked.module.css";
 import {
 	Badge,
 	Button,
@@ -81,7 +85,7 @@ export function AskRequestCard({ request, at }: ComponentProps<typeof RequestCar
 					{view ? <StatusBadge status={statusOf(state)} /> : null}
 				</div>
 				{view ? <Summary state={state} title={(words) => <h3 className={TITLE}>{words}</h3>} view={view} /> : null}
-				<Form onOpen={open} state={state} />
+				<Form docks={{ label, title: view ? state.renderDescription(view) : label }} onOpen={open} state={state} />
 				<Dialog onOpenChange={(next: boolean) => next || sheet.close()} open={sheet.isOpen("request")}>
 					<DialogContent
 						className="max-h-[calc(100dvh-2rem)] gap-4 overflow-y-auto font-sans sm:max-w-xl"
@@ -186,15 +190,138 @@ function Settled({ state: { settled }, view }: { readonly state: State; readonly
 	return words === undefined ? null : <p className="whitespace-pre-wrap wrap-anywhere text-muted-foreground" data-request-settled="">{words}</p>;
 }
 
-/** The request's own form, `onOpen` where it is the card's; its plugin draws it, with its own look. */
-function Form({ state, onOpen }: { readonly state: State; readonly onOpen?: () => void }) {
+/**
+ * The request's own form, `onOpen` where it is the card's; its plugin draws it, with its own look. In the card, a form
+ * that asks to (`data-ask-dock` on an element of it) stands stacked on the composer while it is open (`docks`: the
+ * sheet's words).
+ */
+function Form({ state, onOpen, docks }: { readonly state: State; readonly onOpen?: () => void; readonly docks?: { readonly label: string; readonly title: ReactNode } }) {
 	const form = state.renderForm(onOpen);
 	if (form === null) return null;
 	const question = state.shown?.type === Question.name;
-	return (
+	const drawn = question ? <QuestionForm key={state.shown?.request} {...(form as unknown as ReactElement<QuestionProps>).props} /> : form;
+	return docks === undefined ? (
 		<div className="empty:hidden" data-guest-of="ask" data-request-form="">
-			{question ? <QuestionForm key={state.shown?.request} {...(form as unknown as ReactElement<QuestionProps>).props} /> : form}
+			{drawn}
 		</div>
+	) : (
+		<GuestDocked id={state.shown?.request ?? ""} label={docks.label} status={statusOf(state)} title={docks.title}>
+			{drawn}
+		</GuestDocked>
+	);
+}
+
+/**
+ * The guests' forms waiting in each slot, the one shown first: one whole form at a time, the others named in its header
+ * and shown in turn.
+ */
+type Waiting = { readonly id: string; readonly title: ReactNode; readonly showNow: () => void };
+const QUEUES = new Map<HTMLElement, Waiting[]>();
+const HEARD = new Set<() => void>();
+let turn = 0;
+const changed = () => {
+	turn++;
+	for (const hear of HEARD) hear();
+};
+function useQueue(slot: HTMLElement | undefined, id: string, title: ReactNode): { readonly first: boolean; readonly others: readonly Waiting[] } {
+	useSyncExternalStore(
+		(hear) => {
+			HEARD.add(hear);
+			return () => HEARD.delete(hear);
+		},
+		() => turn,
+	);
+	const titled = useRef(title);
+	titled.current = title;
+	useLayoutEffect(() => {
+		if (slot === undefined) return;
+		const showNow = () => {
+			const queue = QUEUES.get(slot) ?? [];
+			const me = queue.find((each) => each.id === id);
+			if (me) QUEUES.set(slot, [me, ...queue.filter((each) => each !== me)]);
+			changed();
+		};
+		const queue = QUEUES.get(slot) ?? [];
+		if (!queue.some((each) => each.id === id)) QUEUES.set(slot, [...queue, { id, title: titled.current, showNow }]);
+		changed();
+		return () => {
+			QUEUES.set(slot, (QUEUES.get(slot) ?? []).filter((each) => each.id !== id));
+			changed();
+		};
+	}, [slot, id]);
+	const queue = slot === undefined ? [] : (QUEUES.get(slot) ?? []);
+	return { first: queue[0]?.id === id || !queue.some((each) => each.id === id), others: queue.filter((each) => each.id !== id) };
+}
+
+/** The attribute another plugin's form carries to stand stacked on the composer while it is open. */
+const DOCKS = "data-ask-dock";
+
+/**
+ * Another plugin's form in the card, or, once it asks to dock and while it is `open`, in the dock's slot as Ask's own
+ * stand there (`Docked`): its title above it, the card saying where it is. It goes back down once settled.
+ */
+function GuestDocked({ id, status, label, title, children }: { readonly id: string; readonly status: Status; readonly label: string; readonly title: ReactNode; readonly children: ReactNode }) {
+	const { t } = useMessages(messages);
+	const anchor = useRef<HTMLDivElement>(null);
+	const section = useRef<HTMLElement>(null);
+	const up = useRef<{ readonly sheet: HTMLElement; readonly slot: HTMLElement } | undefined>(undefined);
+	const [docks, setDocks] = useState(false);
+	// Whether it asks to dock shows once it is drawn.
+	useLayoutEffect(() => {
+		if (!docks && anchor.current?.querySelector(`[${DOCKS}]`)) setDocks(true);
+	});
+	// Up while open, and through a reread that leaves it unanswerable for a moment (its launch made a session): down
+	// only once settled.
+	const [was, setWas] = useState(false);
+	const live = docks && (status === "open" || (was && status === "readOnly"));
+	if (was !== live) setWas(live);
+	const slot = useDockSlot(anchor, live);
+	const { first, others } = useQueue(live ? slot : undefined, id, title);
+	useLayoutEffect(() => {
+		if (live && slot && section.current) up.current = { sheet: section.current, slot };
+		else if (!live && up.current) {
+			goDown(up.current.sheet, up.current.slot);
+			up.current = undefined;
+		}
+	}, [live, slot, first]);
+	useLayoutEffect(
+		() => () => {
+			if (up.current) goDown(up.current.sheet, up.current.slot);
+		},
+		[],
+	);
+	if (!live || !slot)
+		return (
+			<div className="empty:hidden" data-guest-of="ask" data-request-form="" ref={anchor}>
+				{children}
+			</div>
+		);
+	return (
+		<>
+			<div ref={anchor}>
+				<span className={styles.away}>{t("answerBelow")}</span>
+			</div>
+			{first &&
+				createPortal(
+					<section aria-label={label} className={styles.sheet} data-ui="ask" ref={section}>
+						<div className={cn(styles.scroll, "flex flex-col gap-3 font-sans text-sm text-foreground")}>
+							{others.map((other) => (
+								<div className="flex min-w-0 items-center gap-2 border-b pb-2 text-muted-foreground" key={other.id}>
+									<span className="min-w-0 flex-1 truncate">{t("queued")}{other.title}</span>
+									<Button onClick={other.showNow} size="sm" variant="ghost">
+										{t("showNow")}
+									</Button>
+								</div>
+							))}
+							<h3 className={TITLE}>{title}</h3>
+							<div data-guest-of="ask" data-request-form="">
+								{children}
+							</div>
+						</div>
+					</section>,
+					slot,
+				)}
+		</>
 	);
 }
 

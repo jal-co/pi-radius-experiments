@@ -16,6 +16,7 @@ import { type Board, BoardKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const THEME = fileURLToPath(new URL("../../pierre-theme/", import.meta.url));
+const ASK = fileURLToPath(new URL("../../ask/", import.meta.url));
 const SHOTS = process.env.COMMAND_SHOTS;
 
 it("launches from the card", { skip: BROWSER_SKIP }, async () => {
@@ -25,7 +26,7 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 	execFileSync("sh", ["-c", `git init -q -b main '${folder}' && git -C '${folder}' -c user.name=a -c user.email=a@b commit -q --allow-empty -m one`]);
 	process.env.COMMAND_WORKTREES = join(root, "worktrees");
 	const page = await openPage(
-		{ plugins: [ROOT, THEME, TEST_MODEL_PROVIDER], as: machineOwner, viewport: DESKTOP, colorScheme: "dark" },
+		{ plugins: [ROOT, THEME, ASK, TEST_MODEL_PROVIDER], as: machineOwner, viewport: DESKTOP, colorScheme: "dark" },
 		context,
 	);
 	const { server: t, browser } = page;
@@ -39,15 +40,16 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 				(await makeWorkspace(await ctx.get(Things, {}), Project, { workspace: pi, name: "hq", input: { folder: ids.folder(folder) }, by }, ctx)).workspace,
 			context,
 		);
+		const later = { title: "Tidy the footer", goal: "The footer is tidy", context: "Later", folder: "/nonexistent" };
 		const args = { title: "Fix the login", goal: "Login works again", context: "He said: login is broken", folder };
 		const issue = { id: "ENG-7", title: "Show the empty state", url: "https://linear.app/x/issue/ENG-7", state: "Todo", team: "ENG" };
 		const other = { ...issue, id: "ENG-8", title: "Fix the footer", url: "https://linear.app/x/issue/ENG-8" };
-		const code = `await tools.jalco__command__board__set_issues(${JSON.stringify({ issues: [issue, other] })}); return JSON.stringify(await tools.jalco__command__board__dispatch(${JSON.stringify(args)}))`;
+		const code = `await tools.jalco__command__board__set_issues(${JSON.stringify({ issues: [issue, other] })}); await tools.jalco__command__board__dispatch(${JSON.stringify(args)}); return JSON.stringify(await tools.jalco__command__board__dispatch(${JSON.stringify(later)}))`;
 		// What launched sessions use, and Command's own.
 		await testModelProvider(t, { workspace: pi, by: owner, script: ["On it.", "On it too."] }, context);
 		const provider = await testModelProvider(
 			t,
-			{ workspace: hq, by: owner, script: [callAnswer("codemode", { code }), "Dispatched. Press Launch.", "It's launched."] },
+			{ workspace: hq, by: owner, script: [callAnswer("codemode", { code }), "Dispatched. Press Launch.", "It's launched.", "Not now, then."] },
 			context,
 		);
 		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
@@ -68,6 +70,20 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		}, context);
 
 		await page.open(`/w/${pi}/${hq}/${command}?app=pi.coding.app`);
+		// Both dispatches stand stacked on the composer, in Ask's slot, where the coordinator's words can't push them away.
+		const docked = `[...document.querySelectorAll("[data-jalco-ask-slot] > section:not([data-leaving])")]`;
+		// One whole form at a time; the next is named above it.
+		await browser.wait(`${docked}.length === 1 && ${docked}[0].textContent.includes("Next: Launch: Tidy the footer")`);
+		const shown = `${docked}[0]`;
+		assert.match(await browser.evaluate(`${shown}.querySelector("h3").textContent`), /Launch: Fix the login/);
+		// Show brings the next one down; the first waits above it now.
+		const pressIn = (words: string) => `[...${shown}.querySelectorAll("button")].find((b) => b.textContent.trim() === ${JSON.stringify(words)}).click()`;
+		await browser.evaluate(pressIn("Show"));
+		await browser.wait(`${shown}.querySelector("h3")?.textContent.includes("Tidy the footer") && ${shown}.textContent.includes("Next: Launch: Fix the login")`);
+		await browser.evaluate(pressIn("Show"));
+		await browser.wait(`${shown}.querySelector("h3")?.textContent.includes("Fix the login")`);
+		const inSlot = `[...document.querySelectorAll("[data-jalco-ask-slot] button")].find((b) => b.textContent.trim() === "Launch")`;
+		await browser.wait(`${inSlot} !== undefined`);
 		const launch = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Launch")`;
 		await browser.wait(`${launch} !== undefined`);
 		// The machine with the repository is picked by itself, and says so.
@@ -75,17 +91,24 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		await browser.wait(`document.querySelector('[role=radiogroup]').textContent.includes("Repository there")`);
 		await browser.wait(`${launch} && !${launch}.disabled`);
 		if (SHOTS) {
+			await browser.settled("[data-jalco-ask-slot] > section");
 			await browser.screenshot(join(SHOTS, "dispatch-card.png"));
 			await browser.size(PHONE);
 			await browser.wait(`${launch} !== undefined`);
-			await browser.evaluate(`${launch}.scrollIntoView({ block: "end" })`);
+			await browser.settled("[data-jalco-ask-slot] > section");
 			await browser.screenshot(join(SHOTS, "dispatch-card-phone.png"));
 		}
 		await browser.evaluate(`document.querySelector('[role=radiogroup] [role=radio]').click()`);
 		await browser.wait(`${launch} && !${launch}.disabled`);
 		await browser.evaluate(`${launch}.click()`);
 		await browser.wait(`[...document.querySelectorAll("a")].some((a) => a.textContent.includes("Open the session"))`);
+		// Launched: back in its card; the other comes down to the composer, until Not now.
 		if (SHOTS) await browser.screenshot(join(SHOTS, "dispatch-done.png"));
+		await browser.wait(`${shown}?.querySelector("h3")?.textContent.includes("Launch: Tidy the footer")`);
+		await browser.settled("[data-jalco-ask-slot] > section:not([data-leaving])");
+		await browser.wait(`[...${docked}[0].querySelectorAll("button")].some((b) => b.textContent.trim() === "Launch" && !b.disabled)`);
+		await browser.evaluate(`[...${docked}[0].querySelectorAll("button")].find((b) => b.textContent.trim() === "Not now").click()`);
+		await browser.wait(`${docked}.length === 0`);
 
 		const now = (await client.root(async (ctx) => until(withTicks(await board(ctx), "read")!.board, (b) => b.tasks.length > 0, ctx), context)) as Board;
 		assert.equal(now.tasks.length, 1);

@@ -393,13 +393,14 @@ export function DispatchForm(props: DispatchProps) {
 	// Launching makes a session, which refreshes the request: the form stays through it, its launch with it.
 	if (!(canAnswer || refreshing) || root === undefined) return null;
 	return (
-		<div data-ui="command" style={{ display: "contents" }}>
+		// `data-ask-dock`: Ask stands it stacked on the composer while it waits, where it can't scroll away.
+		<div data-ask-dock="" data-ui="command" style={{ display: "contents" }}>
 			<div className="flex w-full flex-col gap-3 font-sans text-sm text-foreground">
 			<ErrorLine text={failed ? "Launched, but the coordinator wasn't told. Press Finish launching." : undefined} />
 			<OnBoard
 				root={root}
 				draft={{ ...input, request }}
-				rows={compact ? 6 : 12}
+				rows={compact ? 4 : 12}
 				onCancel={() => void decline()}
 				onLaunched={(session) => void answer({ session })}
 			/>
