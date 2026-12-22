@@ -1,3 +1,8 @@
+## [Unreleased]
+
+- A request's form comes up out of the composer and stays stacked on it until it is answered, a yes or no's too.
+- What the composer holds goes along with an answer as its note; the agent gets it with every tool.
+
 ## [0.3.0]
 
 - Everything an agent asks shows in a card drawn with the kit, whichever plugin asked: what, why, how it stands, and who answered what. So does the full request, in its dialog and on Command's board.

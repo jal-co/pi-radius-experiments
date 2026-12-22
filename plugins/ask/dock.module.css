@@ -29,12 +29,22 @@
 	}
 }
 
-/* Empty while nothing waits: no gap for it. */
+/*
+ * Empty while nothing waits: no gap for it. Else it reaches `--ask-tuck` under the composer, which is drawn over it, and
+ * ends there: a sheet on its way up or down shows only above the composer. At least that tall, so the composer stays put
+ * while a sheet that holds no room leaves.
+ */
 .slot {
+	--ask-tuck: 24px;
+
+	position: relative;
 	display: flex;
 	flex-direction: column;
-	gap: var(--semantic-dimension-space-gap-small);
-	margin-inline: calc(-1 * var(--transcript-composer-hang-inset, 0px));
+	min-block-size: var(--ask-tuck);
+	margin-block-end: calc(-1 * (var(--ask-tuck) + var(--semantic-dimension-space-gap-small)));
+	/* Narrower than the composer, so a sheet comes out of it. */
+	margin-inline: calc(12px - var(--transcript-composer-hang-inset, 0px));
+	clip-path: inset(-100vh -100vw 0);
 }
 
 .slot:empty {

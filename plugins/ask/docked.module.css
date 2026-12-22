@@ -1,0 +1,76 @@
+/*
+ * The sheet stacked on the composer: a little narrower, its corners a step rounder than square as the composer's are
+ * (three quarters of `--ask-composer-radius`, read off it), its foot behind the composer's top edge (`--ask-tuck`, given by the dock's slot, which also clips it there).
+ */
+.sheet {
+	--ask-radius: calc(var(--ask-composer-radius, 24px) * 0.75);
+
+	display: flex;
+	flex-direction: column;
+	max-block-size: min(70vh, 720px);
+	padding-block-end: var(--ask-tuck);
+	border-radius: var(--ask-radius) var(--ask-radius) 0 0;
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--jalco-elev-float, inset 0 0 0 1px var(--semantic-color-border-secondary));
+	animation: sheet-up 260ms cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+/* Another request's sheet stacks on this one as this one does on the composer. */
+.sheet + .sheet {
+	margin-block-start: calc(-1 * var(--ask-tuck));
+}
+
+/* On its way down it holds no room: the conversation has it back at once. */
+.sheet[data-leaving] {
+	position: absolute;
+	inset-inline: 0;
+	inset-block-end: 0;
+	animation: sheet-down 180ms cubic-bezier(0.32, 0.72, 0, 1) forwards;
+}
+
+.scroll {
+	min-block-size: 0;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	padding: 16px;
+}
+
+@keyframes sheet-up {
+	from {
+		transform: translateY(100%);
+	}
+}
+
+@keyframes sheet-down {
+	to {
+		transform: translateY(100%);
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.sheet {
+		animation: sheet-in 150ms ease-out;
+	}
+
+	.sheet[data-leaving] {
+		animation: sheet-out 120ms ease-out forwards;
+	}
+}
+
+@keyframes sheet-in {
+	from {
+		opacity: 0;
+	}
+}
+
+@keyframes sheet-out {
+	to {
+		opacity: 0;
+	}
+}
+
+/* The card's line while its form stands in the dock. */
+.away {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}

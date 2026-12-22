@@ -47,6 +47,8 @@ export default defineFacet((_host, self) => {
 	requestForm(self, Confirm, ConfirmForm, {
 		title: messages.message("confirmTitle"),
 		icon: TaskAltIcon,
+		// Its sheet stays up while another request's change has it read again.
+		keepDraft: true,
 		description: ConfirmDescription,
 	});
 });

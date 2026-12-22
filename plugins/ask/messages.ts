@@ -49,6 +49,8 @@ export const messages = askPlugin.messages({
 		allow: "Allow",
 		yes: "Yes",
 		no: "No",
+		noteBelow: "Type below to add a note",
+		noteGoes: "Sent with your note",
 		skip: "Skip",
 		skipHint: "Skip and reply in the chat instead",
 		unanswered: "Not answered yet",

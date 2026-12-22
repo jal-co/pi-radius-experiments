@@ -5,9 +5,8 @@
 import { Markdown } from "@earendil-works/elanor-markdown/react";
 import type { Static } from "@earendil-works/pi-roam/v1";
 import { type RequestFormProps, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useId, useRef, useState } from "react";
-import { createPortal } from "react-dom";
-import { useDockSlot } from "./dock.tsx";
+import { type ReactNode, useId, useState } from "react";
+import { Docked } from "./docked.tsx";
 import type { QuestionAnswerValue, QuestionSpecValue, Questions } from "./contract.ts";
 import { messages } from "./messages.ts";
 import {
@@ -51,39 +50,21 @@ function cleaned(answers: readonly QuestionAnswerValue[]): Answer {
 
 /**
  * The form. As the transcript's card while it waits for this person's answer, it stands in the conversation's dock,
- * above the composer (`AskDock`), and the card says so; elsewhere (the Inbox, the sheet, once settled) in place.
+ * stacked on the composer (`Docked`), and the card says so; elsewhere (the Inbox, the sheet, once settled) in place.
  */
 export function QuestionsForm(props: Props) {
 	const { t } = useMessages(messages);
-	const anchor = useRef<HTMLSpanElement>(null);
-	const live = props.compact && props.status === "open" && props.canAnswer;
-	const slot = useDockSlot(anchor, live);
-	if (live && slot)
-		return (
-			<>
-				<span ref={anchor} className={styles.away}>
-					{t("answerBelow")}
-				</span>
-				{createPortal(
-					<section className={styles.docked} aria-label={t("questionsTitle")} data-ui="ask">
-						<QuestionsBody {...props} compact={false} docked />
-					</section>,
-					slot,
-				)}
-			</>
-		);
 	return (
-		<>
-			<span ref={anchor} hidden />
+		<Docked form={props} label={t("questionsTitle")} withNote={(answer, note) => ({ ...answer, note })} sheet={(form, hint) => <QuestionsBody {...form} compact={false} docked={hint} />}>
 			<div data-ui="ask">
 				<QuestionsBody {...props} />
 			</div>
-		</>
+		</Docked>
 	);
 }
 
-/** `docked`: with no request's words above it, which elsewhere say its title, its reason or its only question. */
-function QuestionsBody(props: Props & { readonly docked?: true }) {
+/** `docked`, its hint: with no request's words above it, which elsewhere say its title, its reason or its only question. */
+function QuestionsBody(props: Props & { readonly docked?: ReactNode }) {
 	const { request, input, why, compact, status, mine, canAnswer, refreshing, setDraft, answer, decline, pending, failed } =
 		props;
 	const draft = props.draft ?? KEPT.get(request)?.draft;
@@ -161,7 +142,8 @@ function QuestionsBody(props: Props & { readonly docked?: true }) {
 					onChange={(next) => change(0, next)}
 					disabled={disabled}
 					compact={compact}
-					asked={props.docked !== true && input.title === undefined}
+					noted={!!props.docked}
+					asked={!props.docked && input.title === undefined}
 				/>
 			)}
 			{failed && <FieldError>{t("failed")}</FieldError>}
@@ -169,6 +151,7 @@ function QuestionsBody(props: Props & { readonly docked?: true }) {
 				<Button variant="ghost" className="text-muted-foreground" disabled={disabled} onClick={() => void decline()} title={t("skipHint")}>
 					{t("skip")}
 				</Button>
+				{props.docked}
 				{many && !onReview ? (
 					<Button variant="secondary" disabled={disabled} onClick={nextTab}>
 						{index + 1 < questions.length ? t("next") : t("review")}
@@ -192,6 +175,7 @@ function QuestionPanel({
 	disabled,
 	compact,
 	asked = false,
+	noted = false,
 }: {
 	readonly question: QuestionSpecValue;
 	readonly answer: QuestionAnswerValue;
@@ -200,6 +184,8 @@ function QuestionPanel({
 	readonly compact: boolean;
 	/** Its words are said above the form already. */
 	readonly asked?: boolean;
+	/** Its note is written in the composer. */
+	readonly noted?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const options = q.options;
@@ -314,7 +300,7 @@ function QuestionPanel({
 					value={a.note ?? ""}
 					onChange={(event) => set({ note: event.target.value })}
 				/>
-			) : (
+			) : noted ? null : (
 				<Button variant="ghost" size="sm" className="self-start text-muted-foreground" disabled={disabled} onClick={() => setNoteOn(true)}>
 					{t("addNote")}
 				</Button>
@@ -371,6 +357,7 @@ function Summary({ input, answer }: { readonly input: Input; readonly answer: An
 					<AnswerText question={q} answer={answer.answers[i] ?? { selected: [] }} />
 				</div>
 			))}
+			{answer.note && <p className="whitespace-pre-wrap text-muted-foreground wrap-anywhere">{answer.note}</p>}
 		</div>
 	);
 }

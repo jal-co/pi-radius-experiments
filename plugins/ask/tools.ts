@@ -73,6 +73,7 @@ const QuestionsResult = union([
 				note: opt(str()),
 			}),
 		),
+		note: opt(str()),
 	}),
 	obj({ status: Unanswered }),
 ]);
@@ -85,7 +86,8 @@ function questionsTool() {
 			"`options` (a short `label`, a `description` of what choosing it means, an optional markdown `preview` " +
 			"shown beside it: code, a diagram, a mock) or none for a written answer; `multiSelect` for several picks. " +
 			"The form adds an Other answer (unless `allowOther: false`) and a note per question. `header` is a short " +
-			"tab label. Answers come back in question order: `selected` labels, `other` text, `note`.",
+			"tab label. Answers come back in question order: `selected` labels, `other` text, `note`; a `note` beside them is " +
+			"about the whole form.",
 		parameters: obj({
 			title: opt(described(str({ max: LIMITS.title }), "A heading over the form.")),
 			questions: described(arr(QuestionSpec, { min: 1, max: LIMITS.questions }), "The questions, in order."),
@@ -99,6 +101,7 @@ function questionsTool() {
 			return ask(Questions, input, why, to, api, context, (result) => ({
 				status: "answered" as const,
 				answers: readAnswers(questions, result),
+				...noteOf(result),
 			}));
 		},
 	});
@@ -106,14 +109,14 @@ function questionsTool() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const ConfirmResult = union([obj({ status: lit("answered"), confirmed: bool() }), obj({ status: Unanswered })]);
+const ConfirmResult = union([obj({ status: lit("answered"), confirmed: bool(), note: opt(str()) }), obj({ status: Unanswered })]);
 
 function confirmTool() {
 	return defineTool({
 		name: agentTool(AskToolsKind.name, "confirm"),
 		description:
 			"Asks the person a yes or no question and waits: `title` is the question (\"Delete the staging database?\"), " +
-			"`message` the details. Answers `{ status: \"answered\", confirmed }`.",
+			"`message` the details. Answers `{ status: \"answered\", confirmed, note? }`: heed the note, it may qualify the yes or no.",
 		parameters: obj({
 			title: described(str({ min: 1, max: LIMITS.question }), "The question, answerable with yes or no."),
 			message: opt(described(str({ max: LIMITS.text }), "What happens on yes, and anything else to weigh.")),
@@ -125,6 +128,7 @@ function confirmTool() {
 			ask(Confirm, { title, ...(message === undefined ? {} : { message }) }, why, to, api, context, (result) => ({
 				status: "answered" as const,
 				confirmed: isAllow(result),
+				...noteOf(result),
 			})),
 	});
 }
@@ -142,7 +146,7 @@ function selectTool() {
 		description:
 			"Asks the person to pick from `options` (2-6: plain labels, or `{ label, description, preview }`) and waits. " +
 			"`multiSelect` for several picks; `allowOther` to also offer a written answer (off by default). Answers " +
-			"`{ status: \"answered\", selected, other? }`. For several questions at once use `questions`.",
+			"`{ status: \"answered\", selected, other?, note? }`. For several questions at once use `questions`.",
 		parameters: obj({
 			question: str({ min: 1, max: LIMITS.question }),
 			options: arr(union([str({ min: 1, max: LIMITS.label }), QuestionOption]), {
@@ -165,7 +169,7 @@ function selectTool() {
 			checkQuestions([spec]);
 			return ask(Questions, { questions: [spec] }, why, to, api, context, (result) => {
 				const [a] = readAnswers([spec], result);
-				return { status: "answered" as const, selected: a?.selected ?? [], ...extras(a) };
+				return { status: "answered" as const, selected: a?.selected ?? [], ...extras(a), ...noteOf(result, a?.note) };
 			});
 		},
 	});
@@ -173,14 +177,14 @@ function selectTool() {
 
 // ---------------------------------------------------------------------------------------------------------------------
 
-const InputResult = union([obj({ status: lit("answered"), text: str() }), obj({ status: Unanswered })]);
+const InputResult = union([obj({ status: lit("answered"), text: str(), note: opt(str()) }), obj({ status: Unanswered })]);
 
 function inputTool() {
 	return defineTool({
 		name: agentTool(AskToolsKind.name, "input"),
 		description:
 			"Asks the person for a written answer and waits (a name, a URL, a sentence of direction). Answers " +
-			"`{ status: \"answered\", text }`.",
+			"`{ status: \"answered\", text, note? }`.",
 		parameters: obj({
 			question: str({ min: 1, max: LIMITS.question }),
 			placeholder: opt(str({ max: LIMITS.label })),
@@ -192,7 +196,7 @@ function inputTool() {
 			const spec: QuestionSpecValue = { question, ...(placeholder === undefined ? {} : { placeholder }) };
 			return ask(Questions, { questions: [spec] }, why, to, api, context, (result) => {
 				const [a] = readAnswers([spec], result);
-				return { status: "answered" as const, text: a?.other ?? "" };
+				return { status: "answered" as const, text: a?.other ?? "", ...noteOf(result, a?.note) };
 			});
 		},
 	});
@@ -278,6 +282,13 @@ function extras(a: QuestionAnswerValue | undefined) {
 	const other = a?.other?.trim();
 	const note = a?.note?.trim();
 	return { ...(other ? { other } : {}), ...(note ? { note } : {}) };
+}
+
+/** The note on the whole form, after `own`, its only question's, where both were written. */
+function noteOf(result: JsonValue | undefined, own?: string) {
+	const whole = typeof result === "object" && result !== null && !Array.isArray(result) ? result.note : undefined;
+	const note = [own, typeof whole === "string" ? whole : undefined].flatMap((each) => each?.trim() || []).join("\n\n");
+	return { ...(note ? { note } : {}) };
 }
 
 function answersOf(result: JsonValue | undefined): QuestionAnswerValue[] {

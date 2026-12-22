@@ -90,12 +90,18 @@ export function checkQuestions(questions: readonly QuestionSpecValue[]): void {
 
 /** One to four questions in one form. */
 export const Questions = askPlugin.request("questions", {
-	version: 1,
+	version: 2,
+	// 1 had no `note`.
+	migrate: { input: (value) => value as never, answer: (value) => value as never },
 	input: obj({
 		title: opt(str({ max: LIMITS.title })),
 		questions: arr(QuestionSpec, { min: 1, max: LIMITS.questions }),
 	}),
-	answer: obj({ answers: arr(QuestionAnswer, { min: 1, max: LIMITS.questions }) }),
+	answer: obj({
+		answers: arr(QuestionAnswer, { min: 1, max: LIMITS.questions }),
+		/** Written in the composer as the form was sent: about all of it. */
+		note: opt(str({ max: LIMITS.text })),
+	}),
 	answeredBy: { atLeast: participant },
 	raisedBy: "agents",
 	workerRaise: true,
@@ -122,12 +128,14 @@ export const Questions = askPlugin.request("questions", {
 
 /** A yes or no. */
 export const Confirm = askPlugin.request("confirm", {
-	version: 1,
+	version: 2,
+	// 1 had no `note`.
+	migrate: { input: (value) => value as never, answer: (value) => value as never },
 	input: obj({
 		title: str({ min: 1, max: LIMITS.question }),
 		message: opt(str({ max: LIMITS.text })),
 	}),
-	answer: obj({ allow: bool() }),
+	answer: obj({ allow: bool(), note: opt(str({ max: LIMITS.text })) }),
 	answeredBy: { atLeast: participant },
 	raisedBy: "agents",
 	workerRaise: true,
