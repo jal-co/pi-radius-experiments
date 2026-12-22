@@ -1,4 +1,8 @@
-// A model's maker, by the model's name first and its provider's after, and the maker's logo.
+// A model's maker, by the model's name first and its provider's after, and the maker's logo. A provider with a mark of its
+// own (`OWN_MARKS`) shows that instead: it tells its models from the same ones of another provider.
+import type { KindName } from "@earendil-works/pi-roam/v1";
+import { useComponent } from "@earendil-works/pi-roam/v1/web";
+import { ProviderMark } from "@earendil-works/pi-roam/v1/web/providers";
 import { LOGOS } from "./provider-logos.ts";
 
 /** Each maker's pattern and its logo (`provider-logos.ts`). */
@@ -17,9 +21,20 @@ const MAKERS: readonly (readonly [RegExp, string])[] = [
 	[/mimo|xiaomi/i, "xiaomi"],
 ];
 
+/** The kinds whose icon stands for their models, by the provider's own name (`providerName`, which a rename leaves). */
+const OWN_MARKS: Readonly<Record<string, KindName>> = { "Claude (pool)": "jalco.claude-pool.models" as KindName };
+
 const logoOf = (text: string) => MAKERS.find(([pattern, id]) => pattern.test(text) && LOGOS[id] !== undefined)?.[1];
 
-export function MakerLogo({ model, provider, className, spaced = false }: { readonly model: string; readonly provider: string; readonly className?: string; /** Its place stays without a logo, so names in a list line up. */ readonly spaced?: boolean }) {
+export function MakerLogo({ model, provider, providerType, className, spaced = false }: { readonly model: string; readonly provider: string; /** The provider's own name, whatever people call it here. */ readonly providerType: string; readonly className?: string; /** Its place stays without a logo, so names in a list line up. */ readonly spaced?: boolean }) {
+	const Mark = useComponent(ProviderMark);
+	const own = OWN_MARKS[providerType];
+	if (own !== undefined && Mark !== undefined)
+		return (
+			<span aria-hidden className={`inline-flex items-center justify-center ${className ?? ""}`} data-maker={own}>
+				<Mark kind={own} size="1rem" />
+			</span>
+		);
 	const id = logoOf(model) ?? logoOf(provider);
 	const logo = id === undefined ? undefined : LOGOS[id];
 	if (logo === undefined) return spaced ? <span aria-hidden className={className} /> : null;

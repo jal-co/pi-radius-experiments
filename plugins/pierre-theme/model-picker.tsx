@@ -103,12 +103,12 @@ function Shell({ children }: { readonly children: ReactNode }) {
 	return <span className="contents" data-ui="pierre">{children}</span>;
 }
 
-type Offered = { readonly providerName: string; readonly model: ProviderRows["models"][number] };
+type Offered = { readonly providerName: string; readonly providerType: string; readonly model: ProviderRows["models"][number] };
 
 function offeredBy(models: readonly ProviderRows[], value: ModelChoice | null): Offered | undefined {
 	const row = models.find((each) => each.provider === value?.provider);
 	const model = row?.models.find((each) => each.model === value?.model);
-	return row === undefined || model === undefined ? undefined : { providerName: row.name, model };
+	return row === undefined || model === undefined ? undefined : { providerName: row.name, providerType: row.providerName, model };
 }
 
 function ModelName({ value, offered, variant }: { readonly value: ModelChoice | null; readonly offered: Offered | undefined; readonly variant: Variant }) {
@@ -123,7 +123,7 @@ function ModelName({ value, offered, variant }: { readonly value: ModelChoice | 
 		);
 	return (
 		<>
-			<MakerLogo className="size-4 shrink-0" model={offered.model.name} provider={offered.providerName} />
+			<MakerLogo className="size-4 shrink-0" model={offered.model.name} provider={offered.providerName} providerType={offered.providerType} />
 			<span className="truncate" data-providers-name="">{shortName(offered.model.name)}</span>
 		</>
 	);
@@ -289,7 +289,7 @@ function Models({
 function ModelItem({ listed, checked, provider = false, onPick }: { readonly listed: Listed; readonly checked: boolean; readonly provider?: boolean; readonly onPick: (listed: Listed) => void }) {
 	return (
 		<CommandItem className="pointer-coarse:min-h-11" data-checked={checked} data-providers-model={listed.model.model} onSelect={() => onPick(listed)} value={listed.key}>
-			<MakerLogo className="size-4 shrink-0 opacity-85" model={listed.model.name} provider={listed.providerName} spaced />
+			<MakerLogo className="size-4 shrink-0 opacity-85" model={listed.model.name} provider={listed.providerName} providerType={listed.providerType} spaced />
 			<span className="truncate">{listed.model.name}</span>
 			{provider ? <span className="shrink-0 text-xs text-muted-foreground">{listed.providerName}</span> : null}
 		</CommandItem>

@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- Models of Claude (pool) show its bloom in the picker and the composer, so they are told from Anthropic's.
+
 ## [0.3.0]
 
 - The model picker, the thinking level, Attach, Send and Stop are drawn with the kit. The picker searches by any words, groups by provider with the one in use first, and shows each maker's logo.
