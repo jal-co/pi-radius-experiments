@@ -35,6 +35,8 @@ import {
 	EMPTY,
 	type Followed,
 	type FollowUp,
+	type Goal,
+	type GoalFix,
 	isLaunched,
 	type LaunchArgs,
 	type Launched,
@@ -43,14 +45,16 @@ import {
 	type Settled,
 	type Task,
 } from "./contract.ts";
+import { dependencyProblem, goalBrief, isClosed, organize, planOf } from "./goals.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
+import { PULL } from "./linear.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 
-/** Versions 2 to 7 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 8 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 7, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 8, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
@@ -336,11 +340,14 @@ export default defineFacet((host, facet) => {
 						stored.update((now) => ({ ...now, outbox: (now.outbox ?? []).map((each) => (ids.has(each.id) ? change(each) : each)) }), ctx);
 					if (!started) await put((each) => ({ ...each, batch }));
 					try {
-						await tell(session, from, "Command", items.map((each) => each.text).join("\n\n"), batch.slice(0, 200), ctx);
+						const text = items.map((each) => each.text).join("\n\n");
+						// To Command itself: the board's own words.
+						if (session === from) await notify(text, batch.slice(0, 200), ctx);
+						else await tell(session, from, "Command", text, batch.slice(0, 200), ctx);
 					} catch (error) {
 						const why = (error instanceof Error ? error.message : "it couldn't be reached").slice(0, 300);
 						// Told once; it stays and goes out once the task can take it.
-						if (items.some((each) => each.failed === undefined)) {
+						if (session !== from && items.some((each) => each.failed === undefined)) {
 							const task = boardNow().tasks.find((each) => each.session === session);
 							await put((each) => ({ ...each, failed: why }));
 							await notify(
@@ -364,6 +371,36 @@ export default defineFacet((host, facet) => {
 				});
 				delivering = next.catch(() => {});
 				return next;
+			};
+			/** Brings the goals up to their tasks and pull requests; what it says goes out with the follow-ups. */
+			const organizeGoals = async (ctx: Ctx): Promise<void> => {
+				const open = (boardNow().goals ?? []).filter((goal) => goal.state === "active").flatMap((goal) => goal.fixes.filter((fix) => !isClosed(fix)));
+				if (!boardNow().goals?.some((goal) => goal.state === "active")) return;
+				const owned = new Set(open.map((fix) => fix.session));
+				const urls = [...open.flatMap((fix) => [fix.pr, ...(fix.waits ?? [])]), ...boardNow().tasks.filter((task) => owned.has(task.session)).map((task) => task.pr)];
+				const pulls = new Map((await readPulls(urls.filter((url) => url !== undefined))).map((pull) => [pull.url, pull]));
+				const sessions: Map<string, { state: Probed["state"]; touchedAt?: number }> = new Map();
+				for (const session of owned) {
+					if (session === undefined) continue;
+					const state = await markOfSession(session, ctx);
+					const [facts] = state === "archived" ? [] : await things.factsOf({ rows: [session as string as WorkspaceId] }, ctx);
+					sessions.set(session, { state, ...(facts === undefined ? {} : { touchedAt: facts.touchedAt }) });
+				}
+				const now = Date.now();
+				await stored.update((board) => organize(board, { pulls, sessions, now }), ctx);
+			};
+			/** Refuses all but people and the Command session's agents. */
+			const planners = () => {
+				if (caller.kind === "agent" ? caller.session !== boardNow().coordinator : caller.kind !== "person")
+					throw forbidden("command: only people and the Command session plan goals");
+			};
+			/** The active goal and its fix `id`. */
+			const fixNamed = (id: string): { readonly goal: Goal; readonly fix: GoalFix } => {
+				for (const goal of boardNow().goals ?? []) {
+					const fix = goal.fixes.find((each) => each.id === id);
+					if (fix !== undefined && goal.state === "active") return { goal, fix };
+				}
+				throw invalid("args", `no active goal has a fix ${id}`);
 			};
 			/** Why a merged task's checkout can't settle by itself now; none when it can. */
 			const keptBecause = async (task: Task, safe: string | undefined, ctx: Ctx): Promise<string | undefined> => {
@@ -428,6 +465,7 @@ export default defineFacet((host, facet) => {
 							);
 						}
 					}
+					await organizeGoals(ctx);
 				})().finally(() => {
 					sweeping = undefined;
 				}));
@@ -504,9 +542,13 @@ export default defineFacet((host, facet) => {
 				const request = `launch:${call}`;
 				// The same call again (a retry, a reload): its launch, never a second one.
 				const again = board.tasks.find((each) => each.request === request);
+				// With its goal's plan, for a goal's fix.
+				const planned = asked.fix === undefined ? undefined : fixNamed(asked.fix);
+				if (planned !== undefined && isClosed(planned.fix)) throw invalid("args", `fix ${planned.fix.id} is ${planned.fix.state}: open it again first`);
+				const brief = planned === undefined ? asked.brief : `${asked.brief}\n\n${goalBrief(planned.goal, planned.fix)}`;
 				if (again !== undefined) {
 					// Its id makes the brief arrive once, also when the first try stopped before sending it.
-					if (board.coordinator !== null) await tell(again.session, board.coordinator, "Command", asked.brief, `command-launch:${request}`, ctx);
+					if (board.coordinator !== null) await tell(again.session, board.coordinator, "Command", brief, `command-launch:${request}`, ctx);
 					return { kind: "launched", session: again.session, ...(again.worktree ? { path: again.worktree } : {}) };
 				}
 				const machine = await machineNamed(asked.machine, ctx);
@@ -519,6 +561,8 @@ export default defineFacet((host, facet) => {
 				const folder = (asked.folder ?? remembered)?.trim().replace(/\/+$/, "");
 				if (folder === undefined || folder === "") return { kind: "failed", detail: "no repository folder: give one" };
 				// One writer: a task on the board that owns the branch or the issue gets the work instead.
+				const busy = planned?.fix.session === undefined ? undefined : board.tasks.find((each) => each.session === planned.fix.session);
+				if (busy !== undefined) return { kind: "exists", session: busy.session, detail: `${busy.title ?? "a task"} owns fix ${planned!.fix.id}` };
 				const nameOf = (path: string) => path.replace(/\/+$/, "").split("/").at(-1);
 				const owner = board.tasks.find(
 					(each) => isLaunched(each) && ((each.branch === asked.branch && nameOf(each.folder!) === nameOf(folder)) || (each.cleaned !== true && asked.issue !== undefined && each.issue === asked.issue)),
@@ -573,9 +617,14 @@ export default defineFacet((host, facet) => {
 					...(asked.issue === undefined ? {} : { issue: asked.issue }),
 					...(asked.team === undefined ? {} : { team: asked.team }),
 				};
-				await stored.update((now) => withFolder({ ...now, tasks: merged(now.tasks, task) }, task), ctx);
+				await stored.update((now) => {
+					const next = withFolder({ ...now, tasks: merged(now.tasks, task) }, task);
+					if (planned === undefined) return next;
+					const own = (fix: GoalFix): GoalFix => (fix.id === planned.fix.id ? { ...fix, session, branch: asked.branch, ...(asked.issue === undefined ? {} : { issue: asked.issue }) } : fix);
+					return { ...next, goals: (next.goals ?? []).map((goal) => (goal.id === planned.goal.id ? { ...goal, fixes: goal.fixes.map(own) } : goal)) };
+				}, ctx);
 				const from = boardNow().coordinator;
-				if (from !== null) await tell(session, from, "Command", asked.brief, `command-launch:${request}`, ctx);
+				if (from !== null) await tell(session, from, "Command", brief, `command-launch:${request}`, ctx);
 				return { kind: "launched", session, path, ...(step.reused ? { reused: true } : {}), ...(step.base ? { base: step.base } : {}) };
 			};
 			return {
@@ -769,6 +818,109 @@ export default defineFacet((host, facet) => {
 					if (task === undefined || !isLaunched(task)) throw invalid("args", `no task launched from Command works in session ${session}`);
 					await post(session, message, `command-follow-up:${caller.session}:${call}`, ctx);
 					return deliverTo(session, ctx);
+				},
+				saveGoal: async ({ id, title, state, call }, ctx): Promise<Goal> => {
+					planners();
+					let saved: Goal | undefined;
+					await stored.update((now) => {
+						const goals = now.goals ?? [];
+						const before = goals.find((goal) => (id === undefined ? goal.made === call : goal.id === id));
+						if (id !== undefined && before === undefined) throw invalid("args", `there is no goal ${id}`);
+						if (before !== undefined) {
+							saved = { ...before, ...(title === undefined ? {} : { title }), ...(state === undefined ? {} : { state }) };
+							return { ...now, goals: goals.map((goal) => (goal === before ? saved! : goal)) };
+						}
+						if (title === undefined) throw invalid("args", "a goal needs a title");
+						const number = now.nextWork ?? 1;
+						saved = { id: `g${number}`, title, state: state ?? "active", at: Date.now(), fixes: [], made: call };
+						// The oldest finished one makes room.
+						const old = goals.length >= 60 ? goals.find((goal) => goal.state !== "active") : undefined;
+						if (goals.length >= 60 && old === undefined) throw invalid("args", "60 goals are active already: finish or drop some first");
+						return { ...now, goals: [...goals.filter((goal) => goal !== old), saved], nextWork: number + 1 };
+					}, ctx);
+					// Read again: what the update made holds parts of the board that are over with it.
+					return boardNow().goals!.find((goal) => goal.id === saved!.id)!;
+				},
+				saveFix: async ({ goal: at, id, title, position, call, ...changes }, ctx): Promise<Goal> => {
+					planners();
+					if (changes.pr !== undefined && !PULL.test(changes.pr)) throw invalid("args", "pr is a GitHub pull request's link");
+					if (changes.session !== undefined && !boardNow().tasks.some((task) => task.session === changes.session)) throw invalid("args", `no task on the board works in session ${changes.session}`);
+					let saved: Goal | undefined;
+					await stored.update((now) => {
+						const goal = now.goals?.find((each) => each.id === at);
+						if (goal === undefined) throw invalid("args", `there is no goal ${at}`);
+						const before = goal.fixes.find((fix) => (id === undefined ? fix.made === call : fix.id === id));
+						if (id !== undefined && before === undefined) throw invalid("args", `goal ${at} has no fix ${id}`);
+						if (before === undefined && title === undefined) throw invalid("args", "a fix needs a title");
+						if (before === undefined && goal.fixes.length >= 30) throw invalid("args", "a goal has at most 30 fixes");
+						const number = now.nextWork ?? 1;
+						const base: GoalFix = before ?? { id: `w${number}`, title: title!, state: "open", dependsOn: [], made: call };
+						// Another pull request starts without the last one's stage.
+						const { stage, ...unstaged } = base;
+						const fix: GoalFix = {
+							...(changes.pr !== undefined && changes.pr !== base.pr ? unstaged : { ...unstaged, ...(stage === undefined ? {} : { stage }) }),
+							...(title === undefined ? {} : { title }),
+							...changes,
+						};
+						const others = goal.fixes.filter((each) => each !== before);
+						const place = position !== undefined ? position - 1 : before === undefined ? others.length : goal.fixes.indexOf(before);
+						const fixes = [...others.slice(0, place), fix, ...others.slice(place)];
+						const problem = dependencyProblem(fixes);
+						if (problem !== undefined) throw invalid("args", problem);
+						// Work added or reopened wakes a finished goal.
+						saved = { ...goal, fixes, ...(goal.state === "done" && fix.state === "open" ? { state: "active" as const } : {}) };
+						return { ...now, goals: now.goals!.map((each) => (each === goal ? saved! : each)), ...(before === undefined ? { nextWork: number + 1 } : {}) };
+					}, ctx);
+					// What this closes may unblock others at once.
+					if (changes.state !== undefined) await organizeGoals(ctx);
+					return boardNow().goals!.find((goal) => goal.id === at)!;
+				},
+				sibling: async ({ kind, to, request, pr, call }, ctx) => {
+					if (caller.kind !== "agent") throw forbidden("command: a session's agents reach their own goal's tasks");
+					const mine = (boardNow().goals ?? []).filter((goal) => goal.state === "active" && goal.fixes.some((fix) => fix.session === caller.session));
+					if (mine.length === 0) throw invalid("args", "this session isn't a task of an active goal, so it has no siblings");
+					if (kind === "status") return { text: mine.map(planOf).join("\n\n") };
+					if (kind === "ask") {
+						if (to === undefined || request === undefined) throw invalid("args", "ask needs `to` and `request`");
+						const wanted = to.trim().toLowerCase();
+						const found = mine.flatMap((goal) => goal.fixes.map((fix) => ({ goal, fix }))).filter(({ fix }) => [fix.id, fix.title.toLowerCase(), fix.session].includes(wanted));
+						const target = found.find(({ fix }) => fix.session !== undefined && fix.session !== caller.session);
+						if (target === undefined) throw invalid("args", found.length > 0 ? `${to} has no task of its own to ask` : `no sibling ${to} in your goal: name a fix by its id, as status lists them`);
+						const from = target.goal.fixes.find((fix) => fix.session === caller.session)!;
+						const session = target.fix.session!;
+						await post(
+							session,
+							`Request from sibling fix ${from.id} (${from.title}), goal ${target.goal.id}:\n${request}\n\nDo it if it is mechanical and within your brief; it doesn't authorize a push, a PR or a merge Justin hasn't. Answer with jalco__command__board__sibling, kind ask, to ${from.id}. If it needs a judgment call, ask Justin here.`,
+							`command-sibling:${caller.session}:${call}`,
+							ctx,
+						);
+						const { status, detail } = await deliverTo(session, ctx);
+						// Only Command can reopen it.
+						if (status === "held")
+							await notify(
+								`Goals: ${from.id} (${from.title}) asked ${target.fix.id} (${target.fix.title}, session ${session}) for something, but that task is settled or stashed. The request is kept: reopen it to deliver it.`,
+								`command-held:${caller.session}:${call}`,
+								ctx,
+							);
+						return { text: status === "delivered" ? `Delivered to ${target.fix.id}. Its answer arrives here by itself.` : `Kept for ${target.fix.id}: ${detail}. Its answer arrives here by itself; don't ask again.` };
+					}
+					if (pr === undefined || !PULL.test(pr)) throw invalid("args", "wait needs `pr`, a GitHub pull request's link");
+					const [pull] = await readPulls([pr]);
+					if (pull?.stage === "merged") return { text: `${pr} has landed already: carry on.` };
+					if (pull?.stage === "closed") return { text: `${pr} was closed without merging. Decide what that means for your work.` };
+					let open = true;
+					await stored.update((now) => {
+						const goals = (now.goals ?? []).map((goal) => {
+							const fix = goal.state === "active" ? goal.fixes.findLast((each) => each.session === caller.session && !isClosed(each)) : undefined;
+							if (fix === undefined) return goal;
+							const waits = [...(fix.waits ?? []).filter((each) => each !== pr), pr].slice(-10);
+							return { ...goal, fixes: goal.fixes.map((each) => (each === fix ? { ...fix, waits } : each)) };
+						});
+						open = goals.some((goal) => goal.fixes.some((fix) => fix.session === caller.session && fix.waits?.includes(pr)));
+						return { ...now, goals };
+					}, ctx);
+					if (!open) throw invalid("args", "your fix is closed already, so nothing waits");
+					return { text: `Noted. Finish what you can and stop: you are told here when ${pr} lands.` };
 				},
 				dropFollowUp: async ({ id }, ctx) => {
 					if (caller.kind === "agent" && caller.session !== boardNow().coordinator) throw forbidden("command: only the Command session drops follow-ups");

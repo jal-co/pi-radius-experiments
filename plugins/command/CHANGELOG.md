@@ -2,6 +2,10 @@
 
 ### Added
 
+- Goals, after the Rex coordinator's: an effort of several PRs as fixes in landing order, some waiting on others. The
+  board links each fix to its task and PR, marks it done when it merges, tells Command what became unblocked or got
+  stuck, and finishes the goal. Tasks of one goal ask each other for mechanical things and wait for a PR with `sibling`.
+  The Tasks tab shows each goal as its plan.
 - Follow-ups are kept on the board until their task has them, after the Rex coordinator's outbox: a busy task gets them
   together once it is free, a settled or stashed one once it is reopened, and a Stop no longer drops them. One that can't
   be delivered is told to Command once and tried again. Command can take one back with `drop-follow-up`.

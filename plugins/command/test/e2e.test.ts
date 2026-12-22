@@ -385,6 +385,99 @@ it("launches a task itself once, its worktree and session made, never a second w
 	}
 });
 
+it("keeps a goal: launches its fixes with the plan, lets siblings ask and wait, unblocks, finishes", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	const repo = join(folder, "repo");
+	const first = "https://github.com/o/r/pull/1";
+	const outside = "https://github.com/o/r/pull/9";
+	// GitHub, as `gh` tells it: a pull request is merged once its number is in `landed`.
+	await writeFile(join(folder, "landed"), "");
+	await writeFile(
+		join(folder, "gh"),
+		`#!/bin/sh
+state=OPEN
+for n in $(cat '${join(folder, "landed")}'); do case "$3" in */pull/$n) state=MERGED;; esac; done
+[ "$2" = list ] && echo '[]' && exit
+echo '{"title":"A PR","state":"'$state'","isDraft":false,"mergedAt":null,"headRefOid":"x","mergeable":"MERGEABLE","reviewDecision":"","statusCheckRollup":[]}'
+`,
+		{ mode: 0o755 },
+	);
+	process.env.COMMAND_GH = join(folder, "gh");
+	process.env.COMMAND_PULLS_FRESH_MS = "1";
+	try {
+		const api = await session("API task", ["Asked by a sibling."]);
+		const screen = await session("Screen task", [
+			calling("sibling", { kind: "status" }),
+			calling("sibling", { kind: "ask", to: "w2", request: "Tell me when you pushed" }),
+			calling("sibling", { kind: "wait", pr: outside }),
+			"Waiting.",
+			"Carrying on.",
+		]);
+		const stranger = await session("Stranger", [calling("sibling", { kind: "status" }), calling("goal", { title: "Mine" }), "Tried."]);
+		const command = await session("Command", [
+			calling("goal", { title: "Faster checkout" }),
+			calling("goal_fix", { goal: "g1", title: "Add the API", branch: "jal/api" }),
+			calling("goal_fix", { goal: "g1", title: "Use it on the screen", session: screen, dependsOn: ["w2"] }),
+			calling("goal_fix", { goal: "g1", id: "w2", dependsOn: ["w3"] }),
+			calling("goal_fix", { goal: "g1", id: "w3", title: "Use the API on the screen" }),
+			calling("goal", { id: "g1", title: "Fast checkout" }),
+			"Planned.",
+			"Heard.",
+			"Heard.",
+			"Heard.",
+		]);
+		await onBoard(async (board, ctx) => {
+			await board.setCoordinator({ session: command }, ctx);
+			await board.launched({ session: api, title: "API task", folder: repo, branch: "jal/api" }, ctx);
+			await board.launched({ session: screen, title: "Screen task", folder: repo, branch: "jal/screen" }, ctx);
+		});
+		await say(command, "Plan it");
+		await heard(command, "Planned.");
+		await heard(command, "that would go in a circle");
+		// Changing a goal answers it, not an error over what it saved.
+		assert.doesNotMatch(await words(command), /settled overlay/);
+
+		// Linked by its branch, its pull request the task's.
+		await onBoard((board, ctx) => board.launched({ session: api, pr: first }, ctx));
+		await onBoard((board, ctx) => board.sweep({}, ctx));
+		let [goal] = (await board()).goals!;
+		assert.deepEqual(goal!.fixes.map(({ id, session, pr, stage, state }) => ({ id, session, pr, stage, state })), [
+			{ id: "w2", session: api, pr: first, stage: "review", state: "open" },
+			{ id: "w3", session: screen, pr: undefined, stage: undefined, state: "open" },
+		]);
+
+		await say(stranger, "Look");
+		await heard(stranger, "isn't a task of an active goal");
+		await heard(stranger, "only people and the Command session plan goals");
+
+		await say(screen, "Go");
+		await heard(screen, "waits on w2");
+		await heard(api, "Tell me when you pushed");
+		await heard(screen, "Noted. Finish what you can and stop");
+
+		// The one it waited for lands, then the one it depends on.
+		await writeFile(join(folder, "landed"), "9");
+		await onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.deliver({}, ctx));
+		await heard(screen, "which you waited for, has landed");
+		await writeFile(join(folder, "landed"), "9 1");
+		await onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.deliver({}, ctx));
+		await heard(command, "g1 w3 (Use the API on the screen) is unblocked");
+		[goal] = (await board()).goals!;
+		assert.deepEqual(goal!.fixes.map((fix) => [fix.id, fix.state, fix.waits]), [["w2", "done", undefined], ["w3", "open", undefined]]);
+
+		await onBoard((board, ctx) => board.saveFix({ goal: "g1", id: "w3", state: "done", call: "c" }, ctx));
+		await onBoard((board, ctx) => board.deliver({}, ctx));
+		await heard(command, "g1 (Fast checkout) is finished: 2 done.");
+		assert.equal((await board()).goals![0]!.state, "done");
+	} finally {
+		delete process.env.COMMAND_GH;
+		delete process.env.COMMAND_PULLS_FRESH_MS;
+	}
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;
@@ -413,6 +506,7 @@ type Write = {
 	setCoordinator(args: object, ctx: Scope): Promise<unknown>;
 	sweep(args: object, ctx: Scope): Promise<unknown>;
 	deliver(args: object, ctx: Scope): Promise<unknown>;
+	saveFix(args: object, ctx: Scope): Promise<unknown>;
 };
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>
 	as(async (ctx) => fn(withTicks(await held(ctx), "write") as unknown as Write, ctx));

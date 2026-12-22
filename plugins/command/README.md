@@ -8,7 +8,7 @@ the **Coordinator**, the chat that runs it ("the Command session" in the code an
 - **Today**: in progress, up next, done since yesterday.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,
   then makes the task's worktree there and a session in it, named after the issue, and sends it the brief.
-- **Tasks**: every session by repository, then queued fixes and what is stashed or stopped.
+- **Tasks**: each active goal as its plan, its fixes in landing order, then every other session by repository, then queued fixes and what is stashed or stopped.
 - **Keys** are rex-linear's; `?` lists them, and each row's menu has its own. Not here: Force clean up, Machine, goals and
   delivery batches, and Today's brief and list modes.
 
@@ -44,6 +44,14 @@ already owns. A `follow-up` stays in the board's `outbox` until its task is
 free (looked at every ten seconds), as a Stop drops what waits in a session's own queue. Asked by Command, `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
 merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle and nothing is
 uncommitted or on no remote.
+
+**Goals** (`goals.ts`). A goal is an effort of several PRs: its fixes in landing order, each usually one task and one PR,
+and which must land before which. Command plans one with `goal` and `goal-fix`, and `launch` with a `fix` gives that
+task the plan. After every sweep the organizer links fixes to their tasks and pull requests, marks merged ones done and
+finishes a goal whose fixes are all closed. It tells Command once, together, what became unblocked or needs a look (a PR
+closed unmerged, a task failed, stashed or idle for two hours without a PR). The tasks of a goal use `sibling` among
+themselves: `ask` for something mechanical, `wait` for a PR (they are told when it lands), `status` for the plan. What
+all of this says goes through the outbox.
 
 **Settling.** `settle` (`server.ts`) is Clean up for the board and for Command alike: it stops the task, removes its
 worktree as above (or keeps it, `archiveOnly`) and archives its chat through its place, as the server, and records the

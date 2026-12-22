@@ -326,11 +326,12 @@ export const issueDraft = (issue: Issue): Draft => ({
 });
 
 /** A line of the person's own as what to launch. */
-export function goalDraft(goal: string): Draft {
+/** `context`: what its agent is told after the goal. */
+export function goalDraft(goal: string, context: readonly string[] = []): Draft {
 	const title = goal.split("\n")[0]!.slice(0, 120);
 	const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).replace(/-$/, "");
 	const branch = `jal/${slug || "task"}`;
-	return { title, branch, brief: taskBrief({ goal, context: [], branch }) };
+	return { title, branch, brief: taskBrief({ goal, context, branch }) };
 }
 
 /** Launch, from the board. */
@@ -346,7 +347,7 @@ export function LaunchModal({
 	readonly draft: Draft;
 	readonly onClose: () => void;
 	/** Once it is launched. */
-	readonly onDone?: (() => void) | undefined;
+	readonly onDone?: ((session: SessionId) => void) | undefined;
 }) {
 	const links = useLinks();
 	return (
@@ -364,7 +365,7 @@ export function LaunchModal({
 					cancel="Cancel"
 					onCancel={onClose}
 					onLaunched={(session) => {
-						onDone?.();
+						onDone?.(session);
 						onClose();
 						links.open({ kind: "workspace", workspace: session }, IN_CODING);
 					}}

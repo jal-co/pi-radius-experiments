@@ -96,6 +96,40 @@ export const FollowUp = obj({
 });
 export type FollowUp = Static<typeof FollowUp>;
 
+/** One fix of a goal: usually one task and one pull request. The organizer (goals.ts) keeps all but the title. */
+export const GoalFix = obj({
+	id: str({ min: 1, max: 20 }),
+	title: str({ min: 1, max: 300 }),
+	state: oneOf("open", "done", "dropped"),
+	/** The goal's fixes that must land first, by id. */
+	dependsOn: arr(str({ max: 20 }), { max: 30 }),
+	session: opt(SessionId),
+	branch: opt(str({ max: 200 })),
+	issue: opt(str({ max: 40 })),
+	pr: opt(str({ max: 500 })),
+	stage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
+	/** Pull requests its task said it waits for. */
+	waits: opt(arr(str({ max: 500 }), { max: 10 })),
+	/** What needs a decision, and that what it depended on landed, as last told to Command. */
+	flag: opt(str({ max: 300 })),
+	unblocked: opt(bool()),
+	/** The call that added it, so one run again adds nothing. */
+	made: opt(str({ max: 200 })),
+});
+export type GoalFix = Static<typeof GoalFix>;
+
+/** An effort of several fixes, in landing order. */
+export const Goal = obj({
+	id: str({ min: 1, max: 20 }),
+	title: str({ min: 1, max: 200 }),
+	state: oneOf("active", "done", "dropped"),
+	at: int({ min: 0 }),
+	fixes: arr(GoalFix, { max: 30 }),
+	log: opt(arr(obj({ at: int({ min: 0 }), text: str({ max: 300 }) }), { max: 50 })),
+	made: opt(str({ max: 200 })),
+});
+export type Goal = Static<typeof Goal>;
+
 export const Board = obj({
 	issues: arr(Issue, { max: 200 }),
 	refreshedAt: int({ min: 0 }),
@@ -112,7 +146,10 @@ export const Board = obj({
 	folders: opt(arr(obj({ team: str({ max: 40 }), folder: str({ max: 1000 }), machine: opt(str({ max: 200 })) }), { max: 200 })),
 	fixes: opt(arr(Fix, { max: 200 })),
 	/** Follow-ups waiting for their tasks, the oldest first. */
-	outbox: opt(arr(FollowUp, { max: 50 })),
+	outbox: opt(arr(FollowUp, { max: 100 })),
+	goals: opt(arr(Goal, { max: 60 })),
+	/** The next goal's or fix's number. */
+	nextWork: opt(int({ min: 1 })),
 	/** The rows put out of sight, by key. */
 	hidden: opt(arr(str({ max: 100 }), { max: 1000 })),
 });
@@ -218,6 +255,8 @@ export const LaunchArgs = obj({
 	machine: opt(str({ max: 200 })),
 	/** The repository's folder on that machine; the team's remembered one when left out. */
 	folder: opt(str({ max: 1000 })),
+	/** The goal's fix it is for, by id. */
+	fix: opt(str({ max: 20 })),
 });
 export type LaunchArgs = Static<typeof LaunchArgs>;
 
@@ -328,6 +367,30 @@ export const BoardKind = commandPlugin.thing("board", {
 		setCoordinator: method(obj({ session: SessionId })),
 		report: method(obj({ report: Report, call: Call })),
 		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call }), Followed),
+		/** Makes a goal, or changes one (`id`): its title, or its state. */
+		saveGoal: method(obj({ id: opt(str({ max: 20 })), title: opt(str({ min: 1, max: 200 })), state: opt(oneOf("active", "done", "dropped")), call: Call }), Goal),
+		/** Adds a fix to a goal, or changes one (`id`); `position` (from 1) its place in landing order. */
+		saveFix: method(
+			obj({
+				goal: str({ max: 20 }),
+				id: opt(str({ max: 20 })),
+				title: opt(str({ min: 1, max: 300 })),
+				state: opt(oneOf("open", "done", "dropped")),
+				dependsOn: opt(arr(str({ max: 20 }), { max: 30 })),
+				position: opt(int({ min: 1, max: 30 })),
+				session: opt(SessionId),
+				branch: opt(str({ max: 200 })),
+				issue: opt(str({ max: 40 })),
+				pr: opt(str({ max: 500 })),
+				call: Call,
+			}),
+			Goal,
+		),
+		/** A task in a goal: asks a sibling, waits for a pull request, or reads the plan. */
+		sibling: method(
+			obj({ kind: oneOf("ask", "wait", "status"), to: opt(str({ max: 300 })), request: opt(str({ min: 1, max: 4000 })), pr: opt(str({ max: 500 })), call: Call }),
+			obj({ text: str() }),
+		),
 		/** Takes a waiting follow-up back (its `id` in the board's outbox). */
 		dropFollowUp: method(obj({ id: str({ max: 300 }) }), obj({ dropped: bool() })),
 		/** Delivers the waiting follow-ups whose tasks are free. Run every few seconds by the server. */
@@ -340,7 +403,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch", "deliver", "dropFollowUp",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch", "deliver", "dropFollowUp", "saveGoal", "saveFix",
 			],
 			atLeast: editor,
 		},
@@ -348,7 +411,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "settle", "reopen", "probe", "stashTask", "launch"],
+			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},
