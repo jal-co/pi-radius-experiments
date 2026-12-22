@@ -40,7 +40,8 @@ when you launch or decline. For work a task already owns it sends a `follow_up` 
 `probe` (a task's state as the World holds it, and its checkout on its machine, `probe.ts`), `stash`, `reopen` (its chat
 restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board. `launch` makes the worktree, the session and
 sends the brief as the card does, one at a time, once per call, and refuses a branch (in that repository) or issue a task
-already owns. Asked by Command, `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
+already owns. A `follow-up` stays in the board's `outbox` until its task is
+free (looked at every ten seconds), as a Stop drops what waits in a session's own queue. Asked by Command, `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
 merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle and nothing is
 uncommitted or on no remote.
 

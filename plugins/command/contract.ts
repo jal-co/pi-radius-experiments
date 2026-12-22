@@ -82,6 +82,20 @@ export type Task = Static<typeof Task>;
 export const Fix = obj({ id: str({ min: 1, max: 60 }), text: str({ min: 1, max: 1000 }), at: int({ min: 0 }) });
 export type Fix = Static<typeof Fix>;
 
+/**
+ * A follow-up Command sent that its task hasn't got yet: kept here, as a Stop drops what waits in a session's own
+ * queue. `batch`: those sent together, under one id, so a retry arrives once. `failed`: why, once Command was told.
+ */
+export const FollowUp = obj({
+	id: str({ min: 1, max: 300 }),
+	session: SessionId,
+	text: str({ min: 1, max: 20_000 }),
+	at: int({ min: 0 }),
+	batch: opt(str({ max: 300 })),
+	failed: opt(str({ max: 300 })),
+});
+export type FollowUp = Static<typeof FollowUp>;
+
 export const Board = obj({
 	issues: arr(Issue, { max: 200 }),
 	refreshedAt: int({ min: 0 }),
@@ -97,6 +111,8 @@ export const Board = obj({
 	 */
 	folders: opt(arr(obj({ team: str({ max: 40 }), folder: str({ max: 1000 }), machine: opt(str({ max: 200 })) }), { max: 200 })),
 	fixes: opt(arr(Fix, { max: 200 })),
+	/** Follow-ups waiting for their tasks, the oldest first. */
+	outbox: opt(arr(FollowUp, { max: 50 })),
 	/** The rows put out of sight, by key. */
 	hidden: opt(arr(str({ max: 100 }), { max: 1000 })),
 });
@@ -176,6 +192,10 @@ export const Probed = obj({
 	detail: opt(str()),
 });
 export type Probed = Static<typeof Probed>;
+
+/** A follow-up: with its task now, or kept until it can take it (`waiting`: when it is free; `held`: once reopened). */
+export const Followed = obj({ status: oneOf("delivered", "waiting", "held"), detail: opt(str()) });
+export type Followed = Static<typeof Followed>;
 
 /** A task brought back: its chat restored or open already, its worktree there, made again, or why not; the message sent. */
 export const Reopened = obj({
@@ -307,7 +327,11 @@ export const BoardKind = commandPlugin.thing("board", {
 		),
 		setCoordinator: method(obj({ session: SessionId })),
 		report: method(obj({ report: Report, call: Call })),
-		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call })),
+		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call }), Followed),
+		/** Takes a waiting follow-up back (its `id` in the board's outbox). */
+		dropFollowUp: method(obj({ id: str({ max: 300 }) }), obj({ dropped: bool() })),
+		/** Delivers the waiting follow-ups whose tasks are free. Run every few seconds by the server. */
+		deliver: method(obj({})),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["board"], atLeast: viewer },
@@ -316,7 +340,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch", "deliver", "dropFollowUp",
 			],
 			atLeast: editor,
 		},
@@ -324,7 +348,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "settle", "reopen", "probe", "stashTask", "launch"],
+			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},

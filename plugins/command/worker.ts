@@ -23,7 +23,7 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
-import { Board, BoardKind, Dispatch, Issue, Launched, Probed, Reopened, Report, Settled } from "./contract.ts";
+import { Board, BoardKind, Dispatch, Followed, Issue, Launched, Probed, Reopened, Report, Settled } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -117,16 +117,26 @@ export default defineFacet((_host, self) => {
 				name: "follow-up",
 				description:
 					"Command session only: sends the person's follow-up to the task that owns the work (`session` from read's " +
-					"tasks, one launched from Command). It arrives after the task's current run. Quote the person's words.",
+					"tasks, one launched from Command). Quote the person's words. Send it at once, once: a busy task's are kept on " +
+					"the board (`outbox` in read) and delivered together when it is free. Answers `status`: delivered, waiting " +
+					"(until it is free) or held (settled or stashed: reopen it), with `detail`.",
 				parameters: obj({ session: SessionId, message: str({ min: 1, max: 20_000 }) }),
-				structuredOutputSchema: obj({}),
-				execute: async ({ session, message }, api, context) => {
-					await chord(
-						async (ctx) => (await opened(here, "use", ctx)).board.followUp({ session, message, call: String(api.taskId) }, ctx),
-						context,
-					);
-					return answered({});
-				},
+				structuredOutputSchema: Followed,
+				execute: async ({ session, message }, api, context) =>
+					answered(
+						await chord(
+							async (ctx) => (await opened(here, "use", ctx)).board.followUp({ session, message, call: String(api.taskId) }, ctx),
+							context,
+						),
+					),
+			}),
+			defineTool({
+				name: "drop-follow-up",
+				description: "Command session only: takes back a follow-up that still waits (`id` from read's `outbox`), when Justin changes his mind.",
+				parameters: obj({ id: str({ max: 300 }) }),
+				structuredOutputSchema: obj({ dropped: bool() }),
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.dropFollowUp(args, ctx), context)),
 			}),
 			defineTool({
 				name: "settle",

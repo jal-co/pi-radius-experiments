@@ -2,6 +2,9 @@
 
 ### Added
 
+- Follow-ups are kept on the board until their task has them, after the Rex coordinator's outbox: a busy task gets them
+  together once it is free, a settled or stashed one once it is reopened, and a Stop no longer drops them. One that can't
+  be delivered is told to Command once and tried again. Command can take one back with `drop-follow-up`.
 - Command's `launch`: a task you approved in chat starts without a card, never a second one for a branch or issue a task
   owns.
 - `settle`, asked by Command, leaves a worktree whose commits are on no remote. A merged pull request's own commits count

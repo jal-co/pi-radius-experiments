@@ -215,6 +215,13 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		return `PR #${url.split("/").at(-1)}${stage ? ` ${STAGES[stage]}` : ""}`;
 	};
 
+	/** How many of Command's follow-ups wait for it. */
+	const waitingFact = (session: string) => {
+		const waiting = board.outbox?.filter((each) => each.session === session) ?? [];
+		if (waiting.length === 0) return undefined;
+		return `${waiting.length} ${waiting.length === 1 ? "follow-up" : "follow-ups"} ${waiting.some((each) => each.failed) ? "not delivered yet" : "waiting"}`;
+	};
+
 	/** `said`: its section says its state already. */
 	const taskRow = (row: SelectionRow, known = false): Row => {
 		const task = taskOf.get(row.row);
@@ -226,7 +233,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: DOTS[state],
 			title: row.name,
 			end: [repoOf(task?.folder), task?.issue],
-			facts: [known ? undefined : LABELS[state], state === "failed" ? reasonOf(row) : task?.note, prFact(pr), ago(row.touchedAt)],
+			facts: [known ? undefined : LABELS[state], state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
 			open: { label: "open", href: to(row.row) },
 			reply: (text) => send(row, text),
 			acts: [
@@ -260,7 +267,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: "dim",
 			title: task.title ?? "",
 			end: [repoOf(task.folder), task.issue],
-			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.note, prFact(pr)],
+			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.note, waitingFact(task.session), prFact(pr)],
 			open: { label: "resume", button: "Resume", run: () => bringBack(task) },
 			acts: [
 				{ key: "u", label: "Resume", run: () => bringBack(task) },

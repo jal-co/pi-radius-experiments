@@ -119,6 +119,51 @@ it("sends Command's follow-up to a launched task, and only there", async () => {
 	assert.doesNotMatch(await words(other), /Do this/);
 });
 
+it("keeps follow-ups for a busy or stopped task and delivers them together, once", async () => {
+	const waits = callAnswer("codemode", { code: `return await tools.bash({ command: "touch ${folder}/busy; while [ ! -e ${folder}/go ]; do sleep 0.1; done" })` });
+	const task = await session("Busy task", [waits, "Finished.", "Got both."]);
+	const away = await session("Away task", ["Back."]);
+	const command = await session("Command", [
+		calling("follow_up", { session: task, message: "He said: first" }),
+		calling("follow_up", { session: task, message: "He said: second" }),
+		calling("stash", { session: away }),
+		calling("follow_up", { session: away, message: "He said: when you are back" }),
+		"Sent.",
+		calling("reopen", { session: away }),
+		"Reopened.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		for (const [session, title] of [[task, "Busy task"], [away, "Away task"]] as const) await board.launched({ session, title, folder, done: true }, ctx);
+	});
+	await say(task, "Work");
+	while (!(await stat(join(folder, "busy")).then(() => true, () => false))) await new Promise((resolve) => setTimeout(resolve, 50));
+	await say(command, "Go");
+	await heard(command, "Sent.");
+	const said = await words(command);
+	assert.equal(said.split('\\"status\\":\\"waiting').length - 1, 2);
+	assert.equal(said.split('\\"status\\":\\"held').length - 1, 1);
+	assert.equal((await board()).outbox?.length, 3);
+	assert.doesNotMatch(await words(task), /He said: first/);
+
+	// Justin's Stop, which drops a session's own queue: the follow-ups are the board's, so they still arrive.
+	await as(async (ctx) => withTicks(await ctx.get(AgentConversation, { session: task, conversation: ROOT_MAIN }), "stop")!.abort(ctx));
+	const deliver = () => onBoard((board, ctx) => board.deliver({}, ctx));
+	for (let i = 0; i < 50 && (await board()).outbox!.length > 1; i++) await deliver();
+	await Promise.all([deliver(), deliver()]);
+	await heard(task, "He said: second");
+	const got = await words(task);
+	assert.match(got, /He said: first\\n\\nHe said: second/, "together, in order");
+	assert.equal(got.split("He said: first").length - 1, 1, "once");
+
+	// The stashed one's waits until it is back.
+	assert.equal((await board()).outbox?.length, 1);
+	await say(command, "Bring it back");
+	await heard(command, "Reopened.");
+	await heard(away, "He said: when you are back");
+	assert.equal((await board()).outbox?.length, 0);
+});
+
 it("refuses a session that isn't Command", async () => {
 	const command = await session("Command", []);
 	const task = await session("Fix the login", []);
@@ -367,6 +412,7 @@ type Write = {
 	launched(task: object, ctx: Scope): Promise<unknown>;
 	setCoordinator(args: object, ctx: Scope): Promise<unknown>;
 	sweep(args: object, ctx: Scope): Promise<unknown>;
+	deliver(args: object, ctx: Scope): Promise<unknown>;
 };
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>
 	as(async (ctx) => fn(withTicks(await held(ctx), "write") as unknown as Write, ctx));

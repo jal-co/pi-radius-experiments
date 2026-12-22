@@ -33,6 +33,8 @@ import {
 	type Cleaned,
 	Dispatch,
 	EMPTY,
+	type Followed,
+	type FollowUp,
 	isLaunched,
 	type LaunchArgs,
 	type Launched,
@@ -45,13 +47,15 @@ import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 
-/** Versions 2 to 6 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 7 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 6, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 7, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
+/** How often it looks whether a task with waiting follow-ups is free. */
+const DELIVER_EVERY = 10_000;
 
 /** The origin of the repository at `$1` on its machine. */
 const ORIGIN = `case "$1" in "~/"*) r="$HOME/\${1#??}";; *) r=$1;; esac
@@ -112,6 +116,8 @@ let latest: Read | undefined;
 let launching: Promise<unknown> = Promise.resolve();
 /** One sweep at a time, whoever asks. */
 let sweeping: Promise<void> | undefined;
+/** Deliveries one after another, whoever asks, so none is sent twice. */
+let delivering: Promise<unknown> = Promise.resolve();
 
 async function readLinear(): Promise<void> {
 	try {
@@ -127,10 +133,10 @@ async function readLinear(): Promise<void> {
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [Dispatch]);
 	serveSelections(host, [AllSessions]);
-	// The pull requests' sweep, every few minutes while the server runs, as the server.
+	// The pull requests' sweep and the follow-ups' delivery, while the server runs, as the server.
 	contribute(host, commandPlugin.id("sweeper"), (self) => {
 		const runtime = self.registry(ServerRuntime);
-		const sweep = () =>
+		const run = (what: "sweep" | "deliver") =>
 			void runtime.value.host
 				.root(async (root) => {
 					const pi = await (await root.get(Things, {})).pi({}, root);
@@ -145,14 +151,18 @@ export default defineFacet((host, facet) => {
 					if (thing === undefined) return;
 					const board = await root.get(BoardKind.contract, { workspace: pi, thing });
 					try {
-						await withTicks(board, "write")?.sweep({}, root);
+						await withTicks(board, "write")?.[what]({}, root);
 					} finally {
 						board.release();
 					}
 				}, BACKGROUND_CONTEXT)
 				.catch(() => {});
 		self.open(
-			async () => setInterval(sweep, Number(process.env.COMMAND_SWEEP_MS) || SWEEP_EVERY),
+			async () => setInterval(() => run("sweep"), Number(process.env.COMMAND_SWEEP_MS) || SWEEP_EVERY),
+			(timer) => clearInterval(timer),
+		);
+		self.open(
+			async () => setInterval(() => run("deliver"), DELIVER_EVERY),
 			(timer) => clearInterval(timer),
 		);
 	});
@@ -298,10 +308,68 @@ export default defineFacet((host, facet) => {
 					ctx,
 				);
 			};
+			/** Keeps `text` for `session` in the outbox, once by `id`. */
+			const post = (session: SessionId, text: string, id: string, ctx: Ctx) =>
+				stored.update((now) => {
+					const outbox = now.outbox ?? [];
+					if (outbox.some((each) => each.id === id)) return now;
+					if (outbox.length >= 50) throw invalid("args", "50 follow-ups wait already: reopen their tasks or drop some first");
+					return { ...now, outbox: [...outbox, { id, session, text, at: Date.now() }] };
+				}, ctx);
+			/** Delivers what waits for `session` if it is free, together; where it stands then. */
+			const deliverTo = (session: SessionId, ctx: Ctx): Promise<Followed> => {
+				const next = delivering.then(async (): Promise<Followed> => {
+					const waiting = (boardNow().outbox ?? []).filter((each) => each.session === session);
+					if (waiting.length === 0) return { status: "delivered" };
+					const from = boardNow().coordinator;
+					if (from === null) return { status: "held", detail: "there is no Command session to send it" };
+					const state = await markOfSession(session, ctx);
+					if (state === "archived") return { status: "held", detail: "the task is settled or stashed: reopen it and it gets this" };
+					if (state === "working") return { status: "waiting", detail: "the task is working: it gets this once it is done" };
+					if (state === "needs-you") return { status: "waiting", detail: "the task waits on Justin's answer: it gets this after" };
+					// Those of a try that didn't finish first, under its id: that session may have them already.
+					const batch = waiting.find((each) => each.batch !== undefined)?.batch ?? waiting[0]!.id;
+					const started = waiting.some((each) => each.batch !== undefined);
+					const items = started ? waiting.filter((each) => each.batch === batch) : waiting;
+					const ids = new Set(items.map((each) => each.id));
+					const put = (change: (each: FollowUp) => FollowUp) =>
+						stored.update((now) => ({ ...now, outbox: (now.outbox ?? []).map((each) => (ids.has(each.id) ? change(each) : each)) }), ctx);
+					if (!started) await put((each) => ({ ...each, batch }));
+					try {
+						await tell(session, from, "Command", items.map((each) => each.text).join("\n\n"), batch.slice(0, 200), ctx);
+					} catch (error) {
+						const why = (error instanceof Error ? error.message : "it couldn't be reached").slice(0, 300);
+						// Told once; it stays and goes out once the task can take it.
+						if (items.some((each) => each.failed === undefined)) {
+							const task = boardNow().tasks.find((each) => each.session === session);
+							await put((each) => ({ ...each, failed: why }));
+							await notify(
+								`Follow-up not delivered: ${task?.title ?? "a task"} (session ${session}). ${why}. ${items.length === 1 ? "It is" : `${items.length} are`} kept and tried again by itself; don't send it again. Probe the task. Follow-ups: ${[...ids].join(", ")}`,
+								`command-undelivered:${batch}`.slice(0, 200),
+								ctx,
+							).catch(() => {});
+						}
+						return { status: "waiting", detail: why };
+					}
+					await stored.update(
+						(now) => ({
+							...now,
+							outbox: (now.outbox ?? []).filter((each) => !ids.has(each.id)),
+							tasks: now.tasks.some((each) => each.session === session) ? merged(now.tasks, { session, done: false, blocked: false }) : now.tasks,
+						}),
+						ctx,
+					);
+					// Any behind a try that hadn't finished wait for the task to be free again.
+					return items.length === waiting.length ? { status: "delivered" } : { status: "waiting", detail: "earlier follow-ups went first" };
+				});
+				delivering = next.catch(() => {});
+				return next;
+			};
 			/** Why a merged task's checkout can't settle by itself now; none when it can. */
 			const keptBecause = async (task: Task, safe: string | undefined, ctx: Ctx): Promise<string | undefined> => {
 				const state = await markOfSession(task.session, ctx);
 				if (state === "working" || state === "needs-you") return state === "working" ? "its agent is working" : "it waits on you";
+				if (boardNow().outbox?.some((each) => each.session === task.session)) return "a follow-up waits for it";
 				if (task.branch === undefined) return "it has no branch";
 				const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? "", safe ?? ""], 30_000, ctx);
 				if (!ran.ok) return ran.detail;
@@ -648,11 +716,10 @@ export default defineFacet((host, facet) => {
 						return { ...now, tasks };
 					}, ctx);
 					const from = boardNow().coordinator;
-					let sent = false;
-					if (message !== undefined && from !== null) {
-						await tell(session, from, "Command", message, `command-reopen:${from}:${call}`, ctx);
-						sent = true;
-					}
+					// With what waited for it while it was away, in order.
+					if (message !== undefined && from !== null) await post(session, message, `command-reopen:${from}:${call}`, ctx);
+					const waited = boardNow().outbox?.some((each) => each.session === session) === true;
+					const sent = waited && (await deliverTo(session, ctx)).status === "delivered";
 					return { restored: changed, worktree, ...(path ? { path } : {}), ...(detail ? { detail } : {}), sent };
 				},
 				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> =>
@@ -695,19 +762,23 @@ export default defineFacet((host, facet) => {
 					}
 					return null;
 				},
-				followUp: async ({ session, message, call }, ctx) => {
-					let own = false;
-					let found = false;
-					await stored.update((board) => {
-						own = caller.kind === "agent" && caller.session === board.coordinator;
-						const task = board.tasks.find((each) => each.session === session);
-						found = task !== undefined && isLaunched(task);
-						if (!own || !found) return board;
-						return { ...board, tasks: merged(board.tasks, { session, done: false, blocked: false }) };
-					}, ctx);
-					if (!own || caller.kind !== "agent") throw forbidden("command: only the Command session sends follow-ups");
-					if (!found) throw invalid("args", `no task launched from Command works in session ${session}`);
-					await tell(session, caller.session, "Command", message, `command-follow-up:${caller.session}:${call}`, ctx);
+				followUp: async ({ session, message, call }, ctx): Promise<Followed> => {
+					const board = boardNow();
+					if (caller.kind !== "agent" || caller.session !== board.coordinator) throw forbidden("command: only the Command session sends follow-ups");
+					const task = board.tasks.find((each) => each.session === session);
+					if (task === undefined || !isLaunched(task)) throw invalid("args", `no task launched from Command works in session ${session}`);
+					await post(session, message, `command-follow-up:${caller.session}:${call}`, ctx);
+					return deliverTo(session, ctx);
+				},
+				dropFollowUp: async ({ id }, ctx) => {
+					if (caller.kind === "agent" && caller.session !== boardNow().coordinator) throw forbidden("command: only the Command session drops follow-ups");
+					const dropped = boardNow().outbox?.some((each) => each.id === id) === true;
+					if (dropped) await stored.update((now) => ({ ...now, outbox: (now.outbox ?? []).filter((each) => each.id !== id) }), ctx);
+					return { dropped };
+				},
+				deliver: async (_args, ctx) => {
+					// One task's trouble doesn't keep the others' waiting.
+					for (const session of new Set((boardNow().outbox ?? []).map((each) => each.session))) await deliverTo(session, ctx).catch(() => {});
 					return null;
 				},
 			};

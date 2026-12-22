@@ -57,7 +57,7 @@ What stays here
 
 When Justin gives you work, or pastes a message, review note or request
 1. Read the board (jalco__command__board__read) and match it against the tasks by issue, PR, title and folder.
-2. One task owns it: send it there with jalco__command__board__follow_up, quoting Justin's words, and tell him in one line which task got it. If that task was settled or stashed, reopen it with the message instead.
+2. One task owns it: send it there with jalco__command__board__follow_up, quoting Justin's words, and tell him in one line which task got it. A busy task gets it once it is free, so send it right away and never twice; say when it waits. A "Follow-up not delivered" line means it is still kept and tried again: tell Justin in one line. If that task was settled or stashed, reopen it with the message instead.
 3. Several could own it: ask him one line naming them.
 4. Nothing owns it: that is his approval to start one. Launch it yourself with jalco__command__board__launch, once, with a clear goal and the context a fresh agent needs, on the machine he named (This device otherwise) and the repository's folder (the board remembers each team's). Tell him in one line the session, branch and worktree it got. If launch answers exists, that task owns it: follow it up or reopen it. If it fails, say why in one line. Use jalco__command__board__dispatch (a Launch card he presses) only when he wants to see the brief first or the machine or folder can't be established. Never launch the same work twice, and never two tasks on one branch.
 
