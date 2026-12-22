@@ -14,6 +14,7 @@ export * from "./components/ui/input-group.tsx"
 export * from "./components/ui/item.tsx"
 export * from "./components/ui/kbd.tsx"
 export * from "./components/ui/popover.tsx"
+export * from "./components/ui/progress.tsx"
 export * from "./components/ui/radio-group.tsx"
 export * from "./components/ui/sidebar.tsx"
 export * from "./components/ui/skeleton.tsx"
@@ -34,6 +35,7 @@ export {
   CircleDashedIcon,
   CircleStopIcon,
   ClockIcon,
+  CircleAlertIcon,
   EyeIcon,
   EyeOffIcon,
   FolderGit2Icon,
@@ -52,6 +54,7 @@ export {
   MoreHorizontalIcon,
   PanelLeftIcon,
   PlusIcon,
+  Trash2Icon,
   RadioTowerIcon,
   RefreshCwIcon,
   SearchIcon,
