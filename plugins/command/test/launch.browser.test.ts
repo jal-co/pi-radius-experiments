@@ -1,0 +1,129 @@
+// The Launch card in a real browser: the owner opens Command's chat, picks the machine and presses Launch; the project
+// and session are made, the brief arrives, and Command is told. Needs CHROMIUM_BIN and PI_ROAM_BROWSER_TESTS=1.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { it } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, idOf, sessionOf, ThingsList, until, uuidv7, withTicks } from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { BROWSER_SKIP, callAnswer, DESKTOP, ids, openPage, owner as machineOwner, PHONE, TEST_MODEL_PROVIDER, testModelProvider, within } from "@earendil-works/pi-roam/v1/testing";
+import { type Board, BoardKind } from "../contract.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const THEME = fileURLToPath(new URL("../../pierre-theme/", import.meta.url));
+const SHOTS = process.env.COMMAND_SHOTS;
+
+it("launches from the card", { skip: BROWSER_SKIP }, async () => {
+	const folder = await mkdtemp(join(tmpdir(), "command-launch-"));
+	const page = await openPage(
+		{ plugins: [ROOT, THEME, TEST_MODEL_PROVIDER], as: machineOwner, viewport: DESKTOP, colorScheme: "dark" },
+		context,
+	);
+	const { server: t, browser } = page;
+	try {
+		const owner = page.as;
+		const by = { kind: "person", person: owner.person } as const;
+		const client = await t.client(owner, context);
+		const pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);
+		const hq = await t.host.root(
+			async (ctx) =>
+				(await makeWorkspace(await ctx.get(Things, {}), Project, { workspace: pi, name: "hq", input: { folder: ids.folder(folder) }, by }, ctx)).workspace,
+			context,
+		);
+		const args = { title: "Fix the login", goal: "Login works again", context: "He said: login is broken", folder };
+		const issue = { id: "ENG-7", title: "Show the empty state", url: "https://linear.app/x/issue/ENG-7", state: "Todo", team: "ENG" };
+		const code = `await tools.jalco__command__board__set_issues(${JSON.stringify({ issues: [issue] })}); return JSON.stringify(await tools.jalco__command__board__dispatch(${JSON.stringify(args)}))`;
+		// What launched sessions use, and Command's own.
+		await testModelProvider(t, { workspace: pi, by: owner, script: ["On it.", "On it too."] }, context);
+		const provider = await testModelProvider(
+			t,
+			{ workspace: hq, by: owner, script: [callAnswer("codemode", { code }), "Dispatched. Press Launch.", "It's launched."] },
+			context,
+		);
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		const command = await t.host.root(
+			async (ctx) => sessionOf((await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, { workspace: hq, name: "Command", input: { model }, by }, ctx)).workspace),
+			context,
+		);
+		type Scope = Parameters<Parameters<typeof client.root>[0]>[0];
+		const board = async (ctx: Scope) => {
+			const things = await ctx.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
+			const { rows } = await until(things.list, (list) => list.rows.length > 0, within("the board", ctx));
+			return ctx.get(BoardKind.contract, { workspace: pi, thing: idOf(BoardKind, rows[0]!)! });
+		};
+		await client.root(async (ctx) => withTicks(await board(ctx), "write")!.setCoordinator({ session: command }, ctx), context);
+		await client.root(async (ctx) => {
+			const feed = await ctx.get(AgentConversation, { session: command, conversation: ROOT_MAIN });
+			await withTicks(feed, "send")!.submit({ parts: ["Fix the login"], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		}, context);
+
+		await page.open(`/w/${pi}/${hq}/${command}?app=pi.coding.app`);
+		const launch = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Launch")`;
+		await browser.wait(`${launch} !== undefined`);
+		assert.equal(await browser.evaluate(`${launch}.disabled`), true, "no machine picked yet");
+		if (SHOTS) {
+			await browser.screenshot(join(SHOTS, "dispatch-card.png"));
+			await browser.size(PHONE);
+			await browser.wait(`${launch} !== undefined`);
+			await browser.evaluate(`${launch}.scrollIntoView({ block: "end" })`);
+			await browser.screenshot(join(SHOTS, "dispatch-card-phone.png"));
+		}
+		await browser.evaluate(`document.querySelector('[role=radiogroup] input[type=radio]').click()`);
+		await browser.wait(`${launch} && !${launch}.disabled`);
+		await browser.evaluate(`${launch}.click()`);
+		await browser.wait(`[...document.querySelectorAll("a")].some((a) => a.textContent.includes("Open the session"))`);
+		if (SHOTS) await browser.screenshot(join(SHOTS, "dispatch-done.png"));
+
+		const now = (await client.root(async (ctx) => until(withTicks(await board(ctx), "read")!.board, (b) => b.tasks.length > 0, ctx), context)) as Board;
+		assert.equal(now.tasks.length, 1);
+		const [task] = now.tasks;
+		assert.equal(task!.folder, folder);
+		assert.equal(task!.title, "Fix the login");
+		const says = (session: typeof command, text: string) =>
+			client.root(async (ctx) => {
+				const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_MAIN }), "read")!;
+				await until(feed.view, (view) => JSON.stringify(view).includes(text), within(text, ctx));
+			}, context);
+		await says(task!.session, "Goal: Login works again");
+		await says(task!.session, "On it.");
+		await says(command, "It's launched.");
+
+		// The Issues tab's Launch: the same machine and folder, so the same project.
+		const thing = await client.root(async (ctx) => {
+			const things = await ctx.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
+			return (await until(things.list, (list) => list.rows.length > 0, ctx)).rows[0]!.thing;
+		}, context);
+		await page.open(`/w/${pi}/t/${thing}?app=pi.coding.app`);
+		const tab = `[...document.querySelectorAll("[role=tab]")].find((each) => each.textContent === "Issues")`;
+		await browser.wait(`${tab} !== undefined`);
+		await browser.evaluate(`${tab}.click()`);
+		await browser.wait(`${launch} !== undefined`);
+		await browser.evaluate(`${launch}.click()`);
+		const dialog = `document.querySelector("[role=radiogroup]")?.closest("[role=dialog]")`;
+		await browser.wait(`${dialog}?.querySelector("[role=radiogroup] input") != null`);
+		await browser.evaluate(`${dialog}.querySelector("[role=radiogroup] input").click()`);
+		await browser.type("[role=radiogroup] + label input", folder);
+		const press = `[...${dialog}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Launch")`;
+		await browser.wait(`!${press}.disabled`);
+		await browser.evaluate(`${press}.click()`);
+		const both = (await client.root(async (ctx) => until(withTicks(await board(ctx), "read")!.board, (b) => b.tasks.length > 1, within("the second task", ctx)), context)) as Board;
+		const second = both.tasks.find((each) => each.issue === "ENG-7")!;
+		await says(second.session, "Goal: Resolve ENG-7: Show the empty state");
+		await browser.wait(`location.pathname.includes(${JSON.stringify(second.session)})`);
+		await browser.size(DESKTOP);
+		await browser.wait(`document.querySelector("[data-coding-rail] [data-coding-row]") !== null`);
+		const [a, b] = [task!.session, second.session];
+		const projects = await browser.evaluate<string[]>(
+			`[...document.querySelectorAll("[data-coding-rail] [data-coding-row]")].map((row) => row.textContent)`,
+		);
+		assert.notEqual(a, b);
+		assert.equal(projects.filter((name) => name.includes("command-launch-")).length, 1, "one project for the repository");
+	} finally {
+		await page.close(context);
+		await rm(folder, { recursive: true, force: true });
+	}
+});

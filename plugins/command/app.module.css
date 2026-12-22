@@ -71,3 +71,12 @@
 		margin-inline-end: max(0px, 100vw - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100vw) - 8px);
 	}
 }
+
+.foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.foot button { padding-inline: 12px; }
+.notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--semantic-color-background-fill-secondary); }
+.notice > :first-child { flex: 1 1 240px; margin: 0; }
+@media (width < 48rem) {
+	.foot button { min-block-size: 44px; }
+	.field :is(input, textarea) { font-size: 16px; }
+}

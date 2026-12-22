@@ -1,8 +1,9 @@
 // The Command view: Inbox (requests waiting on you, finished work to look at), Issues (Linear, with Launch) and Tasks
 // (every session with its state). Session states and requests are Pi Roam's, read live; the board adds issues and PRs.
 
-import { Button, ButtonLink, Heading, Input, Modal, Stack, Tabs, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Heading, Input, Stack, Tabs, Text } from "@earendil-works/elanor-react";
 import {
+	idOf,
 	RequestInbox,
 	type RequestInboxPage,
 	type SelectionRow,
@@ -12,39 +13,20 @@ import {
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
-import { CodingApp, Project } from "@earendil-works/pi-roam/v1/coding";
-import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
+import { type InstructionsId, InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { ErrorLine as BaseErrorLine, useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { firstOffered, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { markOf, SessionMark, useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
+import { markOf, SessionMark } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import styles from "./app.module.css";
-import { branchOf, COORDINATOR_RULES, issueBrief, REFRESH } from "./brief.ts";
-import { AllProjects, AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
-
-/** A refusal's words; nothing while there are none. */
-function ErrorLine({ text }: { readonly text: string | undefined }) {
-	return text ? <BaseErrorLine text={text} /> : null;
-}
+import { COORDINATOR_RULES, REFRESH } from "./brief.ts";
+import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
+import { ErrorLine, IN_CODING, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 
 const NONE = [] as const;
+const RULES_NAME = "Command rules";
 const READ_BOARD = ["board"] as const;
-/** Sessions open in the coding app, not in this one. */
-const IN_CODING = { kind: "app", app: CodingApp } as const;
-
-/** The model a session made at `place` starts with, as the start screen picks it; `undefined` until known or with none. */
-function useStartModel(place: WorkspaceId) {
-	const nearest = useNearestDefaults(place);
-	const offered = useSessionModels(place, "new");
-	if (nearest.kind !== "ready") return undefined;
-	return nearest.defaults?.model ?? (offered.kind === "ready" ? firstOffered(offered.rows) : null) ?? undefined;
-}
-
-/** A message on its way into a session. */
-type Outgoing = { readonly id: string; readonly session: SessionId; readonly conversation: ConversationKey; readonly text: string };
 
 /** The board's view: `workspace` the root it lives in, by its own id. */
 export function Command({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: BoardId }) {
@@ -101,6 +83,7 @@ function Center({ rootId, thing }: { readonly rootId: WorkspaceId; readonly thin
 			</header>
 			<ErrorLine text={action.error ?? (hold.kind === "failed" ? hold.error : undefined)} />
 			{rules && <Rules workspace={rules} onDone={() => setRules(undefined)} />}
+			{!rules && board.coordinator && <RulesCheck workspace={board.coordinator} />}
 			{outgoing && <Sender key={outgoing.id} message={outgoing} onDone={() => setOutgoing(undefined)} />}
 			<Tabs.Root defaultValue="inbox">
 				<Tabs.List className={styles.tabs}>
@@ -133,16 +116,7 @@ function Center({ rootId, thing }: { readonly rootId: WorkspaceId; readonly thin
 				</Tabs.Panel>
 			</Tabs.Root>
 			{launching && (
-				<Launch
-					rootId={rootId}
-					issue={launching}
-					board={board}
-					onClose={() => setLaunching(undefined)}
-					onLaunched={async (task, ctx) => {
-						if (write === undefined) throw new Error("You need Editor at Global to put this on the board.");
-						await write.launched(task, ctx);
-					}}
-				/>
+				<LaunchModal rootId={rootId} thing={thing} issue={launching} onClose={() => setLaunching(undefined)} />
 			)}
 		</Page>
 	);
@@ -161,27 +135,10 @@ function Rules({ workspace, onDone }: { readonly workspace: WorkspaceId; readonl
 		if (make === undefined || started.current) return;
 		started.current = true;
 		void action
-			.run((ctx) => make.makeThing({ kind: InstructionsKind.name, name: "Command rules", input: { text: COORDINATOR_RULES } }, ctx))
+			.run((ctx) => make.makeThing({ kind: InstructionsKind.name, name: RULES_NAME, input: { text: COORDINATOR_RULES } }, ctx))
 			.then((result) => result.kind === "done" && onDone());
 	}, [make, action, onDone]);
 	return <ErrorLine text={action.error && `The Command session was made without its rules: ${action.error}`} />;
-}
-
-/** Sends one message as you, once its session's worker answers. Its id makes a retry safe. */
-function Sender({ message, onDone }: { readonly message: Outgoing; readonly onDone: () => void }) {
-	const hold = useHeld(AgentConversation, { session: message.session, conversation: message.conversation }, NONE);
-	const sender = hold.kind === "ready" ? hold.held.can.send : undefined;
-	const action = useAction();
-	const started = useRef(false);
-	useEffect(() => {
-		if (sender === undefined || started.current) return;
-		started.current = true;
-		void action
-			.run((ctx) => sender.submit({ parts: [message.text], whenBusy: "followUp", requestId: message.id }, ctx))
-			.then((result) => result.kind === "done" && onDone());
-	}, [sender, action, message, onDone]);
-	const error = action.error ?? (hold.kind === "failed" ? hold.error : undefined);
-	return error ? <ErrorLine text={`Not sent: ${error}`} /> : <Text className={styles.meta}>Sending…</Text>;
 }
 
 type Waiting = Static<typeof RequestInboxPage>["rows"];
@@ -309,7 +266,7 @@ function TaskCard({ row, task, onSend }: { readonly row: SelectionRow; readonly 
 	return (
 		<article className={styles.card}>
 			<span className={styles.meta}>
-				<SessionMark status={status} /> {task?.done && status === "idle" ? "Ready for review" : STATUS[status]}
+				<SessionMark status={status} /> {status === "working" ? STATUS.working : task?.blocked ? "Stuck" : task?.done ? "Ready for review" : STATUS[status]}
 				{task?.issue && ` · ${task.issue}`}
 			</span>
 			<a className={styles.title} href={links.href({ kind: "workspace", workspace: row.row as WorkspaceId }, IN_CODING)}>{row.name}</a>
@@ -354,154 +311,39 @@ function Stopper({ session, conversation, onDone }: { readonly session: SessionI
 	return <ErrorLine text={action.error ?? (hold.kind === "failed" ? hold.error : undefined)} />;
 }
 
-/** Launch: which machine and folder, the brief to read over, then a session in the repository's project. */
-function Launch({
-	rootId,
-	issue,
-	board,
-	onClose,
-	onLaunched,
-}: {
-	readonly rootId: WorkspaceId;
-	readonly issue: Issue;
-	readonly board: Board;
-	readonly onClose: () => void;
-	readonly onLaunched: (task: Task, ctx: Parameters<Parameters<ReturnType<typeof useAction>["run"]>[0]>[0]) => Promise<void>;
-}) {
-	const machines = useThings(rootId, { kind: Machine });
-	const projects = useSelection(AllProjects, { workspace: rootId });
-	const root = useWorkspace(rootId, NONE);
-	const action = useAction();
-	const links = useLinks();
-	// The folder last used for this team; the machine is asked every time.
-	const last = board.tasks.findLast((task) => task.team !== undefined && task.team === issue.team);
-	const [machine, setMachine] = useState<string>();
-	const [folder, setFolder] = useState(last?.folder ?? "");
-	const [brief, setBrief] = useState(() => issueBrief(issue));
-	const [made, setMade] = useState<WorkspaceId>();
-	const [project, setProject] = useState<WorkspaceId>();
-	const [message, setMessage] = useState<Outgoing>();
-	const path = folder.trim().replace(/\/+$/, "");
-	const ready = machine !== undefined && /^(\/|~\/)./.test(path) && brief.trim() !== "" && projects.kind === "ready";
-	const makeAtRoot = root.kind === "ready" ? root.held.can.make : undefined;
+/** Command's rules as this version has them: offered when the session's differ (a person's own edits are theirs to keep). */
+function RulesCheck({ workspace }: { readonly workspace: WorkspaceId }) {
+	const things = useThings(workspace, { kind: InstructionsKind, from: "here" });
+	if (things.kind !== "ready") return null;
+	const row = things.rows.find((each) => each.name === RULES_NAME);
+	const thing = row && idOf(InstructionsKind, row);
+	return thing ? <RulesText workspace={workspace} thing={thing} /> : <RulesMissing workspace={workspace} />;
+}
 
-	const launch = () =>
-		action.run(async (ctx) => {
-			if (projects.kind !== "ready" || machine === undefined) return;
-			const name = path.split("/").at(-1)!;
-			const found = projects.rows.find((row) => row.name === name);
-			if (found) return setProject(found.row as WorkspaceId);
-			if (makeAtRoot === undefined) throw new Error("You need Editor at Global to make a project.");
-			const { workspace } = await makeAtRoot.makeWorkspace(
-				{ kind: Project.name, name, input: { folder: path, machine: machine as MachineId } },
-				ctx,
-			);
-			setProject(workspace);
-		});
-
-	return (
-		<Modal.Root open onOpenChange={(open) => !open && !message && onClose()}>
-			<Modal.Portal>
-				<Modal.Backdrop />
-				<Modal.Viewport>
-					<Modal.Popup className={styles.launch}>
-						<Modal.Title>Launch {issue.id}</Modal.Title>
-						<Modal.Body>
-							<Stack align="stretch" gap="medium">
-								<Text>{issue.title}</Text>
-								<div className={styles.machines} role="radiogroup" aria-label="Machine">
-									{machines.kind === "ready" &&
-										machines.rows.map((row) => (
-											<label key={row.thing} className={styles.machine} data-on={machine === row.thing || undefined}>
-												<input type="radio" name="machine" checked={machine === row.thing} disabled={project !== undefined} onChange={() => setMachine(row.thing)} />
-												{row.name}
-											</label>
-										))}
-								</div>
-								<label className={styles.field}>
-									Repository folder on that machine
-									<Input value={folder} onValueChange={setFolder} placeholder="/home/justin/dev/platform" disabled={project !== undefined} />
-								</label>
-								<label className={styles.field}>
-									Brief · branch {branchOf(issue)}
-									<TextArea rows={10} value={brief} onValueChange={setBrief} disabled={project !== undefined} />
-								</label>
-								<ErrorLine text={action.error} />
-								{project && made === undefined && machine && (
-									<MakeSession
-										project={project}
-										name={`${issue.id} ${issue.title}`.slice(0, 120)}
-										machine={machine as MachineId}
-										folder={path}
-										onMade={async (workspace, ctx) => {
-											const session = sessionOf(workspace);
-											setMade(workspace);
-											setMessage({ id: uuidv7(), session, conversation: ROOT_MAIN, text: brief });
-											await onLaunched({ session, issue: issue.id, machine, folder: path, ...(issue.team ? { team: issue.team } : {}) }, ctx);
-										}}
-										onRetry={() => setProject(undefined)}
-									/>
-								)}
-								{message && (
-									<Sender
-										key={message.id}
-										message={message}
-										onDone={() => {
-											onClose();
-											if (made) links.open({ kind: "workspace", workspace: made }, IN_CODING);
-										}}
-									/>
-								)}
-							</Stack>
-						</Modal.Body>
-						<Modal.Actions>
-							<Button hierarchy="tertiary" semantic="neutral" onClick={onClose}>{made ? "Close" : "Cancel"}</Button>
-							<Button disabled={!ready || project !== undefined} pending={action.pending || (project !== undefined && made === undefined)} onClick={launch}>Launch</Button>
-						</Modal.Actions>
-					</Modal.Popup>
-				</Modal.Viewport>
-			</Modal.Portal>
-		</Modal.Root>
+function RulesMissing({ workspace }: { readonly workspace: WorkspaceId }) {
+	const [making, setMaking] = useState(false);
+	return making ? (
+		<Rules workspace={workspace} onDone={() => setMaking(false)} />
+	) : (
+		<div className={styles.notice}>
+			<Text>Command has no rules yet.</Text>
+			<Button density="compact" hierarchy="secondary" onClick={() => setMaking(true)}>Add them</Button>
+		</div>
 	);
 }
 
-/** Makes the task's session in its project once the project is held; one try, its refusal shown with a way back. */
-function MakeSession({
-	project,
-	name,
-	machine,
-	folder,
-	onMade,
-	onRetry,
-}: {
-	readonly project: WorkspaceId;
-	readonly name: string;
-	readonly machine: MachineId;
-	readonly folder: string;
-	readonly onMade: (workspace: WorkspaceId, ctx: Parameters<Parameters<ReturnType<typeof useAction>["run"]>[0]>[0]) => Promise<void>;
-	readonly onRetry: () => void;
-}) {
-	const hold = useWorkspace(project, NONE);
-	const make = hold.kind === "ready" ? hold.held.can.make : undefined;
-	const model = useStartModel(project);
+function RulesText({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: InstructionsId }) {
+	const hold = useHeld(InstructionsKind.contract, { workspace, thing }, ["text"]);
 	const action = useAction();
-	const started = useRef(false);
-	useEffect(() => {
-		if (make === undefined || model === undefined || started.current) return;
-		started.current = true;
-		void action.run(async (ctx) => {
-			const { workspace } = await make.makeWorkspace(
-				{ kind: SessionWorkspace.name, name, input: { model, location: { kind: "folder", location: { machine, folder } } } },
-				ctx,
-			);
-			await onMade(workspace, ctx);
-		});
-	}, [make, model, action, name, machine, folder, onMade]);
-	const error = action.error ?? (hold.kind === "failed" ? hold.error : undefined);
-	return error ? (
-		<Stack align="start" gap="small">
-			<ErrorLine text={error} />
-			<Button density="compact" hierarchy="secondary" onClick={onRetry}>Change it</Button>
-		</Stack>
-	) : null;
+	if (hold.kind !== "ready" || hold.held.data.text === COORDINATOR_RULES) return null;
+	const edit = hold.held.can.edit;
+	return (
+		<div className={styles.notice}>
+			<Text>Command's rules differ from this version's, which cover launching tasks, follow-ups and reports.</Text>
+			<Button density="compact" pending={action.pending} disabled={edit === undefined} onClick={() => edit && action.run((ctx) => edit.set({ text: COORDINATOR_RULES }, ctx))}>
+				Replace them
+			</Button>
+			<ErrorLine text={action.error} />
+		</div>
+	);
 }

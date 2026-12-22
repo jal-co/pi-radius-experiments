@@ -1,56 +1,127 @@
-// The agents' tools on the board: read it, write the issues read from Linear, report a session's own work.
-import { arr, defineFacet, obj } from "@earendil-works/pi-roam/v1";
-import { chord } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool, getThingWith, thingTools } from "@earendil-works/pi-roam/v1/worker/harness";
-import { Board, BoardId, BoardKind, Issue, Report } from "./contract.ts";
+// The agents' tools on the board. There is one board, so no tool takes its id. Which session calls is the server's to
+// tell (server.ts): these tools only say who they are for.
+import {
+	arr,
+	defineFacet,
+	idOf,
+	invalid,
+	obj,
+	opt,
+	SessionId,
+	sessionOf,
+	str,
+	ThingsList,
+	until,
+} from "@earendil-works/pi-roam/v1";
+import { chord, raiseAsAgents } from "@earendil-works/pi-roam/v1/worker";
+import {
+	answered,
+	defineTool,
+	getThingWith,
+	type SessionObjects,
+	thingTools,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { taskBrief } from "./brief.ts";
+import { Board, BoardKind, Dispatch, Issue, Report } from "./contract.ts";
 
-const FROM = '`board` from pi__things__workspace__things({ kind: "jalco__command__board" })';
+/** A tool call's scope, as `chord` gives it. */
+type Scope = Parameters<Parameters<typeof chord>[0]>[0];
+
+/** The Pi's one board, opened with `tick` as this session's agents, and the session. */
+async function opened<const T extends "read" | "use">(here: SessionObjects["here"], tick: T, ctx: Scope) {
+	const { workspace } = await until(here.info, () => true, ctx);
+	const things = await ctx.get(ThingsList, { workspace, kind: BoardKind.name, from: "" });
+	const { rows } = await until(things.list, () => true, ctx);
+	const id = rows[0] && idOf(BoardKind, rows[0]);
+	if (id === undefined) throw invalid("args", "the Command board isn't available in this session");
+	return { session: sessionOf(workspace), board: await getThingWith(BoardKind, id, tick, ctx) };
+}
 
 export default defineFacet((_host, self) => {
 	thingTools(self, BoardKind, {
-		description: "The person's command center: their Linear issues, the task sessions and their PRs.",
-		tools: () => [
+		description: "The person's command center: Linear issues, task sessions and their PRs; launch tasks, follow up, report.",
+		tools: ({ here }) => [
 			defineTool({
 				name: "read",
-				description: `Reads the command board (${FROM}): its issues, tasks and the Command session.`,
-				parameters: obj({ board: BoardId }),
+				description:
+					"Reads the command board: Linear issues, tasks (session, title, folder, machine, pr, note, done, blocked) and " +
+					"the Command session's id (`coordinator`).",
+				parameters: obj({}),
 				structuredOutputSchema: Board,
 				replay: "safe",
-				execute: async ({ board }, _api, context) =>
-					answered(
-						await chord(async (ctx) => {
-							const held = await getThingWith(BoardKind, board, "read", ctx);
-							return held.board.value;
-						}, context),
-					),
+				execute: async (_args, _api, context) =>
+					answered(await chord(async (ctx) => until((await opened(here, "read", ctx)).board.board, () => true, ctx), context)),
 			}),
 			defineTool({
-				name: "set-issues",
+				name: "dispatch",
 				description:
-					`Replaces the board's issues (${FROM}) with the person's open Linear issues as you just read them: ` +
-					"`id` the identifier (ENG-12), `url`, `state` its name and `stateType` Linear's type, `priority` 0 to 4, " +
-					"`team` its key, `branch` Linear's gitBranchName, `description` at most 4000 characters. Never invent one. " +
-					"Only the Command session may.",
-				parameters: obj({ board: BoardId, issues: arr(Issue, { max: 200 }) }),
+					"Command session only: puts a Launch card in front of the person for a new task session. `title` a short " +
+					"name (with the issue's id if any), `goal` one sentence, `context` everything a fresh agent needs (quote the " +
+					"person; acceptance criteria; links), `branch` (jal/<slug> by default), `machine` a machine's name and " +
+					"`folder` the repository's full path there, each only if known. Answers at once with the request; you are " +
+					"told when they launch or decline. One dispatch per piece of work.",
+				parameters: obj({
+					title: str({ min: 1, max: 120 }),
+					goal: str({ min: 1, max: 1000 }),
+					context: str({ min: 1, max: 14_000 }),
+					branch: opt(str({ min: 1, max: 200 })),
+					issue: opt(str({ max: 40 })),
+					machine: opt(str({ max: 200 })),
+					folder: opt(str({ max: 1000 })),
+				}),
+				structuredOutputSchema: obj({ request: str(), status: str() }),
+				execute: async ({ title, goal, context: about, branch, ...known }, _api, context) => {
+					await chord(async (ctx) => {
+						const { session, board } = await opened(here, "read", ctx);
+						if ((await until(board.board, () => true, ctx)).coordinator !== session)
+							throw invalid("args", "only the Command session dispatches; ask the person instead");
+					}, context);
+					const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40);
+					const on = branch ?? `jal/${slug || "task"}`;
+					const input = { title, branch: on, brief: taskBrief({ goal, context: [about], branch: on }), ...known };
+					const { request, status } = await raiseAsAgents(Dispatch, { input, why: goal }, context);
+					return answered({ request: String(request), status: String(status) });
+				},
+			}),
+			defineTool({
+				name: "follow-up",
+				description:
+					"Command session only: sends the person's follow-up to the task that owns the work (`session` from read's " +
+					"tasks, one launched from Command). It arrives after the task's current run. Quote the person's words.",
+				parameters: obj({ session: SessionId, message: str({ min: 1, max: 20_000 }) }),
 				structuredOutputSchema: obj({}),
-				execute: async ({ board, issues }, _api, context) => {
+				execute: async ({ session, message }, api, context) => {
 					await chord(
-						async (ctx) => (await getThingWith(BoardKind, board, "use", ctx)).setIssues({ issues }, ctx),
+						async (ctx) => (await opened(here, "use", ctx)).board.followUp({ session, message, call: String(api.taskId) }, ctx),
 						context,
 					);
 					return answered({});
 				},
 			}),
 			defineTool({
+				name: "set-issues",
+				description:
+					"Command session only: replaces the board's issues with the person's open Linear issues as you just read " +
+					"them: `id` the identifier (ENG-12), `url`, `state` its name and `stateType` Linear's type, `priority` 0 to 4, " +
+					"`team` its key, `branch` Linear's gitBranchName, `description` at most 4000 characters. Never invent one.",
+				parameters: obj({ issues: arr(Issue, { max: 200 }) }),
+				structuredOutputSchema: obj({}),
+				execute: async ({ issues }, _api, context) => {
+					await chord(async (ctx) => (await opened(here, "use", ctx)).board.setIssues({ issues }, ctx), context);
+					return answered({});
+				},
+			}),
+			defineTool({
 				name: "report",
 				description:
-					`Puts your own session's progress on its card (${FROM}): \`pr\` the pull request's address, \`note\` one ` +
-					"line on where it stands, `done` true once the work is ready for the person's review.",
-				parameters: obj({ board: BoardId, report: Report }),
+					"Puts your own session's progress on its card: `note` one line on where it stands, `pr` the pull request's " +
+					"address, `done` true once the work is ready for review, `blocked` true when you can't go on without help. " +
+					"Done and blocked also tell the Command session, for a task launched from it.",
+				parameters: Report,
 				structuredOutputSchema: obj({}),
-				execute: async ({ board, report }, _api, context) => {
+				execute: async (report, api, context) => {
 					await chord(
-						async (ctx) => (await getThingWith(BoardKind, board, "use", ctx)).report(report, ctx),
+						async (ctx) => (await opened(here, "use", ctx)).board.report({ report, call: String(api.taskId) }, ctx),
 						context,
 					);
 					return answered({});

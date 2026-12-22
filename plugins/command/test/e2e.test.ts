@@ -1,0 +1,204 @@
+// The dispatch loop on a real server with real session workers and the test model, whose script calls the board's tools:
+// Command dispatches and the owner launches; the task's report wakes Command; Command's follow-up reaches the task.
+// And who may not: another session can't dispatch, follow up or write issues, and Command only reaches launched tasks.
+import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, it } from "node:test";
+import { fileURLToPath } from "node:url";
+import {
+	BACKGROUND_CONTEXT as context,
+	idOf,
+	type JsonValue,
+	Request,
+	RequestInbox,
+	type SessionId,
+	sessionOf,
+	ThingsList,
+	until,
+	uuidv7,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import {
+	callAnswer,
+	ids,
+	owner as machineOwner,
+	type PagePerson,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testModelProvider,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { type Board, BoardKind } from "../contract.ts";
+
+const ROOT = fileURLToPath(new URL("../", import.meta.url));
+
+let t: TestServer;
+let folder: string;
+let owner: PagePerson;
+let pi: WorkspaceId;
+let home: WorkspaceId;
+
+beforeEach(async () => {
+	folder = await mkdtemp(join(tmpdir(), "command-e2e-"));
+	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	owner = await machineOwner(t, context);
+	await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		pi = await things.pi({}, ctx);
+		const by = { kind: "person", person: owner.person } as const;
+		const input = { folder: ids.folder(folder) };
+		home = (await makeWorkspace(things, Project, { workspace: pi, name: "repo", input, by }, ctx)).workspace;
+	}, context);
+});
+
+afterEach(async () => {
+	await t?.close(context);
+	await rm(folder, { recursive: true, force: true });
+});
+
+/** A script the model runs that calls one board tool and returns its answer, or its refusal. */
+const calling = (tool: string, args: JsonValue) =>
+	callAnswer("codemode", {
+		code: `try { return JSON.stringify(await tools.jalco__command__board__${tool}(${JSON.stringify(args)})); } catch (e) { return "REFUSED " + e.message; }`,
+	});
+
+const DISPATCH = { title: "Fix the login", goal: "Login works again", context: "He said: login is broken", machine: "This device" };
+
+it("dispatches, takes a launch, hears the report, follows up", async () => {
+	const command = await session("Command", [calling("dispatch", { ...DISPATCH, folder }), "Dispatched.", "Told him."]);
+	await onBoard((board, ctx) => board.setCoordinator({ session: command }, ctx));
+	await say(command, "Fix the login");
+	const request = await asked();
+	const { input } = await as(async (ctx) => (await ctx.get(Request, { request })).read!({}, ctx));
+	const { brief, branch } = input as { brief: string; branch: string };
+	assert.equal(branch, "jal/fix-the-login");
+	assert.match(brief, /^Goal: Login works again/);
+	assert.match(brief, /He said: login is broken/);
+
+	// What the card's Launch does: the session, its place on the board, its brief, the answer.
+	const task = await session("Fix the login", [calling("report", { done: true, note: "Login fixed" }), "Reported.", "On it."]);
+	await onBoard((board, ctx) => board.launched({ session: task, title: "Fix the login", folder, request }, ctx));
+	await say(task, brief);
+	await as(async (ctx) => (await ctx.get(Request, { request })).answer!({ answer: { session: task } }, ctx));
+
+	await heard(command, "Task report: ready for review.");
+	await heard(command, "Note: Login fixed");
+	await heard(command, task);
+	assert.deepEqual((await board()).tasks.map(({ done, note, request: from }) => ({ done, note, from })), [
+		{ done: true, note: "Login fixed", from: request },
+	]);
+});
+
+it("sends Command's follow-up to a launched task, and only there", async () => {
+	const task = await session("Fix the login", ["On it."]);
+	const other = await session("Something else", ["Hm."]);
+	const command = await session("Command", [
+		calling("follow_up", { session: task, message: "He said: also the logout" }),
+		calling("follow_up", { session: other, message: "Do this" }),
+		"Sent.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: task, title: "Fix the login", folder, done: true }, ctx);
+	});
+	await say(command, "Also the logout");
+	await heard(task, "He said: also the logout");
+	await heard(command, "REFUSED");
+	await heard(command, "no task launched from Command");
+	assert.equal((await board()).tasks[0]?.done, false, "worked on again");
+	assert.doesNotMatch(await words(other), /Do this/);
+});
+
+it("refuses a session that isn't Command", async () => {
+	const command = await session("Command", []);
+	const task = await session("Fix the login", []);
+	const other = await session("Something else", [
+		calling("dispatch", DISPATCH),
+		calling("follow_up", { session: task, message: "Do this" }),
+		calling("set_issues", { issues: [] }),
+		calling("report", { blocked: true, note: "Not a task" }),
+		"Done.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: task, title: "Fix the login", folder }, ctx);
+	});
+	await say(other, "Go");
+	await heard(other, "Done.");
+	const said = await words(other);
+	assert.match(said, /only the Command session dispatches/);
+	assert.match(said, /only the Command session sends follow-ups/);
+	assert.match(said, /only the Command session writes the issues/);
+	assert.equal(await as(async (ctx) => (await ctx.get(RequestInbox, {})).count({}, ctx)), 0);
+	assert.doesNotMatch(await words(command), /Task report/, "a session nobody launched doesn't wake Command");
+});
+
+/** A session in the project whose model says `script`, an answer a turn. */
+async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
+	const by = { kind: "person", person: owner.person } as const;
+	const provider = await testModelProvider(t, { workspace: home, by: owner, script }, context);
+	const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+	return t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		return sessionOf((await makeWorkspace(things, SessionWorkspace, { workspace: home, name, input: { model }, by }, ctx)).workspace);
+	}, context);
+}
+
+type Scope = Parameters<Parameters<TestServer["host"]["root"]>[0]>[0];
+
+async function as<T>(fn: (ctx: Scope) => Promise<T>): Promise<T> {
+	return (await t.client(owner, context)).root(fn as never, context) as Promise<T>;
+}
+
+async function held(ctx: Scope) {
+	const things = await ctx.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
+	const { rows } = await until(things.list, (list) => list.rows.length > 0, within("the board", ctx));
+	return ctx.get(BoardKind.contract, { workspace: pi, thing: idOf(BoardKind, rows[0]!)! });
+}
+
+type Write = { launched(task: object, ctx: Scope): Promise<unknown>; setCoordinator(args: object, ctx: Scope): Promise<unknown> };
+const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>
+	as(async (ctx) => fn(withTicks(await held(ctx), "write") as unknown as Write, ctx));
+const board = (): Promise<Board> =>
+	as(async (ctx) => until(withTicks(await held(ctx), "read")!.board, () => true, ctx) as Promise<Board>);
+
+const say = (to: SessionId, text: string) =>
+	as(async (ctx) => {
+		const feed = await ctx.get(AgentConversation, { session: to, conversation: ROOT_MAIN });
+		await withTicks(feed, "send")!.submit({ parts: [text], whenBusy: "steer", requestId: uuidv7() }, ctx);
+	});
+/** Waits until `of`'s conversation holds `text`. */
+const heard = (of: SessionId, text: string) =>
+	as(async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session: of, conversation: ROOT_MAIN }), "read")!;
+		await until(feed.view, (view) => JSON.stringify(view).includes(text), within(`"${text}"`, ctx));
+	});
+const words = (of: SessionId) =>
+	as(async (ctx) => {
+		const feed = withTicks(await ctx.get(AgentConversation, { session: of, conversation: ROOT_MAIN }), "read")!;
+		return JSON.stringify(await until(feed.view, (view) => view !== null, within("the conversation", ctx)));
+	});
+
+function asked() {
+	return as(async (ctx) => {
+		const inbox = await ctx.get(RequestInbox, {});
+		const watching = await inbox.revision.watch(ctx);
+		try {
+			for (;;) {
+				const revision = inbox.revision.value;
+				const [row] = (await inbox.actionablePage({ limit: 10 }, ctx)).rows;
+				if (row !== undefined) return row.request;
+				await until(inbox.revision, (now) => now !== revision, within("the dispatch", ctx));
+			}
+		} finally {
+			await watching.stop();
+		}
+	});
+}

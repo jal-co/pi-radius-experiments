@@ -53,6 +53,11 @@ export const Task = obj({
 	pr: opt(str({ max: 500 })),
 	note: opt(str({ max: 300 })),
 	done: opt(bool()),
+	blocked: opt(bool()),
+	/** What it was launched as; a session that only reported has none. */
+	title: opt(str({ max: 200 })),
+	/** The dispatch it was launched from (a request's id). */
+	request: opt(str({ max: 200 })),
 });
 export type Task = Static<typeof Task>;
 
@@ -66,7 +71,44 @@ export type Board = Static<typeof Board>;
 export const EMPTY: Board = { issues: [], refreshedAt: 0, tasks: [], coordinator: null };
 
 /** What a session says of its own work. */
-export const Report = obj({ pr: opt(str({ max: 500 })), note: opt(str({ max: 300 })), done: opt(bool()) });
+export const Report = obj({
+	pr: opt(str({ max: 500 })),
+	note: opt(str({ max: 300 })),
+	done: opt(bool()),
+	blocked: opt(bool()),
+});
+
+/** A tool call's id: a call run again after a restart sends its message once. */
+const Call = str({ min: 1, max: 200 });
+
+/** Whether `task` was launched by a person (a session's own report never sets a folder). */
+export const isLaunched = (task: Task): boolean => task.folder !== undefined;
+
+/** Launch this? Raised by the Command session; the answer is the session the person launched. */
+export const Dispatch = commandPlugin.request("dispatch", {
+	version: 1,
+	input: obj({
+		title: str({ min: 1, max: 120 }),
+		brief: str({ min: 1, max: 20_000 }),
+		branch: str({ min: 1, max: 200 }),
+		issue: opt(str({ max: 40 })),
+		machine: opt(str({ max: 200 })),
+		folder: opt(str({ max: 1000 })),
+	}),
+	answer: obj({ session: SessionId }),
+	answeredBy: { atLeast: editor },
+	raisedBy: "agents",
+	workerRaise: true,
+	title: messages.message("dispatch"),
+	describe: ({ title }) => `Launch: ${title}`,
+	waiting: "Waiting for a person to launch it",
+	toAgent: (outcome) =>
+		outcome.kind === "resolved"
+			? `Launched as session ${outcome.result.session}. It has its brief; its report will arrive here.`
+			: outcome.kind === "declined"
+				? "Not launched: the person declined. Don't dispatch it again unless asked."
+				: undefined,
+});
 
 export const BoardKind = commandPlugin.thing("board", {
 	version: 1,
@@ -75,7 +117,8 @@ export const BoardKind = commandPlugin.thing("board", {
 		setIssues: method(obj({ issues: arr(Issue, { max: 200 }) })),
 		launched: method(Task),
 		setCoordinator: method(obj({ session: SessionId })),
-		report: method(Report),
+		report: method(obj({ report: Report, call: Call })),
+		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call })),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["board"], atLeast: viewer },
@@ -86,11 +129,11 @@ export const BoardKind = commandPlugin.thing("board", {
 			gives: ["read", "launched", "setCoordinator"],
 			atLeast: editor,
 		},
-		/** Every session's agents: a report on their own work; the issues only as the Command session (server.ts). */
+		/** Every session's agents: a report on their own work; the issues and follow-ups only as the Command session (server.ts). */
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report"],
+			gives: ["read", "setIssues", "report", "followUp"],
 			atLeast: viewer,
 		},
 	},
