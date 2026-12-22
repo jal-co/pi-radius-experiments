@@ -182,10 +182,14 @@ describe("the accounts", () => {
 		const { status } = await w.says("ready");
 		assert.equal(status, "signedIn");
 		const [one, two] = [await w.session(), await w.session()];
-		await w.ask(one, "hello", ": hello");
-		await w.ask(two, "hi", ": hi");
-		await w.ask(one, "again", ": again");
-		assert.deepEqual(w.turns(), ["tok-a", "tok-b", "tok-a"]);
+		// By the process that answered: a session's next turn may go on in the one of its last, which starts none.
+		const answeredBy = (seen: string, said: string) => {
+			const pid = Number(new RegExp(`pid (\\d+), turn \\d+: ${said}`).exec(seen)?.[1]);
+			return w.fake.calls("turns").find((call) => call.pid === pid)?.token;
+		};
+		assert.equal(answeredBy(await w.ask(one, "hello", ": hello"), "hello"), "tok-a");
+		assert.equal(answeredBy(await w.ask(two, "hi", ": hi"), "hi"), "tok-b");
+		assert.equal(answeredBy(await w.ask(one, "again", ": again"), "again"), "tok-a");
 		const accounts = await w.shown((list) => list.every(({ lastUsed }) => lastUsed > 0));
 		assert.deepEqual(
 			accounts.map(({ id, state }) => [id, state]),
