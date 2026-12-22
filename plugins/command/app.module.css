@@ -1,4 +1,4 @@
-/* Laid out by its own width (a container), not the window's: beside the sidebar, on a phone, on one or both Duo screens. */
+/* Laid out by its own width (a container), not the window's: beside the sidebar, on a phone, on a foldable. */
 .page { container: command / inline-size; padding: 8px 0 max(32px, env(safe-area-inset-bottom)); }
 .column { max-inline-size: 1080px; margin-inline: auto; display: flex; flex-direction: column; gap: 16px; }
 .head { display: flex; align-items: center; gap: 10px; }
@@ -45,14 +45,10 @@
 }
 /* Fingers: 44px targets, 16px fields (iOS zooms into smaller ones). */
 @media (pointer: coarse) {
-	.page :is(button, [role="tab"], .actions a), .launch button, .machine, .rail { min-block-size: 44px; }
+	.page :is(button, [role="tab"], .actions a), .launch button, .machine { min-block-size: 44px; }
 	.actions a { display: inline-flex; align-items: center; }
 	.page :is(input, textarea), .launch :is(input, textarea) { font-size: 16px; }
 	.actions button { min-inline-size: 64px; }
-}
-/* Both Duo screens: never a card across the hinge (two even columns either side of it at most). */
-@media (horizontal-viewport-segments: 2) {
-	.launch { max-inline-size: calc(env(viewport-segment-width 1 0, 540px) - 24px); margin-inline-start: auto; }
 }
 
 /* The sidebar has one Command row, the header's, which carries the selection. */
@@ -66,4 +62,12 @@
 @media (width < 48rem) {
 	.page button, .launch button { min-block-size: 44px; }
 	.launch input, .launch textarea { font-size: 16px; }
+}
+
+/* A foldable's status cluster (clock, battery) hangs from the top corner past the title bar. The host's titlebar area
+   ends before it, so the row under the bar keeps that same gap. By touch only: a desktop's window buttons stay in the bar. */
+@media (pointer: coarse) {
+	.column > .head:first-child {
+		margin-inline-end: max(0px, 100vw - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100vw) - 8px);
+	}
 }
