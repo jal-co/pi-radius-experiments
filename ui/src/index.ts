@@ -1,6 +1,7 @@
 export * from "./components/ui/alert.tsx"
 export * from "./components/ui/badge.tsx"
 export * from "./components/ui/button.tsx"
+export * from "./components/ui/checkbox.tsx"
 export * from "./components/ui/dialog.tsx"
 export * from "./components/ui/empty.tsx"
 export * from "./components/ui/field.tsx"

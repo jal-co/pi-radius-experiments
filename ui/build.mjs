@@ -1,11 +1,12 @@
 // Builds the kit into each plugin that uses it: `kit/kit.js` (the components with Radix in them; React stays the
 // page's), `kit/kit.d.ts`, and `kit/kit.css`, holding the utilities that plugin's files use. Run it after changing a
-// component or a plugin's classes: `npm run build`.
+// component or a plugin's classes: `npm run build`. Each plugin's styles reach only its own `[data-ui="<plugin>"]`: two
+// sheets over the same elements would override each other's classes by load order.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { build } from "esbuild";
 
-const PLUGINS = ["command"];
+const PLUGINS = ["ask", "command"];
 const here = new URL("./", import.meta.url);
 const run = (bin, ...args) => execFileSync(`node_modules/.bin/${bin}`, args, { cwd: here, stdio: ["ignore", "ignore", "inherit"] });
 
@@ -24,7 +25,7 @@ for (const name of PLUGINS) {
 		minify: true,
 		legalComments: "eof",
 		external: ["react", "react-dom", "react/jsx-runtime"],
-		define: { "process.env.NODE_ENV": '"production"' },
+		define: { "process.env.NODE_ENV": '"production"', KIT_SCOPE: JSON.stringify(name) },
 		logLevel: "warning",
 	});
 	writeFileSync(new URL("kit.d.ts", out), readFileSync(new URL("node_modules/.kit.d.ts", here)));
@@ -32,6 +33,6 @@ for (const name of PLUGINS) {
 	writeFileSync(input, `@import "./theme.css";\n@source "./components";\n@source "../../plugins/${name}/*.tsx";\n`);
 	run("tailwindcss", "-i", "src/.build.css", "-o", new URL("kit.css", out).pathname);
 	rmSync(input);
-	const css = readFileSync(new URL("kit.css", out), "utf8").replace(/:root,\s*:host/g, "[data-ui]");
+	const css = readFileSync(new URL("kit.css", out), "utf8").replace(/:root,\s*:host/g, "[data-ui]").replaceAll("[data-ui]", `[data-ui="${name}"]`);
 	writeFileSync(new URL("kit.css", out), css);
 }

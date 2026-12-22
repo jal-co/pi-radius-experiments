@@ -3,23 +3,17 @@
 // beside them, an Other answer and a note. The same form draws the transcript's card (compact) and the answering sheet.
 
 import { Markdown } from "@earendil-works/elanor-markdown/react";
-import {
-	Button,
-	Checkbox,
-	Radio,
-	SelectionControlAndLabel,
-	Stack,
-	Tabs,
-	Text,
-	TextArea,
-} from "@earendil-works/elanor-react";
 import type { Static } from "@earendil-works/pi-roam/v1";
 import { type RequestFormProps, useMessages } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useRef, useState } from "react";
+import { type ReactNode, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useDockSlot } from "./dock.tsx";
 import type { QuestionAnswerValue, QuestionSpecValue, Questions } from "./contract.ts";
 import { messages } from "./messages.ts";
+import {
+	Button, Checkbox, cn, Field, FieldContent, FieldDescription, FieldError, FieldLabel, FieldTitle, RadioGroup, RadioGroupItem, Spinner, Tabs,
+	TabsContent, TabsList, TabsTrigger, Textarea,
+} from "./kit/kit.js";
 import styles from "./questions-form.module.css";
 
 type Input = Static<typeof Questions.input>;
@@ -28,6 +22,10 @@ type Props = RequestFormProps<Input, Answer>;
 
 /** The tab of the review, after the questions'. */
 const REVIEW = "review";
+
+/** An open form's answers and tab, by request, until it is sent: the page draws the form anew when its layout changes (a
+ * foldable opened, a window narrowed), and the request's own draft doesn't come along. */
+const KEPT = new Map<string, { readonly draft?: Answer; readonly tab?: string }>();
 
 /** Every question's answer: the draft's, or none yet. */
 function answersOf(input: Input, draft: Answer | undefined): QuestionAnswerValue[] {
@@ -67,7 +65,7 @@ export function QuestionsForm(props: Props) {
 					{t("answerBelow")}
 				</span>
 				{createPortal(
-					<section className={styles.docked} aria-label={t("questionsTitle")}>
+					<section className={styles.docked} aria-label={t("questionsTitle")} data-ui="ask">
 						<QuestionsBody {...props} compact={false} />
 					</section>,
 					slot,
@@ -77,28 +75,39 @@ export function QuestionsForm(props: Props) {
 	return (
 		<>
 			<span ref={anchor} hidden />
-			<QuestionsBody {...props} />
+			<div data-ui="ask">
+				<QuestionsBody {...props} />
+			</div>
 		</>
 	);
 }
 
 function QuestionsBody(props: Props) {
-	const { input, why, compact, status, mine, canAnswer, refreshing, draft, setDraft, answer, decline, pending, failed } =
+	const { request, input, why, compact, status, mine, canAnswer, refreshing, setDraft, answer, decline, pending, failed } =
 		props;
+	const draft = props.draft ?? KEPT.get(request)?.draft;
 	const { t } = useMessages(messages);
 	const questions = input.questions;
 	const many = questions.length > 1;
-	const [tab, setTab] = useState<string>("0");
+	const [tab, showTab] = useState<string>(() => KEPT.get(request)?.tab ?? "0");
+	const setTab = (next: string) => {
+		KEPT.set(request, { ...KEPT.get(request), tab: next });
+		showTab(next);
+	};
 
 	if (status !== "open" && !refreshing) {
+		KEPT.delete(request);
 		if (status === "resolved" && mine) return <Summary input={input} answer={mine} />;
 		return null;
 	}
 	if (!canAnswer && !refreshing) return null;
 
 	const answers = answersOf(input, draft);
-	const change = (i: number, next: QuestionAnswerValue) =>
-		setDraft({ answers: answers.map((a, j) => (j === i ? next : a)) });
+	const change = (i: number, next: QuestionAnswerValue) => {
+		const all: Answer = { answers: answers.map((a, j) => (j === i ? next : a)) };
+		KEPT.set(request, { ...KEPT.get(request), draft: all });
+		setDraft(all);
+	};
 	const done = questions.every((q, i) => isAnswered(q, answers[i]!));
 	const disabled = pending || !canAnswer;
 	const submit = () => {
@@ -108,46 +117,29 @@ function QuestionsBody(props: Props) {
 	const onReview = tab === REVIEW;
 	const nextTab = () => setTab(index + 1 < questions.length ? String(index + 1) : REVIEW);
 
-	const footer = (
-		<div className={styles.footer}>
-			<Button hierarchy="tertiary" density="compact" disabled={disabled} onClick={() => void decline()} title={t("skipHint")}>
-				{t("skip")}
-			</Button>
-			<span className={styles.grow} />
-			{failed && <Text className={styles.error}>{t("failed")}</Text>}
-			{many && !onReview && (
-				<Button hierarchy="secondary" density="compact" disabled={disabled} onClick={nextTab}>
-					{index + 1 < questions.length ? t("next") : t("review")}
-				</Button>
-			)}
-			{(!many || onReview) && (
-				<Button density="compact" disabled={!done || disabled} pending={pending} onClick={submit}>
-					{pending ? t("submitting") : t("submit")}
-				</Button>
-			)}
-		</div>
-	);
-
 	return (
-		<Stack align="stretch" gap={compact ? "small" : "medium"} className={styles.form}>
-			{input.title && <Text className={styles.title}>{input.title}</Text>}
-			{why && !compact && <Text className={styles.why}>{why}</Text>}
+		<div className={cn("flex min-w-0 flex-col font-sans text-sm text-foreground", compact ? "gap-3" : "gap-4")}>
+			{(input.title || (why && !compact)) && (
+				<div className="flex flex-col gap-1">
+					{input.title && <p className="font-medium">{input.title}</p>}
+					{why && !compact && <p className="whitespace-pre-wrap text-muted-foreground">{why}</p>}
+				</div>
+			)}
 			{many ? (
-				<Tabs.Root value={tab} onValueChange={(value) => setTab(String(value))}>
-					<Tabs.List className={styles.tabs}>
-						{questions.map((q, i) => (
-							<Tabs.Tab key={q.question} value={String(i)} className={styles.tab}>
-								<span className={styles.dot} data-answered={isAnswered(q, answers[i]!) || undefined} />
-								{q.header ?? `Q${i + 1}`}
-							</Tabs.Tab>
-						))}
-						<Tabs.Tab value={REVIEW} className={styles.tab}>
-							{t("review")}
-						</Tabs.Tab>
-						<Tabs.Indicator />
-					</Tabs.List>
+				<Tabs value={tab} onValueChange={(value: string) => setTab(value)} className="gap-4">
+					<div className="overflow-x-auto [scrollbar-width:none]">
+						<TabsList>
+							{questions.map((q, i) => (
+								<TabsTrigger key={q.question} value={String(i)} className="px-3">
+									<span aria-hidden className={cn("size-1.5 rounded-full transition-colors", isAnswered(q, answers[i]!) ? "bg-info" : "bg-muted-foreground/40")} />
+									{q.header ?? `Q${i + 1}`}
+								</TabsTrigger>
+							))}
+							<TabsTrigger value={REVIEW} className="px-3">{t("review")}</TabsTrigger>
+						</TabsList>
+					</div>
 					{questions.map((q, i) => (
-						<Tabs.Panel key={q.question} value={String(i)} className={styles.panel}>
+						<TabsContent key={q.question} value={String(i)}>
 							<QuestionPanel
 								question={q}
 								answer={answers[i]!}
@@ -155,12 +147,12 @@ function QuestionsBody(props: Props) {
 								disabled={disabled}
 								compact={compact}
 							/>
-						</Tabs.Panel>
+						</TabsContent>
 					))}
-					<Tabs.Panel value={REVIEW} className={styles.panel}>
+					<TabsContent value={REVIEW}>
 						<Review input={input} answers={answers} onPick={(i) => setTab(String(i))} />
-					</Tabs.Panel>
-				</Tabs.Root>
+					</TabsContent>
+				</Tabs>
 			) : (
 				<QuestionPanel
 					question={questions[0]!}
@@ -170,8 +162,23 @@ function QuestionsBody(props: Props) {
 					compact={compact}
 				/>
 			)}
-			{footer}
-		</Stack>
+			{failed && <FieldError>{t("failed")}</FieldError>}
+			<div className="flex items-center justify-between gap-2">
+				<Button variant="ghost" className="text-muted-foreground" disabled={disabled} onClick={() => void decline()} title={t("skipHint")}>
+					{t("skip")}
+				</Button>
+				{many && !onReview ? (
+					<Button variant="secondary" disabled={disabled} onClick={nextTab}>
+						{index + 1 < questions.length ? t("next") : t("review")}
+					</Button>
+				) : (
+					<Button disabled={!done || disabled} onClick={submit}>
+						{pending && <Spinner data-icon="inline-start" />}
+						{pending ? t("submitting") : t("submit")}
+					</Button>
+				)}
+			</div>
+		</div>
 	);
 }
 
@@ -201,107 +208,113 @@ function QuestionPanel({
 	const set = (next: Partial<QuestionAnswerValue>) => onChange({ ...a, ...next });
 	const OTHER = "\u0000other";
 
-	const optionRow = (label: string, description: string | undefined, control: ReactNode) => (
-		<SelectionControlAndLabel
-			key={label}
-			control={control}
-			className={styles.option}
-			onMouseEnter={() => setFocus(label)}
-			onFocus={() => setFocus(label)}
+	const id = useId();
+
+	const optionRow = (value: string, at: number, description: string | undefined, control: ReactNode) => (
+		<FieldLabel
+			key={value}
+			htmlFor={`${id}-${at}`}
+			onMouseEnter={() => setFocus(value)}
+			onFocus={() => setFocus(value)}
+			className="cursor-pointer has-disabled:cursor-default"
 		>
-			<span className={styles.optionText}>
-				<span className={styles.optionLabel}>{label}</span>
-				{description && <span className={styles.optionDescription}>{description}</span>}
-			</span>
-		</SelectionControlAndLabel>
+			<Field orientation="horizontal">
+				{control}
+				<FieldContent className="min-w-0">
+					<FieldTitle className="wrap-anywhere">{value === OTHER ? t("other") : value}</FieldTitle>
+					{description && <FieldDescription className="wrap-anywhere">{description}</FieldDescription>}
+				</FieldContent>
+			</Field>
+		</FieldLabel>
 	);
+	const all = [...(options ?? []), ...(offersOther ? [{ label: OTHER, description: undefined }] : [])];
 
 	let choices: ReactNode = null;
 	if (options !== undefined && q.multiSelect) {
-		const value = [...a.selected, ...(otherOn ? [OTHER] : [])];
 		choices = (
-			<Checkbox.Group
-				value={value}
-				disabled={disabled}
-				onValueChange={(next: string[]) => {
-					const on = next.includes(OTHER);
-					setOtherOn(on);
-					set({ selected: next.filter((v) => v !== OTHER), ...(on ? {} : { other: "" }) });
-				}}
-				className={styles.options}
-			>
-				{options.map((o) =>
-					optionRow(o.label, o.description, <Checkbox.Root value={o.label}><Checkbox.Indicator /></Checkbox.Root>),
+			<div role="group" aria-labelledby={`${id}-question`} className="grid gap-2">
+				{all.map((o, at) =>
+					optionRow(
+						o.label,
+						at,
+						o.description,
+						<Checkbox
+							id={`${id}-${at}`}
+							disabled={disabled}
+							checked={o.label === OTHER ? otherOn : a.selected.includes(o.label)}
+							onCheckedChange={(on: boolean | "indeterminate") => {
+								if (o.label === OTHER) {
+									setOtherOn(on === true);
+									if (on !== true) set({ other: "" });
+								} else set({ selected: options.map((each) => each.label).filter((each) => (each === o.label ? on === true : a.selected.includes(each))) });
+							}}
+						/>,
+					),
 				)}
-				{offersOther && optionRow(t("other"), undefined, <Checkbox.Root value={OTHER}><Checkbox.Indicator /></Checkbox.Root>)}
-			</Checkbox.Group>
+			</div>
 		);
 	} else if (options !== undefined) {
-		const value = otherOn ? OTHER : (a.selected[0] ?? null);
 		choices = (
-			<Radio.Group
-				value={value}
+			<RadioGroup
+				aria-labelledby={`${id}-question`}
+				value={otherOn ? OTHER : (a.selected[0] ?? "")}
 				disabled={disabled}
-				onValueChange={(next: unknown) => {
+				onValueChange={(next: string) => {
 					if (next === OTHER) {
 						setOtherOn(true);
 						set({ selected: [] });
 					} else {
 						setOtherOn(false);
-						setFocus(String(next));
-						set({ selected: [String(next)], other: "" });
+						setFocus(next);
+						set({ selected: [next], other: "" });
 					}
 				}}
-				className={styles.options}
 			>
-				{options.map((o) =>
-					optionRow(o.label, o.description, <Radio.Root value={o.label}><Radio.Indicator /></Radio.Root>),
-				)}
-				{offersOther && optionRow(t("other"), undefined, <Radio.Root value={OTHER}><Radio.Indicator /></Radio.Root>)}
-			</Radio.Group>
+				{all.map((o, at) => optionRow(o.label, at, o.description, <RadioGroupItem id={`${id}-${at}`} value={o.label} />))}
+			</RadioGroup>
 		);
 	}
 
 	const written = options === undefined || otherOn;
 	return (
-		<Stack align="stretch" gap="small">
-			<Text className={styles.question}>{q.question}</Text>
-			{options !== undefined && <Text className={styles.hint}>{q.multiSelect ? t("pickMany") : t("pickOne")}</Text>}
-			<div className={styles.body} data-previews={(hasPreviews && !compact) || undefined}>
-				<Stack align="stretch" gap="small">
+		<div className="@container flex flex-col gap-3">
+			<div className="flex flex-col gap-1">
+				<p id={`${id}-question`} className="font-medium text-pretty wrap-anywhere">{q.question}</p>
+				{options !== undefined && <p className="text-xs text-muted-foreground">{q.multiSelect ? t("pickMany") : t("pickOne")}</p>}
+			</div>
+			<div className={cn("grid items-start gap-3", hasPreviews && !compact && "@xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>
+				<div className="flex min-w-0 flex-col gap-2">
 					{choices}
 					{written && (
-						<TextArea
+						<Textarea
 							aria-label={q.question}
 							placeholder={q.placeholder ?? (options === undefined ? t("writePlaceholder") : t("otherPlaceholder"))}
 							disabled={disabled}
-							rows={compact ? 2 : 3}
 							value={a.other ?? ""}
-							onValueChange={(other: string) => set({ other })}
+							onChange={(event) => set({ other: event.target.value })}
 						/>
 					)}
-				</Stack>
+				</div>
 				{hasPreviews && (
-					<div className={styles.preview} aria-label={t("preview")}>
+					<div className={cn(styles.preview, "min-w-0 overflow-auto rounded-lg border bg-background p-3 text-xs")} aria-label={t("preview")}>
 						{previewOf ? <Markdown text={previewOf} /> : null}
 					</div>
 				)}
 			</div>
 			{noteOn ? (
-				<TextArea
+				<Textarea
 					aria-label={t("note")}
 					placeholder={t("notePlaceholder")}
 					disabled={disabled}
-					rows={2}
 					value={a.note ?? ""}
-					onValueChange={(note: string) => set({ note })}
+					onChange={(event) => set({ note: event.target.value })}
 				/>
 			) : (
-				<button type="button" className={styles.link} disabled={disabled} onClick={() => setNoteOn(true)}>
+				<Button variant="ghost" size="sm" className="self-start text-muted-foreground" disabled={disabled} onClick={() => setNoteOn(true)}>
 					{t("addNote")}
-				</button>
+				</Button>
 			)}
-		</Stack>
+		</div>
 	);
 }
 
@@ -318,15 +331,15 @@ function Review({
 	const { t } = useMessages(messages);
 	const done = input.questions.every((q, i) => isAnswered(q, answers[i]!));
 	return (
-		<Stack align="stretch" gap="small">
+		<div className="flex flex-col gap-1">
 			{input.questions.map((q, i) => (
-				<button key={q.question} type="button" className={styles.reviewRow} onClick={() => onPick(i)}>
-					<span className={styles.reviewQuestion}>{q.question}</span>
+				<Button key={q.question} variant="ghost" className="h-auto w-full flex-col items-start gap-0.5 px-2.5 py-2 text-left font-normal whitespace-normal" onClick={() => onPick(i)}>
+					<span className="text-xs text-muted-foreground wrap-anywhere">{q.question}</span>
 					<AnswerText question={q} answer={answers[i]!} />
-				</button>
+				</Button>
 			))}
-			{!done && <Text className={styles.hint}>{t("answerAll")}</Text>}
-		</Stack>
+			{!done && <p className="px-2.5 text-xs text-muted-foreground">{t("answerAll")}</p>}
+		</div>
 	);
 }
 
@@ -334,9 +347,9 @@ function AnswerText({ question: q, answer: a }: { readonly question: QuestionSpe
 	const { t } = useMessages(messages);
 	const parts = [...a.selected, ...(a.other?.trim() ? [a.other.trim()] : [])];
 	return (
-		<span className={styles.reviewAnswer} data-missing={!isAnswered(q, a) || undefined}>
+		<span className={cn("wrap-anywhere", !isAnswered(q, a) && "text-warning")}>
 			{parts.length > 0 ? parts.join(", ") : t("unanswered")}
-			{a.note?.trim() ? <span className={styles.reviewNote}> — {a.note.trim()}</span> : null}
+			{a.note?.trim() ? <span className="text-muted-foreground"> · {a.note.trim()}</span> : null}
 		</span>
 	);
 }
@@ -345,14 +358,14 @@ function AnswerText({ question: q, answer: a }: { readonly question: QuestionSpe
 function Summary({ input, answer }: { readonly input: Input; readonly answer: Answer }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack align="stretch" gap="xxSmall" className={styles.summary}>
-			<Text className={styles.hint}>{t("yourAnswers")}</Text>
+		<div className="flex flex-col gap-2 pt-1 font-sans text-sm text-foreground">
+			<p className="text-xs text-muted-foreground">{t("yourAnswers")}</p>
 			{input.questions.map((q, i) => (
-				<div key={q.question} className={styles.reviewRow} data-static>
-					<span className={styles.reviewQuestion}>{q.header ?? q.question}</span>
+				<div key={q.question} className="flex flex-col gap-0.5">
+					<span className="text-xs text-muted-foreground wrap-anywhere">{q.header ?? q.question}</span>
 					<AnswerText question={q} answer={answer.answers[i] ?? { selected: [] }} />
 				</div>
 			))}
-		</Stack>
+		</div>
 	);
 }

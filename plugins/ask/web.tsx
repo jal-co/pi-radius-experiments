@@ -6,6 +6,7 @@ import { CheckRow, Components, componentOf, ForumIcon, requestForm, TaskAltIcon 
 import { TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
 import { ASK_SWITCHES, AskToolsKind, Confirm, Questions } from "./contract.ts";
+import "./kit/kit.css";
 import { messages } from "./messages.ts";
 import { AskDock } from "./dock.tsx";
 import { QuestionsForm } from "./questions-form.tsx";

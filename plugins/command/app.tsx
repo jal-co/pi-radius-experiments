@@ -153,7 +153,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const error = action.error ?? inbox.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 
 	return (
-		<div data-ui="" style={{ display: "contents" }}>
+		<div data-ui="command" style={{ display: "contents" }}>
 			<div className="flex min-h-full">
 			<div className="@container mx-auto flex w-full max-w-5xl flex-col gap-3 font-sans text-sm text-foreground">
 				<h1 className="sr-only">Command</h1>

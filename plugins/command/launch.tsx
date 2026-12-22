@@ -303,7 +303,7 @@ export function DispatchForm(props: DispatchProps) {
 	const root = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
 	if (!refreshing && status === "resolved" && mine)
 		return (
-			<div data-ui="">
+			<div data-ui="command">
 				<Button asChild size="sm" variant="outline">
 					<a href={links.href({ kind: "workspace", workspace: mine.session }, IN_CODING)}>Open the session</a>
 				</Button>
@@ -312,7 +312,7 @@ export function DispatchForm(props: DispatchProps) {
 	// Launching makes a project and a session, which refreshes the request: the form stays through it, its launch with it.
 	if (!(canAnswer || refreshing) || root === undefined) return null;
 	return (
-		<div data-ui="" style={{ display: "contents" }}>
+		<div data-ui="command" style={{ display: "contents" }}>
 			<div className="flex w-full flex-col gap-3 font-sans text-sm text-foreground">
 			<ErrorLine text={failed ? "Launched, but Command wasn't told. Press Finish launching." : undefined} />
 			<OnBoard
