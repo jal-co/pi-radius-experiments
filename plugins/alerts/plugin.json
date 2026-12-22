@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.alerts",
+	"version": "0.1.0",
+	"title": "Desktop alerts",
+	"description": "macOS notifications when an agent needs you, fails or finishes while you're looking elsewhere. Click one to open the chat.",
+	"icon": "notifications"
+}

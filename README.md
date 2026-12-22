@@ -13,6 +13,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [Command](plugins/command) | One board for what waits on you: questions to answer in place, pull requests to merge, your Linear issues and every agent task. A coordinator chat dispatches work and hears the reports |
 | [Ask](plugins/ask) | Agents stop and ask you: several questions in one form, a yes or no, a pick, a written answer. Also **Add to chat**: select words and press Cmd+L |
 | [Pierre Dark](plugins/pierre-theme) | A near-black theme with Geist, its own composer controls and model picker, and Share on the tab row |
+| [Desktop alerts](plugins/alerts) | macOS notifications when an agent needs you, fails or finishes. Click one to open the chat |
 
 **Changed copies of other people's**, for Pi Roam 1.10 and in the same look
 
@@ -35,7 +36,7 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
-# and any of: threads, github, roam-secrets, autocompact
+# and any of: alerts, threads, github, roam-secrets, autocompact
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach
