@@ -5,6 +5,9 @@
 - Launch makes the task's worktree on the machine picked, as Rex makes its own: it fetches, then checks out the task's
   branch from the default remote branch in `~/.rex/worktrees/<repo>-<hash>/<branch>-<id>`, or reuses the branch's
   worktree, and starts the session there. The modal and the dispatch card show each step and why one stopped.
+- Launch picks the machine and folder itself: it looks on each machine for the repository and the branch's worktree,
+  says what it found under each machine's name, and picks the dispatch's machine, then one with the branch's
+  worktree, then the one the team last launched on, then the first with the repository, with the folder as found there.
 - A team's repository folder is remembered per machine. The config's folders are read as `~/…`, and a folder that
   isn't on the machine is looked for there by name and address, or cloned from its address with Clone it there.
 

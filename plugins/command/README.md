@@ -20,7 +20,9 @@ it: find the repository, `git fetch`, then `git worktree add` for the task's bra
 `~/.rex/worktrees/<repo>-<first 12 of the main checkout's sha256>/<branch>-<random id>`. A branch with a worktree keeps
 it; one whose main checkout is on it stops, since a task never works there. The folder is remembered per team and
 machine; the config's are read within the home (`~/dev/platform`), and one not on the machine is looked for in `~/dev`,
-`~/code`, `~/src` and `~` by name and origin, or cloned from the address of the checkout on this device. The task keeps
+`~/code`, `~/src` and `~` by name and origin, or cloned from the address of the checkout on this device. When the modal opens it looks on each machine (the same find
+step, which changes nothing) and picks one: the dispatch's, else one with the branch's worktree, else the one the team
+last launched on, else the first with the repository; each machine's card says what it found. The task keeps
 its worktree, base branch and base commit. Clean up runs `git worktree remove` on the task's machine for the worktree on
 its branch, never by force and never on the main checkout (`clean-up.ts`).
 

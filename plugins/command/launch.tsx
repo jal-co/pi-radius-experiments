@@ -133,27 +133,70 @@ function LaunchForm({
 	const known = machines.kind === "ready" ? machines.rows : [];
 	const asked = draft.machine?.toLowerCase();
 	const named = known.find((row) => row.thing === draft.machine || row.name.toLowerCase() === asked)?.thing;
-	const machine = edits.machine ?? named;
-	const machineName = known.find((row) => row.thing === machine)?.name ?? "that machine";
-	// The folder this team's repository was launched from on that machine; the dispatch's for its own machine; the
-	// config's, which is within the home and so the same on each.
 	const team = draft.team;
-	const there =
-		team === undefined || machine === undefined
+	// The folder to try on machine `m`: the dispatch's on its own machine; the one this team's repository was launched
+	// from there; the dispatch's; the config's, which is within the home and so the same on each.
+	const tryOn = (m: string) =>
+		(m === named && draft.folder ? draft.folder : undefined) ??
+		(team === undefined
 			? undefined
-			: (board?.folders?.find((each) => each.team === team && each.machine === machine)?.folder ??
-				board?.tasks.findLast((task) => task.team === team && task.machine === machine)?.folder);
-	const folder =
-		edits.folder ??
-		(machine === named && draft.folder ? draft.folder : undefined) ??
-		there ??
+			: (board?.folders?.findLast((each) => each.team === team && each.machine === m)?.folder ??
+				board?.tasks.findLast((task) => task.team === team && task.machine === m)?.folder)) ??
 		draft.folder ??
 		board?.folders?.find((each) => each.team === team && each.machine === undefined)?.folder ??
 		"";
+	// Each machine looked at, with what the person typed for the one picked: where the repository is, and the branch's
+	// worktree. Nothing changes there.
+	const typed = useSettled(edits.folder, 400);
+	const looks = known.map((row) => ({
+		machine: row.thing,
+		folder: (row.thing === edits.machine && typed !== undefined ? typed : tryOn(row.thing)).trim().replace(/\/+$/, ""),
+	}));
+	const probes = useProbes(write, looks, draft.branch, team);
+	const probeOf = (m: string | undefined): Probe | undefined => {
+		const look = looks.find((each) => each.machine === m);
+		return look === undefined ? undefined : probes.get(keyOf(look));
+	};
+	const has = (m: string) => {
+		const probe = probeOf(m);
+		return probe !== undefined && probe !== "looking" && (probe.kind === "ready" || probe.kind === "next");
+	};
+	// Unless the person picked one: the dispatch's machine; one with the branch's worktree; the one this team last
+	// launched on, while its repository isn't known to be missing there; else the first with the repository.
+	const lastUsed =
+		team === undefined
+			? undefined
+			: ([...(board?.folders ?? [])].reverse().find((each) => each.team === team && each.machine !== undefined && known.some((row) => row.thing === each.machine))
+					?.machine ?? board?.tasks.findLast((task) => task.team === team && known.some((row) => row.thing === task.machine))?.machine);
+	// Looked at, or with no folder to look in.
+	const settled = (m: string) => {
+		const look = looks.find((each) => each.machine === m);
+		return look === undefined || !/^(\/|~(\/|$))/.test(look.folder) || (probeOf(m) !== undefined && probeOf(m) !== "looking");
+	};
+	const reusable = known.find((row) => {
+		const probe = probeOf(row.thing);
+		return probe !== undefined && probe !== "looking" && probe.kind === "ready";
+	})?.thing;
+	const picked =
+		named ??
+		reusable ??
+		(lastUsed !== undefined && (!settled(lastUsed) || has(lastUsed)) ? lastUsed : undefined) ??
+		known.find((row) => has(row.thing))?.thing ??
+		(known.every((row) => settled(row.thing)) ? (lastUsed ?? known[0]?.thing) : undefined);
+	const machine = edits.machine ?? picked;
+	const machineName = known.find((row) => row.thing === machine)?.name ?? "that machine";
+	const probe = probeOf(machine);
+	// The repository as found there, unless the person typed a folder.
+	const found = probe !== undefined && probe !== "looking" && (probe.kind === "ready" || probe.kind === "next" || probe.kind === "main") ? probe.repo : undefined;
+	const folder = edits.folder ?? found ?? (machine === undefined ? "" : tryOn(machine));
 	const path = folder.trim().replace(/\/+$/, "");
 	const started = making || made !== undefined;
 	const ready =
-		write !== undefined && machine !== undefined && /^(\/|~\/)./.test(path) && brief.trim() !== "";
+		write !== undefined &&
+		machine !== undefined &&
+		/^(\/|~\/)./.test(path) &&
+		brief.trim() !== "" &&
+		!(probe !== undefined && probe !== "looking" && probe.kind === "main");
 
 	const send = (session: SessionId) =>
 		// A dispatch's brief goes under the dispatch's id, so finishing it sends it once.
@@ -206,7 +249,10 @@ function LaunchForm({
 					{known.map((row) => (
 						<FieldLabel key={row.thing} htmlFor={`${id}-${row.thing}`}>
 							<Field orientation="horizontal">
-								<FieldTitle>{row.name}</FieldTitle>
+								<div className="flex min-w-0 flex-1 flex-col gap-0.5">
+									<FieldTitle>{row.name}</FieldTitle>
+									<span className="truncate text-xs text-muted-foreground">{lookText(probeOf(row.thing))}</span>
+								</div>
 								<RadioGroupItem id={`${id}-${row.thing}`} value={row.thing} />
 							</Field>
 						</FieldLabel>
@@ -215,7 +261,8 @@ function LaunchForm({
 			</Field>
 			<Field>
 				<FieldLabel htmlFor={`${id}-folder`}>Repository folder on {machine === undefined ? "that machine" : machineName}</FieldLabel>
-				<Input id={`${id}-folder`} value={folder} onChange={(event) => edit({ folder: event.target.value })} placeholder="/home/justin/dev/platform" disabled={started} />
+				<Input id={`${id}-folder`} value={folder} onChange={(event) => edit({ folder: event.target.value, ...(machine === undefined ? {} : { machine }) })} placeholder="~/dev/repository" disabled={started} />
+				{!started && <FolderNote probe={probe} branch={draft.branch} machineName={machineName} />}
 			</Field>
 			<Field>
 				<FieldLabel htmlFor={`${id}-brief`}>Brief <span className="font-normal text-muted-foreground">branch {draft.branch}</span></FieldLabel>
@@ -367,6 +414,77 @@ function OnBoard({ root, ...form }: { readonly root: WorkspaceId } & Pick<Parame
 	const row = boards.kind === "ready" ? boards.rows[0] : undefined;
 	const thing = row && idOf(BoardKind, row);
 	return thing ? <LaunchForm rootId={root} thing={thing} cancel="Not now" {...form} /> : null;
+}
+
+/** What is known of a machine: being looked at, or the find step's answer. */
+type Probe = Checkout | "looking";
+const keyOf = ({ machine, folder }: { readonly machine: string; readonly folder: string }) => `${machine}\n${folder}`;
+
+/** `value` once it has stayed the same for `ms`. */
+function useSettled<T>(value: T, ms: number): T {
+	const [settled, setSettled] = useState(value);
+	useEffect(() => {
+		const timer = setTimeout(() => setSettled(value), ms);
+		return () => clearTimeout(timer);
+	}, [value, ms]);
+	return settled;
+}
+
+/** The find step on each machine and folder, once each: where the repository is there, and the branch's worktree. */
+function useProbes(
+	write: { checkout: (args: { machine: string; folder: string; branch: string; step: CheckoutStep; team?: string }, ctx: Context) => Promise<Checkout> } | undefined,
+	looks: readonly { readonly machine: string; readonly folder: string }[],
+	branch: string,
+	team: string | undefined,
+): ReadonlyMap<string, Probe> {
+	const [probes, setProbes] = useState<ReadonlyMap<string, Probe>>(new Map());
+	const asked = useRef(new Set<string>());
+	const action = useAction();
+	const wanted = looks.filter(({ folder }) => /^(\/|~(\/|$))/.test(folder)).map(keyOf).join("\t");
+	useEffect(() => {
+		if (write === undefined) return;
+		for (const key of wanted.split("\t")) {
+			if (key === "" || asked.current.has(key)) continue;
+			asked.current.add(key);
+			const [machine = "", folder = ""] = key.split("\n");
+			const set = (probe: Probe) => setProbes((before) => new Map(before).set(key, probe));
+			set("looking");
+			void action
+				.overlap((ctx) => write.checkout({ machine, folder, branch, step: "find", ...(team === undefined ? {} : { team }) }, ctx))
+				.then((result) => set(result.kind === "done" ? result.value : { kind: "failed", detail: result.error }));
+		}
+	}, [wanted, write, action, branch, team]);
+	return probes;
+}
+
+/** A machine's line under its name. */
+function lookText(probe: Probe | undefined): string {
+	if (probe === undefined) return "";
+	if (probe === "looking") return "Looking…";
+	if (probe.kind === "ready") return "Worktree there";
+	if (probe.kind === "next") return "Repository there";
+	if (probe.kind === "main") return "Main checkout on it";
+	if (probe.kind === "missing") return "No repository";
+	return "Can't reach";
+}
+
+/** What Launch will do with the folder on the machine picked, when that is worth saying. */
+function FolderNote({ probe, branch, machineName }: { readonly probe: Probe | undefined; readonly branch: string; readonly machineName: string }) {
+	if (probe === undefined || probe === "looking" || probe.kind === "next") return null;
+	if (probe.kind === "ready")
+		return (
+			<p className="text-xs text-muted-foreground">
+				Launch reuses the worktree on {branch}: <span className="font-mono">{probe.path}</span>
+			</p>
+		);
+	if (probe.kind === "main") return <ErrorLine text={`The main checkout at ${probe.repo ?? "this folder"} is on ${branch}, and a task never works there. Switch it to another branch on ${machineName}.`} />;
+	if (probe.kind === "missing")
+		return (
+			<p className="text-xs text-muted-foreground">
+				No git repository there on {machineName}.{probe.canClone ? " Launch offers to clone it." : " Pick another folder or machine."}
+			</p>
+		);
+	return <p className="text-xs text-muted-foreground">Couldn't look on {machineName}: {probe.detail ?? "it didn't answer"}.</p>;
 }
 
 /** A worktree that is there. */

@@ -70,7 +70,10 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		await page.open(`/w/${pi}/${hq}/${command}?app=pi.coding.app`);
 		const launch = `[...document.querySelectorAll("button")].find((b) => b.textContent.trim() === "Launch")`;
 		await browser.wait(`${launch} !== undefined`);
-		assert.equal(await browser.evaluate(`${launch}.disabled`), true, "no machine picked yet");
+		// The machine with the repository is picked by itself, and says so.
+		await browser.wait(`document.querySelector('[role=radiogroup] [role=radio]')?.getAttribute("aria-checked") === "true"`);
+		await browser.wait(`document.querySelector('[role=radiogroup]').textContent.includes("Repository there")`);
+		await browser.wait(`${launch} && !${launch}.disabled`);
 		if (SHOTS) {
 			await browser.screenshot(join(SHOTS, "dispatch-card.png"));
 			await browser.size(PHONE);
@@ -140,6 +143,9 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		assert.equal(await browser.evaluate(`document.querySelector("[role=dialog] input[id$=folder]").value`), folder);
 		await browser.evaluate(`(() => { const input = document.querySelector("[role=dialog] input[id$=folder]"); input.focus(); input.select(); })()`);
 		await browser.evaluate(`document.execCommand("insertText", false, ${JSON.stringify(join(root, "none"))})`);
+		// Looked at before Launch: said under the folder.
+		await browser.wait(`${dialog}?.textContent.includes("No git repository there")`);
+		if (SHOTS) await browser.screenshot(join(SHOTS, "launch-missing-before.png"));
 		await browser.wait(`!${press}.disabled`);
 		await browser.evaluate(`${press}.click()`);
 		await browser.wait(`${dialog}?.textContent.includes("There is no git repository at")`);
