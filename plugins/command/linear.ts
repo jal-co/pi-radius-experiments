@@ -26,15 +26,25 @@ export async function readConfig(): Promise<Config> {
 
 let token: string | undefined;
 
-async function readToken(): Promise<string> {
+/** The Linear key, from 1Password's `op` (`COMMAND_OP` for tests). */
+export async function readToken(): Promise<string> {
 	if (token !== undefined) return token;
 	const { tokenRef } = await readConfig();
 	if (tokenRef === undefined || !REFERENCE.test(tokenRef)) throw new Error("~/.rex/linear.json has no 1Password reference (tokenRef).");
+	// A server without a desktop signs `op` in with this alone.
+	const service = process.env.OP_SERVICE_ACCOUNT_TOKEN;
 	try {
-		const { stdout } = await run("op", ["read", "--no-newline", tokenRef], {
+		const { stdout } = await run(process.env.COMMAND_OP ?? "op", ["read", "--no-newline", tokenRef], {
 			timeout: 15_000,
 			maxBuffer: 16_384,
-			env: { HOME: homedir(), PATH: TOOLS, AI_AGENT: "pi", PI_CODING_AGENT: "true", OP_BIOMETRIC_UNLOCK_ENABLED: "false" },
+			env: {
+				HOME: homedir(),
+				PATH: TOOLS,
+				AI_AGENT: "pi",
+				PI_CODING_AGENT: "true",
+				OP_BIOMETRIC_UNLOCK_ENABLED: "false",
+				...(service ? { OP_SERVICE_ACCOUNT_TOKEN: service } : {}),
+			},
 		});
 		const read = stdout.trim();
 		if (read === "" || /\s/.test(read)) throw new Error("malformed");

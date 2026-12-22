@@ -40,6 +40,10 @@
 - A dispatch's Launch card stands stacked on the composer through Ask's dock while it waits, so the coordinator's words
   don't push it away; several wait their turn.
 
+### Fixed
+
+- Linear reads on a server where `op` signs in with `OP_SERVICE_ACCOUNT_TOKEN`.
+
 ## [0.2.1]
 
 - A request on the board looks the same as in the chat.
