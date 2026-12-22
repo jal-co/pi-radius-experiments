@@ -20,7 +20,8 @@ import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { Answer, endOf, type Requests, useRequests } from "./answer.tsx";
 import { COORDINATOR_RULES } from "./brief.ts";
-import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Fix, isLaunched, type Issue, type Pull, SCREEN, type Task } from "./contract.ts";
+import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Fix, type Goal, type GoalFix, isLaunched, type Issue, type Pull, SCREEN, type Task } from "./contract.ts";
+import { goalBrief, isClosed, standingOf, waitsOf } from "./goals.ts";
 import { Alert, AlertAction, AlertDescription, Badge, Button, CircleStopIcon, ErrorLine, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, PlusIcon, SearchIcon, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
 import { Busy, type Draft, goalDraft, IN_CODING, issueDraft, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { type Act, ago, List, type Row, type Section } from "./list.tsx";
@@ -51,7 +52,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const [tab, setTab] = useState<Tab>("inbox");
 	const [more, setMore] = useState(false);
 	const [showHidden, setShowHidden] = useState(false);
-	const [launching, setLaunching] = useState<{ readonly draft: Draft; readonly fix?: string }>();
+	const [launching, setLaunching] = useState<{ readonly draft: Draft; readonly onDone?: (session: SessionId) => void }>();
 	const [asking, setAsking] = useState<"task" | "fix">();
 	const [question, setQuestion] = useState<Question>();
 	const [keys, setKeys] = useState(false);
@@ -233,7 +234,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: DOTS[state],
 			title: row.name,
 			end: [repoOf(task?.folder), task?.issue],
-			facts: [known ? undefined : LABELS[state], state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
+			facts: [known ? undefined : LABELS[state], task?.closing ? "Cleans up once idle" : undefined, state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
 			open: { label: "open", href: to(row.row) },
 			reply: (text) => send(row, text),
 			acts: [
@@ -267,7 +268,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: "dim",
 			title: task.title ?? "",
 			end: [repoOf(task.folder), task.issue],
-			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.note, waitingFact(task.session), prFact(pr)],
+			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.settledAt && !task.stashed ? ago(task.settledAt) : undefined, task.note, waitingFact(task.session), prFact(pr)],
 			open: { label: "resume", button: "Resume", run: () => bringBack(task) },
 			acts: [
 				{ key: "u", label: "Resume", run: () => bringBack(task) },
@@ -311,9 +312,42 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		title: fix.text,
 		end: [],
 		facts: [`Queued ${ago(fix.at)}`],
-		open: { label: "launch", run: () => setLaunching({ draft: goalDraft(fix.text), fix: fix.id }) },
+		open: { label: "launch", run: () => setLaunching({ draft: goalDraft(fix.text), onDone: () => write && on((ctx) => write.dropFix({ id: fix.id }, ctx)) }) },
 		acts: [{ key: "d", label: "Drop", danger: true, run: () => write && on((ctx) => write.dropFix({ id: fix.id }, ctx)) }],
 	});
+
+	/** A goal's fix without a chat of its own here: open, landed or dropped. */
+	const goalFixRow = (goal: Goal, fix: GoalFix): Row => {
+		const save = (state: GoalFix["state"]) => write && on((ctx) => write.saveFix({ goal: goal.id, id: fix.id, state, call: uuidv7() }, ctx));
+		const standing = standingOf(goal, fix);
+		const launch = () =>
+			setLaunching({
+				draft: goalDraft(fix.title, [goalBrief(goal, fix)]),
+				onDone: (session) => write && on((ctx) => write.saveFix({ goal: goal.id, id: fix.id, session, call: uuidv7() }, ctx)),
+			});
+		// Stashed or stopped: its own task comes back, never a second one beside it.
+		const task = isClosed(fix) ? undefined : away.find((each) => each.session === fix.session);
+		const openOf = (): Row["open"] => {
+			if (task) return { label: "resume", button: "Resume", run: () => bringBack(task) };
+			if (fix.pr) return { label: "open", href: fix.pr };
+			if (isClosed(fix)) return { label: "open again", button: "Open again", run: () => save("open") };
+			return { label: "launch", run: launch };
+		};
+		return {
+			key: `${goal.id} ${fix.id}`,
+			dot: fix.flag ? "red" : fix.state === "done" ? "green" : "dim",
+			title: fix.title,
+			end: [fix.issue, fix.id],
+			facts: [task && (task.stashed ? "Stashed" : "Stopped"), standing[0]!.toUpperCase() + standing.slice(1), fix.flag],
+			open: openOf(),
+			acts: isClosed(fix)
+				? [{ key: "u", label: "Open again", run: () => save("open") }]
+				: [
+						{ key: "e", label: "Mark done", run: () => save("done") },
+						{ key: "d", label: "Drop", danger: true, run: () => save("dropped") },
+					],
+		};
+	};
 
 	const stageOf = (row: SelectionRow) => pulls.get(prOf(taskOf.get(row.row), issueOf.get(taskOf.get(row.row)?.issue ?? "")) ?? "")?.stage;
 	const failed = tasks.filter((row) => stateOf(row, taskOf.get(row.row)) === "failed");
@@ -358,11 +392,29 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	];
 
 	const repoOfRow = (row: SelectionRow) => repoOf(taskOf.get(row.row)?.folder) ?? "Chats";
-	const repos = [...new Set(tasks.map(repoOfRow))].sort((a, b) => Number(a === "Chats") - Number(b === "Chats") || a.localeCompare(b));
 	const stashed = away.filter((task) => task.stashed).sort((a, b) => (b.stashed ?? 0) - (a.stashed ?? 0));
 	const put = away.filter((task) => !task.stashed);
+	// A goal's tasks stand in its plan, in landing order, instead of under their repository.
+	const planned = new Set<string>();
+	const goalSections = (board.goals ?? [])
+		.filter((goal) => goal.state === "active")
+		.map((goal): Section => ({
+			title: goal.title,
+			count: `${goal.fixes.filter((fix) => fix.state === "done").length} of ${goal.fixes.filter((fix) => fix.state !== "dropped").length} done`,
+			rows: goal.fixes.map((fix) => {
+				const row = isClosed(fix) || planned.has(fix.session ?? "") ? undefined : tasks.find((each) => each.row === fix.session);
+				if (row === undefined) return goalFixRow(goal, fix);
+				planned.add(row.row);
+				const task = taskRow(row);
+				const waits = waitsOf(goal, fix);
+				return { ...task, end: [...task.end, fix.id], facts: [task.facts[0], waits.length > 0 ? `Waits on ${waits.join(", ")}` : undefined, fix.flag, ...task.facts.slice(1)] };
+			}),
+		}));
+	const loose = tasks.filter((row) => !planned.has(row.row));
+	const repos = [...new Set(loose.map(repoOfRow))].sort((a, b) => Number(a === "Chats") - Number(b === "Chats") || a.localeCompare(b));
 	const taskSections: Section[] = [
-		...repos.map((repo) => ({ title: repo, rows: tasks.filter((row) => repoOfRow(row) === repo).map((row) => taskRow(row)) })),
+		...goalSections,
+		...repos.map((repo) => ({ title: repo, rows: loose.filter((row) => repoOfRow(row) === repo).map((row) => taskRow(row)) })),
 		{ title: "Queued fixes", rows: (board.fixes ?? []).map(fixRow) },
 		{ title: "Stashed", rows: stashed.map(awayRow) },
 		{ title: "Stopped", rows: more ? put.map(awayRow) : [] },
@@ -544,7 +596,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 					rootId={rootId}
 					thing={thing}
 					draft={launching.draft}
-					onDone={launching.fix === undefined ? undefined : () => write && on((ctx) => write.dropFix({ id: launching.fix! }, ctx))}
+					onDone={launching.onDone}
 					onClose={() => setLaunching(undefined)}
 				/>
 			)}

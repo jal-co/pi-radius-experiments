@@ -33,7 +33,12 @@ export type Act = {
 
 const doAct = (act: Act) => ("href" in act ? window.open(act.href, "_blank", "noopener") : act.run());
 
-export type Section = { readonly title: string; readonly rows: readonly Row[] };
+export type Section = {
+	readonly title: string;
+	/** Said in place of how many rows it has. */
+	readonly count?: string;
+	readonly rows: readonly Row[];
+};
 
 /** How long ago, as rex-linear says it. */
 export function ago(at: number, now = Date.now()): string {
@@ -126,7 +131,7 @@ export function List({
 			{shown.map((section) => (
 				<section key={section.title} aria-label={section.title} className="mt-4 first:mt-2">
 					<h2 className="flex items-center gap-2 px-2.5 pb-1 text-xs font-medium text-muted-foreground">
-						{section.title} <span className="font-normal tabular-nums opacity-70">{section.rows.length}</span>
+						<span className="min-w-0 truncate">{section.title}</span> <span className="shrink-0 font-normal tabular-nums opacity-70">{section.count ?? section.rows.length}</span>
 					</h2>
 					<ul>
 						{section.rows.map((row) => (

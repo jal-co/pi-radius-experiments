@@ -3,8 +3,9 @@ import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { InboxIcon, requestForm, thingPage } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { Command } from "./app.tsx";
-import { BoardKind, CommandView, Dispatch } from "./contract.ts";
+import { BoardKind, CommandView, Dispatch, Teardown } from "./contract.ts";
 import { DispatchForm } from "./launch.tsx";
+import { TeardownForm } from "./teardown.tsx";
 import "./kit/kit.css";
 import { messages } from "./messages.ts";
 import { BOARD_ROW, COMMAND_SECTION } from "./rail.tsx";
@@ -12,6 +13,7 @@ import { BOARD_ROW, COMMAND_SECTION } from "./rail.tsx";
 export default defineFacet((_host, self) => {
 	self.contribute(Translations, messages.translations);
 	requestForm(self, Dispatch, DispatchForm, { title: messages.message("dispatch"), icon: InboxIcon, keepDraft: true });
+	requestForm(self, Teardown, TeardownForm, { title: messages.message("teardown"), icon: InboxIcon, keepDraft: true });
 	self.contribute(CodingRailSections, [COMMAND_SECTION]);
 	self.contribute(CodingRailRows, [BOARD_ROW]);
 	thingPage(self, BoardKind, { title: messages.message("board"), icon: InboxIcon, views: [{ id: CommandView, title: messages.message("view"), area: "main", component: Command, read: [] }] });

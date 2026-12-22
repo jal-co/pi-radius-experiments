@@ -1,0 +1,11 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.agent-messages",
+	"version": "0.1.0",
+	"title": "Agent messages",
+	"description": "Messages between agents as one line each in the chat: what it is, who sent it and what it says, with the full text a press away. What needs you opens by itself. Agents are asked to say in a message's first line whether it is a request, a reply or an update.",
+	"icon": "forum",
+	"requires": [
+		"pi.harness"
+	]
+}

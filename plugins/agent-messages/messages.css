@@ -1,0 +1,50 @@
+/* The transcript's own parts around a message this plugin draws, by their data attributes: its bubble gives way to the
+   line, and what the bubble held beside it (its words, its time) is hidden, as the line shows them. */
+[data-transcript-user]:has([data-agent-line]) {
+	display: block;
+}
+[data-transcript-user]:has([data-agent-line]) > :first-child {
+	display: block;
+	inline-size: 100%;
+	max-inline-size: none;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	box-shadow: none;
+}
+[data-transcript-user] [data-agent-line] ~ * {
+	display: none;
+}
+/* Messages one of their neighbours speaks for. */
+[data-row-key]:has([data-folded]) {
+	display: none;
+}
+/* One after another: closer than two turns. */
+[data-row-key]:has([data-agent-line]) + [data-row-key]:has([data-agent-line]) {
+	padding-block-start: 0;
+}
+/* Pi's sender line in its wrapper: as if it stood in the bubble itself. */
+[data-agent-sender] {
+	display: contents;
+}
+[data-agent-sender-open] {
+	display: inline-flex;
+	align-items: center;
+	gap: inherit;
+	margin: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	padding: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+[data-agent-sender-open]:hover {
+	text-decoration: underline;
+}
+[data-agent-sender-open]:focus-visible {
+	outline: var(--semantic-dimension-border-width-focus-ring) solid var(--semantic-color-focus-ring);
+	outline-offset: var(--semantic-dimension-border-width-focus-ring);
+}

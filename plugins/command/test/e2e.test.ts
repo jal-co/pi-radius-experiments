@@ -385,6 +385,262 @@ it("launches a task itself once, its worktree and session made, never a second w
 	}
 });
 
+it("keeps a goal: launches its fixes with the plan, lets siblings ask and wait, unblocks, finishes", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	const repo = join(folder, "repo");
+	const first = "https://github.com/o/r/pull/1";
+	const outside = "https://github.com/o/r/pull/9";
+	// GitHub, as `gh` tells it: a pull request is merged once its number is in `landed`.
+	await writeFile(join(folder, "landed"), "");
+	await writeFile(
+		join(folder, "gh"),
+		`#!/bin/sh
+state=OPEN
+for n in $(cat '${join(folder, "landed")}'); do case "$3" in */pull/$n) state=MERGED;; esac; done
+[ "$2" = list ] && echo '[]' && exit
+echo '{"title":"A PR","state":"'$state'","isDraft":false,"mergedAt":null,"headRefOid":"x","mergeable":"MERGEABLE","reviewDecision":"","statusCheckRollup":[]}'
+`,
+		{ mode: 0o755 },
+	);
+	process.env.COMMAND_GH = join(folder, "gh");
+	process.env.COMMAND_PULLS_FRESH_MS = "1";
+	try {
+		const api = await session("API task", ["Asked by a sibling."]);
+		const screen = await session("Screen task", [
+			calling("sibling", { kind: "status" }),
+			calling("sibling", { kind: "ask", to: "w2", request: "Tell me when you pushed" }),
+			calling("sibling", { kind: "wait", pr: outside }),
+			"Waiting.",
+			"Carrying on.",
+		]);
+		const stranger = await session("Stranger", [calling("sibling", { kind: "status" }), calling("goal", { title: "Mine" }), "Tried."]);
+		const command = await session("Command", [
+			calling("goal", { title: "Faster checkout" }),
+			calling("goal_fix", { goal: "g1", title: "Add the API", branch: "jal/api" }),
+			calling("goal_fix", { goal: "g1", title: "Use it on the screen", session: screen, dependsOn: ["w2"] }),
+			calling("goal_fix", { goal: "g1", id: "w2", dependsOn: ["w3"] }),
+			calling("goal_fix", { goal: "g1", id: "w3", title: "Use the API on the screen" }),
+			calling("goal", { id: "g1", title: "Fast checkout" }),
+			"Planned.",
+			"Heard.",
+			"Heard.",
+			"Heard.",
+		]);
+		await onBoard(async (board, ctx) => {
+			await board.setCoordinator({ session: command }, ctx);
+			await board.launched({ session: api, title: "API task", folder: repo, branch: "jal/api" }, ctx);
+			await board.launched({ session: screen, title: "Screen task", folder: repo, branch: "jal/screen" }, ctx);
+		});
+		await say(command, "Plan it");
+		await heard(command, "Planned.");
+		await heard(command, "that would go in a circle");
+		// Changing a goal answers it, not an error over what it saved.
+		assert.doesNotMatch(await words(command), /settled overlay/);
+
+		// Linked by its branch, its pull request the task's.
+		await onBoard((board, ctx) => board.launched({ session: api, pr: first }, ctx));
+		await onBoard((board, ctx) => board.sweep({}, ctx));
+		let [goal] = (await board()).goals!;
+		assert.deepEqual(goal!.fixes.map(({ id, session, pr, stage, state }) => ({ id, session, pr, stage, state })), [
+			{ id: "w2", session: api, pr: first, stage: "review", state: "open" },
+			{ id: "w3", session: screen, pr: undefined, stage: undefined, state: "open" },
+		]);
+
+		await say(stranger, "Look");
+		await heard(stranger, "isn't a task of an active goal");
+		await heard(stranger, "only people and the Command session plan goals");
+
+		await say(screen, "Go");
+		await heard(screen, "waits on w2");
+		await heard(api, "Tell me when you pushed");
+		await heard(screen, "Noted. Finish what you can and stop");
+
+		// The one it waited for lands, then the one it depends on.
+		await writeFile(join(folder, "landed"), "9");
+		await onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.deliver({}, ctx));
+		await heard(screen, "which you waited for, has landed");
+		await writeFile(join(folder, "landed"), "9 1");
+		await onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.deliver({}, ctx));
+		await heard(command, "g1 w3 (Use the API on the screen) is unblocked");
+		[goal] = (await board()).goals!;
+		assert.deepEqual(goal!.fixes.map((fix) => [fix.id, fix.state, fix.waits]), [["w2", "done", undefined], ["w3", "open", undefined]]);
+
+		await onBoard((board, ctx) => board.saveFix({ goal: "g1", id: "w3", state: "done", call: "c" }, ctx));
+		await onBoard((board, ctx) => board.deliver({}, ctx));
+		await heard(command, "g1 (Fast checkout) is finished: 2 done.");
+		assert.equal((await board()).goals![0]!.state, "done");
+	} finally {
+		delete process.env.COMMAND_GH;
+		delete process.env.COMMAND_PULLS_FRESH_MS;
+	}
+});
+
+it("tears a task down once a person confirms it there, keeps work that isn't safe, and remembers it", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
+	for (const name of ["clean", "dirty", "later"]) sh(`cd repo && git worktree add -q ../${name} -b jal/${name}`);
+	sh("echo mine > dirty/new.txt");
+	const machine = await as(async (ctx) => {
+		const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+		return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+	});
+	const ask = (name: string) => calling("teardown", { report: `The ${name} work is done.` });
+	const clean = await session("Clean task", [ask("clean"), "Staying.", ask("clean"), "Bye."]);
+	const dirty = await session("Dirty task", [ask("dirty"), "Bye."]);
+	const later = await session("Later task", [ask("later"), "Bye.", "More done."]);
+	const stranger = await session("Stranger", [ask("other"), "Tried."]);
+	const command = await session("Command", [
+		"Heard.",
+		calling("follow_up", { session: later, message: "He said: one more thing" }),
+		"Sent.",
+		calling("history", { query: "clean WORK" }),
+		"Found.",
+		"Heard.",
+		"Heard.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		for (const [session, name] of [[clean, "clean"], [dirty, "dirty"], [later, "later"]] as const)
+			await board.launched({ session, title: `${name} task`, folder: join(folder, "repo"), branch: `jal/${name}`, machine, worktree: join(folder, name) }, ctx);
+	});
+	const there = (path: string) => stat(path).then(() => true, () => false);
+	const archived = (session: SessionId) =>
+		as(async (ctx) => ctx.get(Workspace, { workspace: session as string as WorkspaceId }).then((held) => (held.release(), false), () => true));
+	const deliver = () => onBoard((board, ctx) => board.deliver({}, ctx));
+	const settle = async (how: "answer" | "decline") => {
+		const request = await asked();
+		await as(async (ctx) => {
+			const held = await ctx.get(Request, { request });
+			await (how === "answer" ? held.answer!({ answer: {} }, ctx) : held.decline!({}, ctx));
+		});
+	};
+
+	await say(stranger, "Clean up");
+	await heard(stranger, "isn't a task launched from Command");
+
+	// Not confirmed: nothing happens.
+	await say(clean, "Clean up?");
+	await settle("decline");
+	await heard(clean, "Not confirmed: nothing was stopped or removed");
+	await heard(clean, "Staying.");
+	await deliver();
+	assert.equal(await there(join(folder, "clean")), true);
+
+	await say(clean, "Clean up");
+	await settle("answer");
+	await heard(clean, "Bye.");
+	await deliver();
+	await heard(command, "Task cleaned up, as Justin confirmed in it: clean task");
+	await heard(command, "The clean work is done.");
+	assert.equal(await there(join(folder, "clean")), false);
+	assert.equal(await archived(clean), true);
+	assert.match(sh("cd repo && git branch --list jal/clean"), /jal\/clean/, "its branch stays");
+
+	// A follow-up after the yes: it goes on with that instead.
+	await say(later, "Clean up");
+	await settle("answer");
+	await heard(later, "Bye.");
+	await say(command, "One more thing");
+	await heard(command, "Sent.");
+	await heard(later, "More done.");
+	await deliver();
+	assert.equal(await there(join(folder, "later")), true);
+	assert.equal(await archived(later), false);
+
+	await say(command, "What was done?");
+	await heard(command, "Found.");
+	const said = await words(command);
+	assert.match(said, /\\"state\\":\\"settled\\",\\"title\\":\\"clean task\\"/);
+	assert.doesNotMatch(said, /\\"title\\":\\"later task\\"/);
+
+	await say(dirty, "Clean up");
+	await settle("answer");
+	await heard(dirty, "Bye.");
+	await deliver();
+	await heard(command, "Task only stopped");
+	assert.equal(await there(join(folder, "dirty", "new.txt")), true);
+	assert.equal(await archived(dirty), false);
+	assert.equal((await board()).tasks.find((each) => each.session === dirty)?.closing, undefined);
+});
+
+it("keeps a merged task that got more work, waits on a person, or was reopened", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
+	const names = ["more", "asks", "back"] as const;
+	for (const name of names) sh(`cd repo && git worktree add -q ../${name} -b jal/${name}`);
+	await writeFile(
+		join(folder, "gh"),
+		`#!/bin/sh\n[ "$2" = list ] && echo '[]' && exit\necho '{"title":"T","state":"MERGED","isDraft":false,"mergedAt":"2020-01-01T00:00:00Z","headRefOid":"","mergeable":"MERGEABLE","reviewDecision":"","statusCheckRollup":[]}'\n`,
+		{ mode: 0o755 },
+	);
+	process.env.COMMAND_GH = join(folder, "gh");
+	process.env.COMMAND_PULLS_FRESH_MS = "1";
+	try {
+		const machine = await as(async (ctx) => {
+			const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+			return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+		});
+		const more = await session("More", ["Looked at it.", calling("report", { done: true }), "Reported."]);
+		const asks = await session("Asks", [calling("teardown", { report: "Done." }), "Staying."]);
+		const back = await session("Back", ["Back on it.", calling("report", { done: true }), "Reported."]);
+		const command = await session("Command", [
+			calling("follow_up", { session: more, message: "He said: also b1" }),
+			"Sent.",
+			...Array.from({ length: 8 }, () => "Heard."),
+		]);
+		const launch = (session: SessionId, name: string, n: number) =>
+			onBoard((board, ctx) =>
+				board.launched({ session, title: `Task ${name}`, folder: join(folder, "repo"), branch: `jal/${name}`, machine, worktree: join(folder, name), pr: `https://github.com/acme/kept/pull/${n}` }, ctx),
+			);
+		const archived = (session: SessionId) =>
+			as(async (ctx) => ctx.get(Workspace, { workspace: session as string as WorkspaceId }).then((held) => (held.release(), false), () => true));
+		const sweep = () => onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.setCoordinator({ session: command }, ctx));
+
+		// It had a follow-up after the merge and answered it: idle, but not done.
+		await launch(more, "more", 1);
+		await say(command, "Tell it");
+		await heard(command, "Sent.");
+		await heard(more, "Looked at it.");
+		await sweep();
+		assert.equal(await archived(more), false);
+		await heard(command, "it got more work after the merge and hasn't reported done");
+		// Done: now it goes.
+		await say(more, "Finish");
+		await heard(more, "Reported.");
+		await sweep();
+		assert.equal(await archived(more), true);
+
+		// It asks a person something.
+		await launch(asks, "asks", 2);
+		await say(asks, "Clean up?");
+		await asked();
+		await sweep();
+		assert.equal(await archived(asks), false);
+		assert.match((await board()).tasks.find((each) => each.session === asks)!.kept!, /its agent is working|it waits on you/);
+
+		// Cleaned up, then reopened: not again for the same pull request, done or not.
+		await launch(back, "back", 3);
+		await sweep();
+		assert.equal(await archived(back), true);
+		await onBoard((board, ctx) => board.reopen({ session: back, message: "He said: go on", call: "c" }, ctx));
+		await heard(back, "Back on it.");
+		await say(back, "Finish");
+		await heard(back, "Reported.");
+		await sweep();
+		assert.equal(await archived(back), false);
+		assert.equal((await board()).tasks.find((each) => each.session === back)?.reopenedAfter, "https://github.com/acme/kept/pull/3");
+	} finally {
+		delete process.env.COMMAND_GH;
+		delete process.env.COMMAND_PULLS_FRESH_MS;
+	}
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;
@@ -413,6 +669,8 @@ type Write = {
 	setCoordinator(args: object, ctx: Scope): Promise<unknown>;
 	sweep(args: object, ctx: Scope): Promise<unknown>;
 	deliver(args: object, ctx: Scope): Promise<unknown>;
+	saveFix(args: object, ctx: Scope): Promise<unknown>;
+	reopen(args: object, ctx: Scope): Promise<unknown>;
 };
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>
 	as(async (ctx) => fn(withTicks(await held(ctx), "write") as unknown as Write, ctx));

@@ -2,6 +2,13 @@
 
 ### Added
 
+- A task cleans itself up when you ask it to, after the Rex coordinator's teardown: you confirm on a card in its chat,
+  Command gets its final report, and work that isn't committed and pushed keeps the worktree and the chat.
+- Command's `history` finds past tasks by title, issue, branch, PR, goal, note or final report.
+- Goals, after the Rex coordinator's: an effort of several PRs as fixes in landing order, some waiting on others. The
+  board links each fix to its task and PR, marks it done when it merges, tells Command what became unblocked or got
+  stuck, and finishes the goal. Tasks of one goal ask each other for mechanical things and wait for a PR with `sibling`.
+  The Tasks tab shows each goal as its plan.
 - Follow-ups are kept on the board until their task has them, after the Rex coordinator's outbox: a busy task gets them
   together once it is free, a settled or stashed one once it is reopened, and a Stop no longer drops them. One that can't
   be delivered is told to Command once and tried again. Command can take one back with `drop-follow-up`.
@@ -35,6 +42,12 @@
 - The board's Clean up runs on the server through the same `settle`.
 - A dispatch's Launch card stands stacked on the composer through Ask's dock while it waits, so the coordinator's words
   don't push it away; several wait their turn.
+
+### Fixed
+
+- A merged pull request no longer cleans up a task that got a follow-up since and hasn't reported done, and never one that
+  was reopened after that merge.
+- Linear reads on a server where `op` signs in with `OP_SERVICE_ACCOUNT_TOKEN`.
 
 ## [0.2.1]
 
