@@ -141,6 +141,9 @@ export const BoardKind = commandPlugin.thing("board", {
 export type BoardId = IdOf<typeof BoardKind>;
 export const BoardId = str<BoardId>();
 
+/** The sessions' screen: one for the sidebar and the board, so moving between pages reads no list again. */
+export const SCREEN = { screen: commandPlugin.id("sessions") };
+
 /** Every session of the Pi, the newest activity first. */
 export const AllSessions = commandPlugin.selection("sessions", {
 	kinds: [SessionWorkspace],

@@ -1,11 +1,11 @@
 // The sidebar: Command's group at the top, its board and its coordinator; each session led by where it stands.
-import { RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { RequestInbox, type SelectionRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { useAction, useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow, CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useState } from "react";
-import { AllSessions, type BoardId, BoardKind } from "./contract.ts";
+import { useEffect, useRef, useState } from "react";
+import { AllSessions, type Board, type BoardId, BoardKind, SCREEN } from "./contract.ts";
 import { Badge, LayoutListIcon, MessageSquareIcon, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./kit/kit.js";
 import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
@@ -60,10 +60,8 @@ function Coordinator({
 	readonly waiting: readonly (string | undefined)[];
 }) {
 	const links = useLinks();
-	const hold = useHeld(BoardKind.contract, { workspace: root, thing }, ["board"]);
-	const sessions = useSelection(AllSessions, { workspace: root });
-	const id = hold.kind === "ready" ? hold.held.data.board.coordinator : null;
-	const row = sessions.kind === "ready" ? sessions.rows.find((each) => each.row === id) : undefined;
+	const { board, sessions } = useBoard(root, thing);
+	const row = sessions?.find((each) => each.row === board?.coordinator);
 	useShowsElsewhere(row?.row);
 	const shown = model.state.useSelected({ kind: "workspace", workspace: row?.row ?? "" } as RailRow);
 	if (row === undefined) return null;
@@ -94,6 +92,28 @@ function Coordinator({
 			</SidebarMenuButton>
 		</SidebarMenuItem>
 	);
+}
+
+/**
+ * The board and the sessions, as last known while either is read again: the rail stays through every page, and a row
+ * gone for a frame would move all below it.
+ */
+function useBoard(root: WorkspaceId, thing: BoardId) {
+	const hold = useHeld(BoardKind.contract, { workspace: root, thing }, ["board"]);
+	const list = useSelection(AllSessions, { workspace: root, ...SCREEN });
+	return {
+		board: useLast<Board>(hold.kind === "ready" ? hold.held.data.board : undefined, hold.kind === "loading"),
+		sessions: useLast<readonly SelectionRow<WorkspaceId>[]>(list.kind === "ready" ? list.rows : undefined, list.kind === "loading"),
+	};
+}
+
+/** `value`, or the one before it while `loading`. */
+function useLast<T>(value: T | undefined, loading: boolean): T | undefined {
+	const last = useRef(value);
+	useEffect(() => {
+		if (!loading) last.current = value;
+	}, [value, loading]);
+	return loading ? last.current : value;
 }
 
 /** The session each request waiting on you is from (`undefined`: from none). */
@@ -135,10 +155,9 @@ function threadsWord(session: string, state: "stuck" | "done"): string {
 
 /** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. */
 function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: BoardId }) {
-	const hold = useHeld(BoardKind.contract, { workspace: root, thing }, ["board"]);
-	const sessions = useSelection(AllSessions, { workspace: root });
-	const tasks = hold.kind === "ready" ? hold.held.data.board.tasks : [];
-	const rows = sessions.kind === "ready" ? sessions.rows : [];
+	const { board, sessions } = useBoard(root, thing);
+	const tasks = board?.tasks ?? [];
+	const rows = sessions ?? [];
 	const css = rows
 		.map((row) => {
 			const state = stateOf(row, tasks.find((task) => task.session === row.row));

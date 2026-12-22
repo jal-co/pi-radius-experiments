@@ -21,7 +21,7 @@ import { useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } f
 import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { COORDINATOR_RULES, REFRESH } from "./brief.ts";
-import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
+import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, SCREEN, type Task } from "./contract.ts";
 import { Alert, AlertAction, AlertDescription, Badge, Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
 import { Busy, ErrorLine, IN_CODING, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { ago, List, type Row, type Section } from "./list.tsx";
@@ -37,7 +37,7 @@ type Tab = (typeof TABS)[number];
 export function Command({ workspace: rootId, thing }: { readonly workspace: WorkspaceId; readonly thing: BoardId }) {
 	const hold = useHeld(BoardKind.contract, { workspace: rootId, thing }, READ_BOARD);
 	const root = useWorkspace(rootId, NONE);
-	const sessions = useSelection(AllSessions, { workspace: rootId });
+	const sessions = useSelection(AllSessions, { workspace: rootId, ...SCREEN });
 	const inbox = useWaiting();
 	const action = useAction();
 	const links = useLinks();

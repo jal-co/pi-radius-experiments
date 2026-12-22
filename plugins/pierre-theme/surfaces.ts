@@ -177,6 +177,12 @@ export function surfacesSheet(): string {
 		background: var(--semantic-color-background-canvas);
 		box-shadow: var(--jalco-elev);
 	}
+	/* A page that isn't a session (Command's board, Settings) starts below the window's title row, a session in it: the
+	   panel goes up over the row as a session's does, its content staying put, so its edge is one place on every page. */
+	:has(> [data-coding-hosted]) {
+		margin-block-start: calc(6px - var(--title-row-block-size, 0px));
+		padding-block-start: calc(16px + var(--title-row-block-size, 0px));
+	}
 }
 [data-coding-area] [data-pane-tabs] {
 	background: transparent !important;

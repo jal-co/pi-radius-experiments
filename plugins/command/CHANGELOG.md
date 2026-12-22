@@ -9,3 +9,4 @@
 - "Stuck" and "Ready" on the Threads plugin's rows, where it is installed.
 - Launch makes the session alone, no project for its repository.
 - In the sidebar: a Command group with the Board and the Coordinator, which the session list leaves out.
+- The sidebar keeps its rows while a page changes.
