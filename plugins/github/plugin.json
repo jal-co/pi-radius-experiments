@@ -1,0 +1,14 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "atlas.github",
+	"version": "0.4.0",
+	"title": "GitHub",
+	"description": "The pull request of the branch a session works on, beside its chat: checks, reviews and open threads. Watch it and the agent hears about each change. Reads through gh on the session's machine.",
+	"icon": "published_with_changes",
+	"requires": [
+		"pi.environments",
+		"pi.files",
+		"pi.harness",
+		"pi.sessions"
+	]
+}
