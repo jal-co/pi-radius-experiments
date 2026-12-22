@@ -42,6 +42,18 @@ pi-roam plugin install "$PWD/plugins/command"
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach
 everything in your Pi: read it first. `pi-roam plugin remove <folder>` takes one out again.
 
+### Update
+
+```sh
+bin/roam update   # Pi Roam and these plugins, on this machine and those in ~/.config/roam/hosts
+bin/roam status   # what runs, and what is newer
+```
+
+On Linux, `bin/roam setup` installs Pi Roam as a service of yours that starts with the machine (it needs
+[mise](https://mise.jdx.dev)). An update there keeps a copy of your Pi's data and goes back to the version before if the
+new one doesn't start. On a Mac the Pi Roam app updates itself. `~/.config/roam/hosts` has an ssh name a line, with the
+checkout's folder there if it isn't `~/dev/pi-roam-stuff`.
+
 ### Command
 
 Command works without either of these; the tabs that need them say what is missing.

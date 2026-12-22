@@ -1,0 +1,227 @@
+#!/usr/bin/env bash
+# Keeps Pi Roam and these plugins up to date, here and on the machines you name.
+#
+#   roam update            every machine: Pi Roam, then the plugins
+#   roam status            every machine: versions, what is newer, plugins that aren't loaded
+#   roam setup             Linux: install Pi Roam as a service of yours, with these plugins
+#
+#   --here                 this machine alone
+#   --yes                  don't ask before a restart that interrupts chats at work
+#   --version <v>          Pi Roam's version instead of the newest (Linux)
+#
+# Other machines are ssh names, one a line, in ~/.config/roam/hosts; each has a checkout of this repository, named after
+# a space when it isn't ~/dev/pi-roam-stuff. On a Mac the Pi Roam app updates Pi Roam itself.
+set -euo pipefail
+
+REPO="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
+HOSTS="${ROAM_HOSTS:-$HOME/.config/roam/hosts}"
+HOME_DIR="$HOME/.local/share/pi-roam-host"
+UNIT="$HOME/.config/systemd/user/pi-roam.service"
+PACKAGE="@earendil-works/pi-roam"
+NODE_VERSION=26
+KEEP=3
+MAC_FEED="https://dl.earendil.com/pi-roam-mac/stable/appcast.xml"
+
+command="${1:-status}"; [ $# -gt 0 ] && shift
+here=false yes=false want=""
+while [ $# -gt 0 ]; do
+	case "$1" in
+		--here) here=true ;;
+		--yes) yes=true ;;
+		--version) want="${2:?a version}"; shift ;;
+		*) echo "roam: $1? See the top of $0" >&2; exit 2 ;;
+	esac
+	shift
+done
+[[ "$want" =~ ^[0-9A-Za-z.-]*$ ]] || { echo "roam: not a version: $want" >&2; exit 2; }
+
+export PATH="$HOME/.local/bin:$PATH"
+mac() { [ "$(uname)" = Darwin ]; }
+say() { printf '  %s\n' "$*"; }
+fail() { printf '  FAILED: %s\n' "$*" >&2; return 1; }
+
+# The newest of versions like 1.10.0, one a line.
+newest() { sort -t. -k1,1n -k2,2n -k3,3n | tail -1; }
+
+node_dir() { mise where "node@$NODE_VERSION"; }
+
+# Pi Roam's own command, as installed here.
+pi_roam() {
+	if mac; then
+		local runtime
+		runtime="$(ps axo command= | sed -n 's#^\(.*/Pi/runtime/[^/]*\)/node/bin/node .*#\1#p' | head -1)"
+		[ -n "$runtime" ] || { fail "Pi Roam isn't running: open the app"; return 1; }
+		"$runtime/node/bin/node" "$runtime/pi-roam/node_modules/$PACKAGE/dist/pi-roam.js" "$@"
+	else
+		"$(node_dir)/bin/node" "$HOME_DIR/current/node_modules/$PACKAGE/dist/pi-roam.js" "$@"
+	fi
+}
+
+running_version() { pi_roam status 2>/dev/null | awk '$1 == "version" { print $2 }'; }
+newest_version() {
+	if mac; then curl -fsS --max-time 15 "$MAC_FEED" | sed -n 's#.*<sparkle:shortVersionString>\(.*\)</.*#\1#p' | newest
+	else "$(node_dir)/bin/npm" view "$PACKAGE" version; fi
+}
+
+# Plugins that should run and don't, a line each.
+unloaded() {
+	pi_roam plugin list --json | python3 -c '
+import json, sys
+said = json.load(sys.stdin)
+for p in said["plugins"] if isinstance(said, dict) else said:
+    if p["state"] not in ("loaded", "off"): print(p["name"], p["state"])'
+}
+
+check_plugins() {
+	local bad="" tries
+	for tries in 1 2 3 4 5 6 7 8 9 10; do
+		bad="$(unloaded)" && [ -z "$bad" ] && { say "plugins: all loaded"; return 0; }
+		sleep 2
+	done
+	fail "plugins not loaded: ${bad//$'\n'/, }"
+}
+
+pull_plugins() {
+	git -C "$REPO" fetch -q origin
+	if [ "$(git -C "$REPO" branch --show-current)" != main ]; then
+		say "plugins: this checkout isn't on main, left as it is"
+	elif [ -n "$(git -C "$REPO" status --porcelain --untracked-files=no)" ]; then
+		say "plugins: this checkout has changes of its own, left as it is"
+	elif git -C "$REPO" merge -q --ff-only origin/main; then
+		say "plugins: at $(git -C "$REPO" log -1 --format='%h %s')"
+	else
+		fail "plugins: this checkout and GitHub went apart"
+	fi
+}
+
+# Installs a version beside the others; nothing that runs changes.
+fetch_version() {
+	local version="$1" to="$HOME_DIR/versions/$1"
+	[ -f "$to/.done" ] && return 0
+	mise install "node@$NODE_VERSION" >/dev/null
+	rm -rf "$to"; mkdir -p "$to"
+	echo '{ "private": true }' > "$to/package.json"
+	(cd "$to" && PATH="$(node_dir)/bin:$PATH" npm install --no-audit --no-fund --loglevel=error --allow-scripts=esbuild,protobufjs "$PACKAGE@$version" >/dev/null)
+	touch "$to/.done"
+}
+
+use_version() { ln -sfn "$HOME_DIR/versions/$1" "$HOME_DIR/current"; }
+
+starts() {
+	systemctl --user restart pi-roam.service || return 1
+	local tries
+	for tries in $(seq 30); do
+		[ "$(running_version)" = "$1" ] && return 0
+		sleep 1
+	done
+	return 1
+}
+
+# Only the newest few stay, the one in use among them.
+prune() { (cd "$1" && ls -1t | tail -n "+$((KEEP + 1))" | while read -r old; do [ "$old" = "${2:-}" ] || rm -rf "./$old"; done); }
+
+update_roam() {
+	local from to data copy busy
+	from="$(running_version)"; to="${want:-$(newest_version)}"
+	if [ "$from" = "$to" ]; then say "Pi Roam $from: up to date"; return 0; fi
+	if mac; then say "Pi Roam $from: $to is out. In the app: Pi Roam menu, Check for Updates"; return 0; fi
+	say "Pi Roam $from: installing $to"
+	fetch_version "$to"
+	busy="$(pi_roam status | awk '$1 == "workers" { print NF - 1 }')"
+	if [ "${busy:-0}" -gt 0 ] && ! $yes; then
+		[ -t 0 ] || { fail "$busy chats are open and may be at work: run it again with --yes"; return 1; }
+		read -r -p "  $busy chats are open; what they run now is interrupted. Restart? [y/N] " answer
+		[[ "$answer" =~ ^[Yy] ]] || { say "left at $from"; return 0; }
+	fi
+	data="$(pi_roam paths --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["data"])')"
+	systemctl --user stop pi-roam.service
+	copy="$HOME_DIR/backups/$(date +%Y%m%d-%H%M%S)-$from"
+	mkdir -p "$HOME_DIR/backups"; chmod 700 "$HOME_DIR/backups"
+	# A copy that didn't work out is no backup: the old version goes on.
+	cp -a "$data" "$copy" || { systemctl --user start pi-roam.service; fail "couldn't back up $data; still at $from"; return 1; }
+	use_version "$to"
+	if starts "$to"; then
+		say "Pi Roam $to: running (the data before it: $copy)"
+		prune "$HOME_DIR/backups"; prune "$HOME_DIR/versions" "$to"
+		return 0
+	fi
+	systemctl --user stop pi-roam.service || true
+	mv "$data" "$copy.after-$to"; cp -a "$copy" "$data"
+	use_version "$from"
+	starts "$from" || { fail "$to didn't start, and neither did $from: journalctl --user -u pi-roam"; return 1; }
+	fail "$to didn't start: back at $from, with its data"
+}
+
+setup() {
+	mac && { fail "on a Mac install the Pi Roam app"; return 1; }
+	command -v mise >/dev/null || { fail "it needs mise (https://mise.jdx.dev)"; return 1; }
+	mise install "node@$NODE_VERSION" >/dev/null
+	local version="${want:-$(newest_version)}"
+	say "installing Pi Roam $version"
+	mkdir -p "$HOME_DIR"
+	fetch_version "$version"; use_version "$version"
+	mkdir -p "$(dirname "$UNIT")" "$HOME/.local/bin"
+	# Its own supervisor starts it again after a crash, and at a restart from its page: the service starts that.
+	cat > "$UNIT" <<UNIT
+[Unit]
+Description=Pi Roam
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+Environment=PATH=$HOME/.local/bin:$HOME/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
+WorkingDirectory=%h
+ExecStart=$REPO/bin/roam-server start
+ExecStop=$REPO/bin/roam-server stop
+# What a start prints has a sign-in link in it.
+StandardOutput=null
+
+[Install]
+WantedBy=default.target
+UNIT
+	ln -sfn "$REPO/bin/roam" "$HOME/.local/bin/roam"
+	systemctl --user daemon-reload
+	systemctl --user enable -q pi-roam.service
+	starts "$version" || { fail "it didn't start: journalctl --user -u pi-roam"; return 1; }
+	say "Pi Roam $version: running"
+	local plugin
+	for plugin in pierre-theme ask command threads github roam-secrets autocompact; do
+		pi_roam plugin install "$REPO/plugins/$plugin" --yes >/dev/null || fail "$plugin wasn't installed"
+	done
+	check_plugins
+	say "sign in: ssh -L 8899:127.0.0.1:8799 <this machine> on your computer, then open the link of: roam link"
+}
+
+this_machine() {
+	echo "$(hostname -s)"
+	case "$command" in
+		update) update_roam; pull_plugins; pi_roam apply >/dev/null; check_plugins ;;
+		status)
+			local now new
+			now="$(running_version)"; new="$(newest_version)"
+			if [ "$now" = "$new" ]; then say "Pi Roam $now: up to date"; else say "Pi Roam ${now:-not running}: $new is out"; fi
+			git -C "$REPO" fetch -q origin
+			say "plugins: $(git -C "$REPO" rev-list --count HEAD..origin/main) commits behind GitHub"
+			check_plugins ;;
+		setup) setup ;;
+		link) pi_roam start ;;
+		*) echo "roam: $command? See the top of $0" >&2; return 2 ;;
+	esac
+}
+
+# Not `this_machine || …`: there, a failed step inside it would not stop it.
+failed=0
+set +e
+(set -e; this_machine)
+[ $? = 0 ] || failed=1
+if ! $here && [ -f "$HOSTS" ] && [[ "$command" = update || "$command" = status ]]; then
+	while read -r host folder <&3; do
+		[[ -z "$host" || "$host" = \#* ]] && continue
+		tty=(); [ -t 0 ] && tty=(-t)
+		args="$command --here"; $yes && args="$args --yes"; [ -n "$want" ] && args="$args --version $want"
+		ssh "${tty[@]+"${tty[@]}"}" -o ConnectTimeout=8 "$host" "${folder:-dev/pi-roam-stuff}/bin/roam $args" || { echo "  $host: not done" >&2; failed=1; }
+	done 3< "$HOSTS"
+fi
+exit $failed
