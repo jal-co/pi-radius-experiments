@@ -2,7 +2,7 @@
 // remote. Changes nothing.
 import type { Probed } from "./contract.ts";
 
-/** `$1` the repository's folder, `$2` the branch, `$3` the worktree the task was launched in. `key=value` lines. */
+/** `$1` the repository's folder, `$2` the branch, `$3` the worktree the task was launched in, `$4` a commit known to be safe. `key=value` lines. */
 export const PROBE = `case "$1" in "~/"*) r="$HOME/\${1#??}";; *) r=$1;; esac
 PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
 list=$(git -C "$r" worktree list --porcelain 2>/dev/null) || { echo "repo=missing"; exit 0; }
@@ -14,7 +14,8 @@ git -C "$r" show-ref --verify --quiet "refs/heads/$2" && echo "branch=1"
 echo "tree=$tree"
 echo "head=$(git -C "$tree" rev-parse --short HEAD 2>/dev/null)"
 echo "dirty=$(git -C "$tree" status --porcelain 2>/dev/null | wc -l | tr -d ' ')"
-echo "unpushed=$(git -C "$tree" rev-list HEAD --not --remotes 2>/dev/null | wc -l | tr -d ' ')"
+safe=; [ -n "$4" ] && git -C "$tree" cat-file -e "$4^{commit}" 2>/dev/null && safe=$4
+echo "unpushed=$(git -C "$tree" rev-list HEAD --not --remotes $safe 2>/dev/null | wc -l | tr -d ' ')"
 up=$(git -C "$tree" rev-parse --abbrev-ref --symbolic-full-name '@{u}' 2>/dev/null) && {
 	echo "upstream=$up"
 	echo "ahead=$(git -C "$tree" rev-list --count "$up..HEAD" 2>/dev/null)"

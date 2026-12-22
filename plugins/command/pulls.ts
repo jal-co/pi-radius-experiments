@@ -17,6 +17,7 @@ export type Answer = {
 	readonly state: "OPEN" | "CLOSED" | "MERGED";
 	readonly isDraft: boolean;
 	readonly mergedAt: string | null;
+	readonly headRefOid?: string;
 	readonly mergeable: string;
 	readonly reviewDecision: string;
 	readonly statusCheckRollup: readonly Check[] | null;
@@ -25,10 +26,10 @@ export type Answer = {
 const passed = ({ conclusion, state }: Check) => ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(conclusion || state || "");
 
 export function pullOf(url: string, answer: Answer): Pull {
-	const { title, state, isDraft, mergedAt, mergeable, reviewDecision, statusCheckRollup } = answer;
+	const { title, state, isDraft, mergedAt, headRefOid, mergeable, reviewDecision, statusCheckRollup } = answer;
 	const ready = reviewDecision === "APPROVED" && mergeable === "MERGEABLE" && (statusCheckRollup ?? []).every(passed);
 	const stage = state === "MERGED" ? "merged" : state === "CLOSED" ? "closed" : isDraft ? "draft" : ready ? "merge" : "review";
-	return { url, title, stage, ...(mergedAt ? { mergedAt: Date.parse(mergedAt) } : {}) };
+	return { url, title, stage, ...(mergedAt ? { mergedAt: Date.parse(mergedAt) } : {}), ...(headRefOid ? { head: headRefOid } : {}) };
 }
 
 async function read(url: string): Promise<Pull | undefined> {
@@ -39,7 +40,7 @@ async function read(url: string): Promise<Pull | undefined> {
 	try {
 		const { stdout } = await run(
 			gh(),
-			["pr", "view", url, "--json", "title,state,isDraft,mergedAt,mergeable,reviewDecision,statusCheckRollup"],
+			["pr", "view", url, "--json", "title,state,isDraft,mergedAt,headRefOid,mergeable,reviewDecision,statusCheckRollup"],
 			{ timeout: 15_000, maxBuffer: 4_000_000, env: { HOME: homedir(), PATH: TOOLS, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
 		);
 		pull = pullOf(url, JSON.parse(stdout) as Answer);

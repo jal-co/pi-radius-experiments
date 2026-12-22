@@ -2,6 +2,10 @@
 
 ### Added
 
+- Command's `launch`: a task you approved in chat starts without a card, never a second one for a branch or issue a task
+  owns.
+- `settle`, asked by Command, leaves a worktree whose commits are on no remote. A merged pull request's own commits count
+  as safe, also when it was squashed and its branch deleted.
 - A pull request sweep every five minutes, after the Rex coordinator's PR watcher: it finds a task's PR by its branch,
   tells the Command session once when one is ready to merge, merged or closed, and settles a merged task by itself once
   its agent is idle and its checkout clean and on a remote, saying once why it waits otherwise. The brief tells task

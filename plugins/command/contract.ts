@@ -109,14 +109,17 @@ export const Pull = obj({
 	title: str(),
 	stage: oneOf("draft", "review", "merge", "merged", "closed"),
 	mergedAt: opt(int({ min: 0 })),
+	/** Its newest commit. */
+	head: opt(str()),
 });
 export type Pull = Static<typeof Pull>;
 
 /**
  * What became of a task's checkout: `removed`; `none` there; `dirty`: it has uncommitted work, so nothing was done;
+ * `unpushed`: it has commits on no remote, so nothing was done (asked by Command, not by a person's Clean up);
  * `main`: the task worked in the main checkout, which is never removed; `failed`, with what git said.
  */
-export const Cleaned = obj({ kind: oneOf("removed", "none", "dirty", "main", "failed"), detail: opt(str()) });
+export const Cleaned = obj({ kind: oneOf("removed", "none", "dirty", "unpushed", "main", "failed"), detail: opt(str()) });
 export type Cleaned = Static<typeof Cleaned>;
 
 /**
@@ -143,7 +146,7 @@ export type CheckoutStep = Static<typeof CheckoutStep>;
  * whether it was told to stop, and whether its chat is archived now (never while its worktree has uncommitted work).
  */
 export const Settled = obj({
-	worktree: oneOf("removed", "none", "dirty", "main", "failed", "kept"),
+	worktree: oneOf("removed", "none", "dirty", "unpushed", "main", "failed", "kept"),
 	detail: opt(str()),
 	stopped: bool(),
 	archived: bool(),
@@ -183,6 +186,35 @@ export const Reopened = obj({
 	sent: bool(),
 });
 export type Reopened = Static<typeof Reopened>;
+
+/** What Command asks to launch itself, once Justin approved the work. */
+export const LaunchArgs = obj({
+	title: str({ min: 1, max: 120 }),
+	brief: str({ min: 1, max: 20_000 }),
+	branch: str({ min: 1, max: 200 }),
+	issue: opt(str({ max: 40 })),
+	team: opt(str({ max: 40 })),
+	/** A machine's name or id; This device when left out. */
+	machine: opt(str({ max: 200 })),
+	/** The repository's folder on that machine; the team's remembered one when left out. */
+	folder: opt(str({ max: 1000 })),
+});
+export type LaunchArgs = Static<typeof LaunchArgs>;
+
+/**
+ * A launch: `launched` (the session, its worktree, whether it was the branch's own), `exists` (a task on the board
+ * already owns that branch or issue: follow it up or reopen it), or `failed` with why (`missing`: no repository there).
+ */
+export const Launched = obj({
+	kind: oneOf("launched", "exists", "failed"),
+	session: opt(SessionId),
+	path: opt(str()),
+	reused: opt(bool()),
+	base: opt(str()),
+	missing: opt(bool()),
+	detail: opt(str()),
+});
+export type Launched = Static<typeof Launched>;
 
 /** What a session says of its own work. */
 export const Report = obj({
@@ -259,6 +291,11 @@ export const BoardKind = commandPlugin.thing("board", {
 		 * checkout is clean and on a remote. Run every few minutes by the server.
 		 */
 		sweep: method(obj({})),
+		/**
+		 * Launches a task as the Launch card does, without a press: its worktree on the machine, a session in it named
+		 * `title`, its brief sent as Command. Once per call, and never a second writer for a branch or issue on the board.
+		 */
+		launch: method(obj({ task: LaunchArgs, call: Call }), Launched),
 		/** A task as it is now, its checkout read on its machine; changes nothing. */
 		probe: method(obj({ session: SessionId }), Probed),
 		/** Puts a task away as the board's Stash does: stops it, archives its chat, keeps its worktree and branch. */
@@ -279,7 +316,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch",
 			],
 			atLeast: editor,
 		},
@@ -287,7 +324,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "settle", "reopen", "probe", "stashTask"],
+			gives: ["read", "setIssues", "report", "followUp", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},

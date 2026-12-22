@@ -23,7 +23,7 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
-import { Board, BoardKind, Dispatch, Issue, Probed, Reopened, Report, Settled } from "./contract.ts";
+import { Board, BoardKind, Dispatch, Issue, Launched, Probed, Reopened, Report, Settled } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -85,6 +85,35 @@ export default defineFacet((_host, self) => {
 				},
 			}),
 			defineTool({
+				name: "launch",
+				description:
+					"Command session only: launches a task Justin approved (his \"do it\", or a paste nothing owns), without a " +
+					"card: its worktree on `machine` (This device when left out) from the repository at `folder` (the team's " +
+					"remembered one when left out), a session in it named `title`, and its brief, made from `goal` and `context` " +
+					"(quote him; acceptance; links) as dispatch makes it. `branch` jal/<slug> by default, `issue` and `team` " +
+					"when it has a Linear issue. Answers `kind`: launched (with `session` and `path`), exists (a task already " +
+					"owns that branch or issue: follow it up or reopen it instead) or failed with `detail`.",
+				parameters: obj({
+					title: str({ min: 1, max: 120 }),
+					goal: str({ min: 1, max: 1000 }),
+					context: str({ min: 1, max: 14_000 }),
+					branch: opt(str({ min: 1, max: 200 })),
+					issue: opt(str({ max: 40 })),
+					team: opt(str({ max: 40 })),
+					machine: opt(str({ max: 200 })),
+					folder: opt(str({ max: 1000 })),
+				}),
+				structuredOutputSchema: Launched,
+				execute: async ({ title, goal, context: about, branch, ...known }, api, context) => {
+					const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).replace(/-$/, "");
+					const on = branch ?? `jal/${slug || "task"}`;
+					const task = { title, branch: on, brief: taskBrief({ goal, context: [about], branch: on }), ...known };
+					return answered(
+						await chord(async (ctx) => (await opened(here, "use", ctx)).board.launch({ task, call: String(api.taskId) }, ctx), context),
+					);
+				},
+			}),
+			defineTool({
 				name: "follow-up",
 				description:
 					"Command session only: sends the person's follow-up to the task that owns the work (`session` from read's " +
@@ -105,8 +134,8 @@ export default defineFacet((_host, self) => {
 					"Command session only: settles a task on the board (`session` from read's tasks) as the board's Clean up " +
 					"does: stops it, removes its worktree (never the main checkout, never by force) and archives its chat. " +
 					"`archiveOnly` keeps the worktree and archives the chat alone, for work that moved elsewhere. `preserve` " +
-					"commits uncommitted work first; only when Justin says so. Uncommitted work without it leaves the worktree " +
-					"and the chat as they are. Answers `worktree` (removed, none, dirty, main, failed, kept), `detail`, " +
+					"commits uncommitted work first; only when Justin says so. Uncommitted work, or commits on no remote, without it leaves the worktree " +
+					"and the chat as they are. Answers `worktree` (removed, none, dirty, unpushed, main, failed, kept), `detail`, " +
 					"`stopped` and `archived`. Only when Justin asks for it.",
 				parameters: obj({ session: SessionId, archiveOnly: opt(bool()), preserve: opt(bool()) }),
 				structuredOutputSchema: Settled,

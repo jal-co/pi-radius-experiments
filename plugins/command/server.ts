@@ -15,9 +15,9 @@ import {
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
@@ -34,6 +34,8 @@ import {
 	Dispatch,
 	EMPTY,
 	isLaunched,
+	type LaunchArgs,
+	type Launched,
 	type Probed,
 	type Reopened,
 	type Settled,
@@ -106,6 +108,10 @@ type Read =
 	| { readonly kind: "read"; readonly open: Board["issues"]; readonly finished: Board["issues"]; readonly folders: NonNullable<Board["folders"]> }
 	| { readonly kind: "failed"; readonly why: string };
 let latest: Read | undefined;
+/** Launches one after another, whoever asks, so two at once can't both find a branch free. */
+let launching: Promise<unknown> = Promise.resolve();
+/** One sweep at a time, whoever asks. */
+let sweeping: Promise<void> | undefined;
 
 async function readLinear(): Promise<void> {
 	try {
@@ -253,18 +259,20 @@ export default defineFacet((host, facet) => {
 				const [facts] = await things.factsOf({ rows: [at] }, ctx);
 				return facts === undefined ? "unknown" : facts.attention === "none" ? "idle" : facts.attention;
 			};
+			/** Leave a worktree with commits on no remote, but for those in `safe`. */
+			type Pushed = { readonly safe?: string | undefined };
 			/** Settles `task` as Clean up does: stop it, then its worktree, then its chat (not while work would be lost). */
-			const settleTask = async (task: Task, preserve: boolean, archiveOnly: boolean, ctx: Ctx): Promise<Settled> => {
+			const settleTask = async (task: Task, preserve: boolean, archiveOnly: boolean, ctx: Ctx, pushed?: Pushed): Promise<Settled> => {
 				const session = task.session;
 				// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
 				const stopped = await stopSession(session, ctx);
 				const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
 					? { kind: "kept" }
 					: isLaunched(task)
-						? await removeCheckout(task, preserve, ctx)
+						? await removeCheckout(task, preserve, ctx, pushed)
 						: { kind: "none" };
 				const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
-				if (cleaned.kind === "dirty" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
+				if (cleaned.kind === "dirty" || cleaned.kind === "unpushed" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
 				const { place } = await archiveSession(session, true, task.place, ctx);
 				// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
 				await stored.update((now) => {
@@ -291,20 +299,19 @@ export default defineFacet((host, facet) => {
 				);
 			};
 			/** Why a merged task's checkout can't settle by itself now; none when it can. */
-			const keptBecause = async (task: Task, ctx: Ctx): Promise<string | undefined> => {
+			const keptBecause = async (task: Task, safe: string | undefined, ctx: Ctx): Promise<string | undefined> => {
 				const state = await markOfSession(task.session, ctx);
 				if (state === "working" || state === "needs-you") return state === "working" ? "its agent is working" : "it waits on you";
 				if (task.branch === undefined) return "it has no branch";
-				const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? ""], 30_000, ctx);
+				const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? "", safe ?? ""], 30_000, ctx);
 				if (!ran.ok) return ran.detail;
 				const seen = checkoutProbeOf(ran.out);
 				if (!seen.worktree) return undefined;
+				if (ran.out.split("\n").includes(`repo=${seen.path}`)) return "it works in the main checkout";
 				if ((seen.dirty ?? 0) > 0) return `${seen.dirty} uncommitted ${seen.dirty === 1 ? "file" : "files"}`;
 				if ((seen.unpushed ?? 0) > 0) return `${seen.unpushed} ${seen.unpushed === 1 ? "commit" : "commits"} on no remote`;
 				return undefined;
 			};
-			/** One sweep at a time. */
-			let sweeping: Promise<void> | undefined;
 			const sweepPulls = (ctx: Ctx): Promise<void> =>
 				(sweeping ??= (async () => {
 					const live = boardNow().tasks.filter((task) => isLaunched(task) && task.cleaned !== true && task.session !== boardNow().coordinator);
@@ -333,9 +340,9 @@ export default defineFacet((host, facet) => {
 						}
 						if (pull.stage !== "merged") continue;
 						// Merged: it settles by itself once nothing would be lost; told once per reason it is kept.
-						const why = await keptBecause(task, ctx);
+						const why = await keptBecause(task, pull.head, ctx);
 						if (why === undefined) {
-							const settled = await settleTask(task, false, false, ctx);
+							const settled = await settleTask(task, false, false, ctx, { safe: pull.head });
 							const done = settled.archived && (settled.worktree === "removed" || settled.worktree === "none");
 							const line = done
 								? `PR merged: ${name} (session ${task.session}), ${pull.url}. Cleaned up: ${settled.worktree === "removed" ? "its worktree removed, " : ""}its chat archived; the branch stays.`
@@ -356,8 +363,48 @@ export default defineFacet((host, facet) => {
 				})().finally(() => {
 					sweeping = undefined;
 				}));
+			/** One step towards a worktree for `branch` of the repository at `folder` on `machine`. */
+			const checkoutStep = async (
+				machine: string,
+				folder: string,
+				branch: string,
+				step: "find" | "fetch" | "add" | "clone",
+				team: string | undefined,
+				ctx: Ctx,
+			): Promise<Checkout> => {
+				if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");
+				const on = await reachMachine(things, machines.value, workspace, machine as MachineId, ctx);
+				if (on === undefined) return { kind: "failed", detail: "that machine can't be reached" };
+				const url = step === "find" || step === "clone" ? await addressOf(team) : undefined;
+				let out = "";
+				const ran = await on.env.exec(
+					["sh", "-c", CHECKOUT, "sh", step, folder, branch, process.env.COMMAND_WORKTREES ?? WORKTREES, url ?? ""],
+					{
+						timeout: step === "find" ? 30_000 : 600_000,
+						onOutput: (text, _context, info) => {
+							if (info.stream !== "stderr") out += text;
+						},
+					},
+					ctx,
+				);
+				if (!ran.ok || ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
+				const answer = checkoutOf(out);
+				return answer.kind === "missing" && url !== undefined ? { ...answer, canClone: true } : answer;
+			};
+			/** The machine named `name` (or with that id) where the board is; This device's when left out. */
+			const machineNamed = (name: string | undefined, ctx: Ctx): Promise<string | undefined> =>
+				runtime.value.host.root(async (root) => {
+					const list = await root.get(ThingsList, { workspace, kind: Machine.name, from: "" });
+					try {
+						const { rows } = await until(list.list, () => true, root);
+						const wanted = (name ?? "This device").toLowerCase();
+						return rows.find((row) => row.thing === name || row.name.toLowerCase() === wanted)?.thing;
+					} finally {
+						list.release();
+					}
+				}, ctx);
 			/** Clean up's worktree step for `task`, on its machine. */
-			const removeCheckout = async (task: Task, preserve: boolean, ctx: Parameters<typeof stored.update>[1]): Promise<Cleaned> => {
+			const removeCheckout = async (task: Task, preserve: boolean, ctx: Ctx, pushed?: Pushed): Promise<Cleaned> => {
 				const session = task.session;
 				if (task.machine === undefined || task.branch === undefined) return { kind: "none" };
 				const machine = task.machine as MachineId;
@@ -368,7 +415,7 @@ export default defineFacet((host, facet) => {
 				if (on === undefined) return { kind: "failed", detail: "its machine can't be reached" };
 				let out = "";
 				const ran = await on.env.exec(
-					["sh", "-c", CLEAN_UP, "sh", task.folder ?? "", task.branch, preserve ? "1" : "0"],
+					["sh", "-c", CLEAN_UP, "sh", task.folder ?? "", task.branch, preserve ? "1" : "0", pushed ? "1" : "0", pushed?.safe ?? ""],
 					{
 						timeout: 60_000,
 						onOutput: (text, _context, info) => {
@@ -381,6 +428,87 @@ export default defineFacet((host, facet) => {
 				if (cleaned.kind === "removed")
 					await stored.update((board) => ({ ...board, tasks: merged(board.tasks, { session, cleaned: true }) }), ctx);
 				return cleaned;
+			};
+			const launchTask = async ({ task: asked, call }: { readonly task: LaunchArgs; readonly call: string }, ctx: Ctx): Promise<Launched> => {
+				const board = boardNow();
+				if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
+					throw forbidden("command: only people and the Command session launch tasks");
+				const request = `launch:${call}`;
+				// The same call again (a retry, a reload): its launch, never a second one.
+				const again = board.tasks.find((each) => each.request === request);
+				if (again !== undefined) {
+					// Its id makes the brief arrive once, also when the first try stopped before sending it.
+					if (board.coordinator !== null) await tell(again.session, board.coordinator, "Command", asked.brief, `command-launch:${request}`, ctx);
+					return { kind: "launched", session: again.session, ...(again.worktree ? { path: again.worktree } : {}) };
+				}
+				const machine = await machineNamed(asked.machine, ctx);
+				if (machine === undefined) return { kind: "failed", detail: `no machine named ${asked.machine ?? "This device"} here` };
+				const remembered =
+					asked.team === undefined
+						? undefined
+						: (board.folders?.findLast((each) => each.team === asked.team && each.machine === machine)?.folder ??
+							board.folders?.find((each) => each.team === asked.team && each.machine === undefined)?.folder);
+				const folder = (asked.folder ?? remembered)?.trim().replace(/\/+$/, "");
+				if (folder === undefined || folder === "") return { kind: "failed", detail: "no repository folder: give one" };
+				// One writer: a task on the board that owns the branch or the issue gets the work instead.
+				const nameOf = (path: string) => path.replace(/\/+$/, "").split("/").at(-1);
+				const owner = board.tasks.find(
+					(each) => isLaunched(each) && ((each.branch === asked.branch && nameOf(each.folder!) === nameOf(folder)) || (each.cleaned !== true && asked.issue !== undefined && each.issue === asked.issue)),
+				);
+				if (owner !== undefined)
+					return { kind: "exists", session: owner.session, detail: `${owner.title ?? "a task"} owns ${owner.branch === asked.branch ? asked.branch : asked.issue}` };
+				// As the card: find the repository, fetch, make the worktree (or take the branch's own).
+				let step: Checkout = await checkoutStep(machine, folder, asked.branch, "find", asked.team, ctx);
+				if (step.kind === "next") step = await checkoutStep(machine, step.repo ?? folder, asked.branch, "fetch", asked.team, ctx);
+				if (step.kind === "next") step = await checkoutStep(machine, step.repo ?? folder, asked.branch, "add", asked.team, ctx);
+				if (step.kind !== "ready" || step.path === undefined) {
+					const why =
+						step.kind === "missing"
+							? `no git repository at ${step.repo ?? folder} on that machine${step.canClone ? " (Justin can clone it from the Launch card)" : ""}`
+							: step.kind === "main"
+								? `the main checkout at ${step.repo ?? folder} is on ${asked.branch}`
+								: (step.detail ?? "the worktree couldn't be made");
+					return { kind: "failed", detail: why, ...(step.kind === "missing" ? { missing: true } : {}) };
+				}
+				const path = step.path;
+				// Where the Command session is, as a launch from its card puts it.
+				const place = await runtime.value.host.root(async (root) => {
+					const own = await root.get(Workspace, { workspace: (boardNow().coordinator ?? "") as string as WorkspaceId }).catch(() => undefined);
+					try {
+						return own?.info.value.parent ?? workspace;
+					} finally {
+						own?.release();
+					}
+				}, ctx);
+				const made = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: place,
+						name: asked.title,
+						input: { location: { kind: "folder", location: { machine: machine as MachineId, folder: path } } },
+						by: { kind: "plugin", plugin: commandPlugin.name, name: "Command" },
+					},
+					ctx,
+				);
+				const session = made.workspace as string as SessionId;
+				const task: Task = {
+					session,
+					title: asked.title.slice(0, 200),
+					folder: step.repo ?? folder,
+					branch: asked.branch,
+					machine,
+					worktree: path,
+					request,
+					...(step.base === undefined ? {} : { base: step.base }),
+					...(step.sha === undefined ? {} : { baseSha: step.sha }),
+					...(asked.issue === undefined ? {} : { issue: asked.issue }),
+					...(asked.team === undefined ? {} : { team: asked.team }),
+				};
+				await stored.update((now) => withFolder({ ...now, tasks: merged(now.tasks, task) }, task), ctx);
+				const from = boardNow().coordinator;
+				if (from !== null) await tell(session, from, "Command", asked.brief, `command-launch:${request}`, ctx);
+				return { kind: "launched", session, path, ...(step.reused ? { reused: true } : {}), ...(step.base ? { base: step.base } : {}) };
 			};
 			return {
 				board: () => stored.value,
@@ -448,7 +576,14 @@ export default defineFacet((host, facet) => {
 					return removeCheckout(task, preserve, ctx);
 				},
 				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> =>
-					settleTask(asCommand(session, "settle tasks"), preserve, archiveOnly, ctx),
+					settleTask(
+						asCommand(session, "settle tasks"),
+						preserve,
+						archiveOnly,
+						ctx,
+						// Agents leave unpushed commits' worktrees alone, as Rex does; a person was told the branch keeps them.
+						caller.kind === "agent" && !preserve ? {} : undefined,
+					),
 				sweep: async (_args, ctx) => {
 					await sweepPulls(ctx);
 					return null;
@@ -520,25 +655,12 @@ export default defineFacet((host, facet) => {
 					}
 					return { restored: changed, worktree, ...(path ? { path } : {}), ...(detail ? { detail } : {}), sent };
 				},
-				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> => {
-					if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");
-					const on = await reachMachine(things, machines.value, workspace, machine as MachineId, ctx);
-					if (on === undefined) return { kind: "failed", detail: "that machine can't be reached" };
-					const url = step === "find" || step === "clone" ? await addressOf(team) : undefined;
-					let out = "";
-					const ran = await on.env.exec(
-						["sh", "-c", CHECKOUT, "sh", step, folder, branch, process.env.COMMAND_WORKTREES ?? WORKTREES, url ?? ""],
-						{
-							timeout: step === "find" ? 30_000 : 600_000,
-							onOutput: (text, _context, info) => {
-								if (info.stream !== "stderr") out += text;
-							},
-						},
-						ctx,
-					);
-					if (!ran.ok || ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
-					const answer = checkoutOf(out);
-					return answer.kind === "missing" && url !== undefined ? { ...answer, canClone: true } : answer;
+				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> =>
+					checkoutStep(machine, folder, branch, step, team, ctx),
+				launch: (args, ctx): Promise<Launched> => {
+					const next = launching.then(() => launchTask(args, ctx));
+					launching = next.catch(() => {});
+					return next;
 				},
 				setCoordinator: async ({ session }, ctx) => {
 					await stored.update((board) => ({ ...board, coordinator: session }), ctx);

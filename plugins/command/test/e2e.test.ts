@@ -146,6 +146,8 @@ it("refuses a session that isn't Command", async () => {
 it("settles tasks as Clean up does, only as Command, never losing work", async () => {
 	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
 	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
+	sh("cd repo && git worktree add -q ../ahead -b jal/ahead && git -C ../ahead -c user.name=a -c user.email=a@b commit -q --allow-empty -m ahead");
 	sh("cd repo && git worktree add -q ../done -b jal/done && git worktree add -q ../dirty -b jal/dirty && echo mine > ../dirty/new.txt");
 	const repo = join(folder, "repo");
 	const machine = await as(async (ctx) => {
@@ -154,11 +156,13 @@ it("settles tasks as Clean up does, only as Command, never losing work", async (
 	});
 	const done = await session("Done task", []);
 	const dirty = await session("Dirty task", []);
+	const ahead = await session("Ahead task", []);
 	const moved = await session("Moved task", []);
 	const other = await session("Something else", [calling("settle", { session: done }), "Tried."]);
 	const command = await session("Command", [
 		calling("settle", { session: done }),
 		calling("settle", { session: dirty }),
+		calling("settle", { session: ahead }),
 		calling("settle", { session: moved, archiveOnly: true }),
 		"Settled.",
 	]);
@@ -166,6 +170,7 @@ it("settles tasks as Clean up does, only as Command, never losing work", async (
 		await board.setCoordinator({ session: command }, ctx);
 		await board.launched({ session: done, title: "Done task", folder: repo, branch: "jal/done", machine }, ctx);
 		await board.launched({ session: dirty, title: "Dirty task", folder: repo, branch: "jal/dirty", machine }, ctx);
+		await board.launched({ session: ahead, title: "Ahead task", folder: repo, branch: "jal/ahead", machine }, ctx);
 		await board.launched({ session: moved, title: "Moved task", folder: repo, branch: "jal/moved", machine }, ctx);
 	});
 	const there = (path: string) => stat(path).then(() => true, () => false);
@@ -183,6 +188,9 @@ it("settles tasks as Clean up does, only as Command, never losing work", async (
 	assert.match(said, /\\"worktree\\":\\"removed\\"/);
 	assert.match(said, /\\"worktree\\":\\"dirty\\"/);
 	assert.match(said, /\\"worktree\\":\\"kept\\"/);
+	assert.match(said, /\\"worktree\\":\\"unpushed\\",\\"detail\\":\\"1 on no remote\\"/);
+	assert.equal(await there(join(folder, "ahead")), true, "unpushed commits keep their worktree");
+	assert.equal(await archived(ahead), false);
 	assert.equal(await there(join(folder, "done")), false, "its worktree removed");
 	assert.equal(await there(join(folder, "dirty", "new.txt")), true, "uncommitted work stays");
 	assert.equal(await there(repo), true, "the main checkout stays");
@@ -196,6 +204,7 @@ it("settles tasks as Clean up does, only as Command, never losing work", async (
 it("probes, stashes and reopens a task, its worktree made again where it was", async () => {
 	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
 	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
 	sh("cd repo && git worktree add -q ../back -b jal/back && git worktree add -q ../away -b jal/away && echo mine > ../away/new.txt");
 	const repo = join(folder, "repo");
 	const machine = await as(async (ctx) => {
@@ -250,6 +259,8 @@ it("sweeps pull requests: tells ready and merged once, cleans up a merged task o
 	const id = "-c user.name=a -c user.email=a@b";
 	sh(`git init -q -b main repo && cd repo && git ${id} commit -q --allow-empty -m one && git init -q --bare ../origin.git && git remote add origin ../origin.git && git push -q origin main`);
 	for (const b of ["a", "b", "c", "d"]) sh(`cd repo && git worktree add -q ../${b} -b jal/${b} && cd ../${b} && git ${id} commit -q --allow-empty -m ${b} && git push -q -u origin jal/${b}`);
+	const head = sh("git -C a rev-parse HEAD").trim();
+	sh("cd repo && git push -q origin --delete jal/a && git fetch -q --prune");
 	sh("cd repo && git remote set-url origin https://github.com/acme/repo.git && echo mine > ../b/new.txt");
 	// GitHub as a script: each pull request's state, and the branch d's.
 	const pr = (n: number) => `https://github.com/acme/repo/pull/${n}`;
@@ -260,7 +271,7 @@ it("sweeps pull requests: tells ready and merged once, cleans up a merged task o
 		`#!/bin/sh
 case "$1 $2" in
 "pr view") case "$3" in
-	*/1) echo '${view("MERGED")}';; */2) echo '${view("MERGED")}';; */3) echo '${view("OPEN", "APPROVED")}';; *) echo '${view("OPEN")}';;
+	*/1) echo '${view("MERGED").replace("{", `{"headRefOid":"${head}",`)}';; */2) echo '${view("MERGED")}';; */3) echo '${view("OPEN", "APPROVED")}';; *) echo '${view("OPEN")}';;
 	esac;;
 "pr list") [ "$6" = jal/d ] && echo '[{"url":"${pr(4)}"}]' || echo '[]';;
 esac
@@ -302,6 +313,30 @@ esac
 	} finally {
 		delete process.env.COMMAND_GH;
 		delete process.env.COMMAND_PULLS_FRESH_MS;
+	}
+});
+
+it("launches a task itself once, its worktree and session made, never a second writer for its branch", async () => {
+	execFileSync("sh", ["-c", "git init -q -b main repo && git -C repo -c user.name=a -c user.email=a@b commit -q --allow-empty -m one"], { cwd: folder });
+	process.env.COMMAND_WORKTREES = join(folder, "worktrees");
+	try {
+		const args = { title: "Fix the footer", goal: "The footer is fixed", context: "He said: fix the footer", folder: join(folder, "repo") };
+		const command = await session("Command", [calling("launch", args), calling("launch", { ...args, title: "Again", branch: "jal/fix-the-footer" }), "Launched."]);
+		await onBoard((board, ctx) => board.setCoordinator({ session: command }, ctx));
+		await say(command, "Do it");
+		await heard(command, "Launched.");
+		const said = await words(command);
+		assert.match(said, /\\"kind\\":\\"launched\\"/);
+		assert.match(said, /\\"kind\\":\\"exists\\"/);
+		const tasks = (await board()).tasks;
+		assert.equal(tasks.length, 1, "one writer");
+		const [task] = tasks;
+		assert.equal(task!.branch, "jal/fix-the-footer");
+		assert.match(task!.worktree!, new RegExp(`^${folder}/worktrees/repo-[0-9a-f]{12}/jal-fix-the-footer-[0-9a-f]{24}$`));
+		assert.equal(execFileSync("git", ["-C", task!.worktree!, "branch", "--show-current"]).toString().trim(), "jal/fix-the-footer");
+		await heard(task!.session, "Goal: The footer is fixed");
+	} finally {
+		delete process.env.COMMAND_WORKTREES;
 	}
 });
 

@@ -153,7 +153,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		const { worktree, detail } = await write.settle({ session: task.session, preserve }, ctx);
 		const name = task.title ?? "The task";
 		if (worktree === "dirty") return `${name} has uncommitted work, so nothing was removed. Clean it up again and commit it first.`;
-		if (worktree === "failed") return `${name} wasn't cleaned up: ${detail ?? "git refused"}.`;
+		if (worktree === "failed" || worktree === "unpushed") return `${name} wasn't cleaned up: ${detail ?? "git refused"}.`;
 		return worktree === "removed" ? `${name} is cleaned up. Its branch and commits stay.` : `${name} had no worktree to remove; its chat is archived.`;
 	};
 	const askCleanUp = (row: SelectionRow | undefined, task: Task) => {

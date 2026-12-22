@@ -32,13 +32,15 @@ its branch, never by force and never on the main checkout (`clean-up.ts`).
   through a Linear MCP server and write the issues.
 
 **Dispatch.** Tell Command what you want. It calls `dispatch`, which puts a **Launch** card in its chat: the machine, the
-folder and the brief, all yours to change. Launch makes the session as you, so Command itself can't start one. It is told
+folder and the brief, all yours to change. The card's Launch makes the session as you. For work you approved in chat, Command's `launch` does the same without a card (below). It is told
 when you launch or decline. For work a task already owns it sends a `follow_up` there instead. A task's `report` with
 `done` or `blocked` wakes Command, which tells you in a line.
 
 **Coordinating** (after the Rex coordinator, `~/rex-coord/AGENTS.md`). Command's tools besides dispatch and follow-up:
 `probe` (a task's state as the World holds it, and its checkout on its machine, `probe.ts`), `stash`, `reopen` (its chat
-restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
+restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board. `launch` makes the worktree, the session and
+sends the brief as the card does, one at a time, once per call, and refuses a branch (in that repository) or issue a task
+already owns. Asked by Command, `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
 merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle and nothing is
 uncommitted or on no remote.
 
@@ -48,7 +50,7 @@ place on the task. Uncommitted work stops it before the chat is archived, unless
 `settle`, which its rules allow only when Justin asks.
 
 Who may write the board (`server.ts`): a session's agents only a report on their own session; the issues, follow-ups to
-tasks launched from Command and settling a task on the board, only the Command session (people settle too); launches and the choice of the Command session only people with Editor at Global.
+tasks launched from Command and settling a task on the board, only the Command session (people settle too); `launch` people and the Command session; the choice of the Command session only people with Editor at Global.
 
 Tests, with Pi Roam's own `node_modules` linked here: `test/checkout.test.ts` (worktrees made, reused, found, cloned and cleaned up, in real git repositories), `test/e2e.test.ts` (the loop and the refusals, on a real server with
 a scripted model) and `test/launch.browser.test.ts` (both Launch buttons in a browser).
