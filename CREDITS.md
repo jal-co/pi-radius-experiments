@@ -25,4 +25,13 @@
 My sidebar is a changed copy of [Threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder (MIT). It isn't in
 this repository; Command adds "Stuck" and "Ready" to its rows where it is installed.
 
+I also run these, none of them in this repository:
+
+- [Device Link](https://github.com/rolandkakonyi/pi-roam-device-link) and
+  [Inline images](https://github.com/rolandkakonyi/pi-roam-inline-image) by Roland Kakonyi, as they are.
+- [Context autocompact](https://github.com/andornaut/pi-roam-context-autocompact) by andornaut (MIT), a copy set to run on
+  Pi Roam 1.10 and compact earlier.
+- [Roam Secrets](https://github.com/haytham818/pi-roam-plugins) by haytham (MIT), a copy with a shorter form that tells
+  agents to try 1Password first.
+
 Pi Roam is [Earendil](https://earendil.com)'s. This isn't an official project of theirs, nor of anyone named here.

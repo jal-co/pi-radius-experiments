@@ -54,3 +54,7 @@ and people alike.
 ## Credits
 
 Much of this is other people's ideas, and some of it their work. [`CREDITS.md`](CREDITS.md) says whose.
+
+## License
+
+[MIT](LICENSE). The work of others listed in [`CREDITS.md`](CREDITS.md) keeps its own license.
