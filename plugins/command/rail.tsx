@@ -85,7 +85,7 @@ function Coordinator({
 						) : state === "unread" ? (
 							<span className="text-success">New</span>
 						) : (
-							<TimeAgo at={row.touchedAt} />
+							<TimeAgo at={row.touchedAt} className="font-mono text-[11px]" />
 						)}
 					</span>
 				</a>

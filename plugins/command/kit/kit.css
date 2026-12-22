@@ -981,6 +981,9 @@
   .text-left {
     text-align: left;
   }
+  .font-mono {
+    font-family: var(--semantic-font-family-code);
+  }
   .font-sans {
     font-family: var(--semantic-font-family-ui);
   }
@@ -1002,6 +1005,9 @@
   }
   .text-\[0\.8rem\] {
     font-size: 0.8rem;
+  }
+  .text-\[11px\] {
+    font-size: 11px;
   }
   .leading-none {
     --tw-leading: 1;
