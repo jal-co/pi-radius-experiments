@@ -68,6 +68,10 @@ export const Task = obj({
 	place: opt(str({ max: 100 })),
 	/** Its checkout was removed. */
 	cleaned: opt(bool()),
+	/** The worktree it was launched in, and the default remote branch (with its commit) it was made from. */
+	worktree: opt(str({ max: 1000 })),
+	base: opt(str({ max: 200 })),
+	baseSha: opt(str({ max: 80 })),
 });
 export type Task = Static<typeof Task>;
 
@@ -84,8 +88,11 @@ export const Board = obj({
 	finished: opt(arr(Issue, { max: 100 })),
 	/** Why Linear couldn't be read, last time. */
 	problem: opt(str({ max: 500 })),
-	/** Each team's repository folder on this device, from rex-linear's own config. */
-	folders: opt(arr(obj({ team: str({ max: 40 }), folder: str({ max: 1000 }) }), { max: 50 })),
+	/**
+	 * Each team's repository folder: on a machine where it was launched (`machine`), else from rex-linear's own config,
+	 * within the home as `~/…` so it names the same folder on every machine.
+	 */
+	folders: opt(arr(obj({ team: str({ max: 40 }), folder: str({ max: 1000 }), machine: opt(str({ max: 200 })) }), { max: 200 })),
 	fixes: opt(arr(Fix, { max: 200 })),
 	/** The rows put out of sight, by key. */
 	hidden: opt(arr(str({ max: 100 }), { max: 1000 })),
@@ -108,6 +115,25 @@ export type Pull = Static<typeof Pull>;
  */
 export const Cleaned = obj({ kind: oneOf("removed", "none", "dirty", "main", "failed"), detail: opt(str()) });
 export type Cleaned = Static<typeof Cleaned>;
+
+/**
+ * A step towards a task's worktree on its machine: `next` step; `ready` at `path` (`reused`: the branch had it already);
+ * `main`: the main checkout is on the branch, which is never a task's; `missing`: no repository at the folder
+ * (`canClone`: its address is known); `failed`, with why. `repo` the main checkout's folder there.
+ */
+export const Checkout = obj({
+	kind: oneOf("ready", "next", "main", "missing", "failed"),
+	repo: opt(str()),
+	path: opt(str()),
+	base: opt(str()),
+	sha: opt(str()),
+	reused: opt(bool()),
+	canClone: opt(bool()),
+	detail: opt(str()),
+});
+export type Checkout = Static<typeof Checkout>;
+export const CheckoutStep = oneOf("find", "fetch", "add", "clone");
+export type CheckoutStep = Static<typeof CheckoutStep>;
 
 /** What a session says of its own work. */
 export const Report = obj({
@@ -167,6 +193,11 @@ export const BoardKind = commandPlugin.thing("board", {
 		stash: method(obj({ session: SessionId, title: str({ max: 200 }), stashed: bool(), place: str({ max: 100 }) })),
 		/** Removes a launched task's worktree, never by force; `preserve` commits uncommitted work first. */
 		cleanUp: method(obj({ session: SessionId, preserve: bool() }), Cleaned),
+		/** One step towards the worktree for `branch` of the repository at `folder` on `machine` (a machine's thing). */
+		checkout: method(
+			obj({ machine: str({ max: 200 }), folder: str({ min: 1, max: 1000 }), branch: str({ min: 1, max: 200 }), step: CheckoutStep, team: opt(str({ max: 40 })) }),
+			Checkout,
+		),
 		setCoordinator: method(obj({ session: SessionId })),
 		report: method(obj({ report: Report, call: Call })),
 		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call })),
@@ -178,7 +209,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout",
 			],
 			atLeast: editor,
 		},

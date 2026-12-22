@@ -1,9 +1,10 @@
 // Launching a task, from an issue (a modal) or from the Command session's dispatch (its card): the machine and folder,
-// the brief to read over, then the session, its place on the
-// board, and the brief sent. All as the person who pressed Launch. Every step is one try whose refusal shows, and a
+// the brief to read over, then the task's worktree on that machine, the session in it, its place on the board, and the
+// brief sent. All as the person who pressed Launch. Every step is one try whose refusal shows, and a
 // dispatch launched halfway (the page closed) is finished, never launched twice.
 
 import {
+	type Context,
 	idOf,
 	PI_WORKSPACE,
 	type SessionId,
@@ -32,7 +33,7 @@ import {
 	Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ErrorLine, Field, FieldGroup, FieldLabel, FieldTitle,
 	Input, RadioGroup, RadioGroupItem, Spinner, Textarea,
 } from "./kit/kit.js";
-import { type Board, type BoardId, BoardKind, type Dispatch, type Issue, type Task } from "./contract.ts";
+import { type Board, type BoardId, BoardKind, type Checkout, type CheckoutStep, type Dispatch, type Issue, type Task } from "./contract.ts";
 
 const NONE = [] as const;
 const READ_BOARD = ["board"] as const;
@@ -121,15 +122,34 @@ function LaunchForm({
 	};
 	const brief = edits.brief ?? draft.brief;
 	const [making, setMaking] = useState(false);
+	/** The worktree the session starts in, once there. */
+	const [tree, setTree] = useState<Ready>();
+	/** The worktree's steps stopped, saying why. */
+	const [halted, setHalted] = useState(false);
 	const [made, setMade] = useState<SessionId>();
 	const [message, setMessage] = useState<Outgoing>();
 	// This dispatch's session, launched before (the page closed before its answer went): finished, not made again.
 	const before = draft.request === undefined ? undefined : board?.tasks.find((task) => task.request === draft.request);
-	const last = board?.tasks.findLast((task) => task.team !== undefined && task.team === draft.team);
 	const known = machines.kind === "ready" ? machines.rows : [];
 	const asked = draft.machine?.toLowerCase();
-	const machine = edits.machine ?? known.find((row) => row.thing === draft.machine || row.name.toLowerCase() === asked)?.thing;
-	const folder = edits.folder ?? draft.folder ?? last?.folder ?? board?.folders?.find(({ team }) => team === draft.team)?.folder ?? "";
+	const named = known.find((row) => row.thing === draft.machine || row.name.toLowerCase() === asked)?.thing;
+	const machine = edits.machine ?? named;
+	const machineName = known.find((row) => row.thing === machine)?.name ?? "that machine";
+	// The folder this team's repository was launched from on that machine; the dispatch's for its own machine; the
+	// config's, which is within the home and so the same on each.
+	const team = draft.team;
+	const there =
+		team === undefined || machine === undefined
+			? undefined
+			: (board?.folders?.find((each) => each.team === team && each.machine === machine)?.folder ??
+				board?.tasks.findLast((task) => task.team === team && task.machine === machine)?.folder);
+	const folder =
+		edits.folder ??
+		(machine === named && draft.folder ? draft.folder : undefined) ??
+		there ??
+		draft.folder ??
+		board?.folders?.find((each) => each.team === team && each.machine === undefined)?.folder ??
+		"";
 	const path = folder.trim().replace(/\/+$/, "");
 	const started = making || made !== undefined;
 	const ready =
@@ -143,8 +163,11 @@ function LaunchForm({
 		const task: Task = {
 			session,
 			title: draft.title.slice(0, 200),
-			folder: path,
+			folder: tree?.repo ?? path,
 			branch: draft.branch,
+			...(tree === undefined ? {} : { worktree: tree.path }),
+			...(tree?.base === undefined ? {} : { base: tree.base }),
+			...(tree?.sha === undefined ? {} : { baseSha: tree.sha }),
 			...(machine === undefined ? {} : { machine }),
 			...(draft.issue === undefined ? {} : { issue: draft.issue }),
 			...(draft.team === undefined ? {} : { team: draft.team }),
@@ -178,7 +201,7 @@ function LaunchForm({
 					className="grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]"
 					value={machine ?? ""}
 					disabled={started}
-					onValueChange={(next: string) => edit({ machine: next })}
+					onValueChange={(next: string) => edit({ machine: next, folder: undefined })}
 				>
 					{known.map((row) => (
 						<FieldLabel key={row.thing} htmlFor={`${id}-${row.thing}`}>
@@ -191,7 +214,7 @@ function LaunchForm({
 				</RadioGroup>
 			</Field>
 			<Field>
-				<FieldLabel htmlFor={`${id}-folder`}>Repository folder on that machine</FieldLabel>
+				<FieldLabel htmlFor={`${id}-folder`}>Repository folder on {machine === undefined ? "that machine" : machineName}</FieldLabel>
 				<Input id={`${id}-folder`} value={folder} onChange={(event) => edit({ folder: event.target.value })} placeholder="/home/justin/dev/platform" disabled={started} />
 			</Field>
 			<Field>
@@ -199,24 +222,45 @@ function LaunchForm({
 				<Textarea id={`${id}-brief`} className="field-sizing-fixed resize-y" rows={rows} value={brief} onChange={(event) => edit({ brief: event.target.value })} disabled={started} />
 			</Field>
 			<ErrorLine text={action.error ?? (hold.kind === "failed" ? hold.error : undefined)} />
-			{making && made === undefined && machine && (
+			{making && made === undefined && machine && write && (
+				<MakeCheckout
+					checkout={(args, ctx) =>
+						write.checkout({ machine, branch: draft.branch, ...(team === undefined ? {} : { team }), ...args }, ctx)
+					}
+					machineName={machineName}
+					folder={path}
+					branch={draft.branch}
+					onReady={setTree}
+					onHalted={setHalted}
+					onChange={(found) => {
+						setHalted(false);
+						setMaking(false);
+						setTree(undefined);
+						if (found !== undefined && found !== path) edit({ folder: found });
+					}}
+				/>
+			)}
+			{making && made === undefined && machine && tree && (
 				<MakeSession
 					place={rootId}
 					name={draft.title.slice(0, 120)}
 					machine={machine as MachineId}
-					folder={path}
+					folder={tree.path}
 					onMade={(workspace) => record(sessionOf(workspace))}
-					onRetry={() => setMaking(false)}
+					onRetry={() => {
+						setMaking(false);
+						setTree(undefined);
+					}}
 				/>
 			)}
 			{sending}
 			<div className="flex justify-end gap-2">
-				<Button variant="ghost" disabled={started && action.error === undefined} onClick={onCancel}>{cancel}</Button>
+				<Button variant="ghost" disabled={started && !halted && action.error === undefined} onClick={onCancel}>{cancel}</Button>
 				{made && !message && action.error ? (
 					<Button onClick={() => record(made)}>Try again</Button>
 				) : (
 					<Button disabled={!ready || started || action.pending} onClick={() => setMaking(true)}>
-						{(action.pending || started) && <Busy />}
+						{(action.pending || (started && !halted)) && <Busy />}
 						Launch
 					</Button>
 				)}
@@ -323,6 +367,118 @@ function OnBoard({ root, ...form }: { readonly root: WorkspaceId } & Pick<Parame
 	const row = boards.kind === "ready" ? boards.rows[0] : undefined;
 	const thing = row && idOf(BoardKind, row);
 	return thing ? <LaunchForm rootId={root} thing={thing} cancel="Not now" {...form} /> : null;
+}
+
+/** A worktree that is there. */
+type Ready = Checkout & { readonly path: string };
+
+const DOING: Record<CheckoutStep, string> = {
+	find: "Finding the repository",
+	clone: "Cloning the repository",
+	fetch: "Fetching",
+	add: "Creating the worktree",
+};
+const NEXT: Record<CheckoutStep, CheckoutStep> = { find: "fetch", clone: "fetch", fetch: "add", add: "add" };
+
+/**
+ * The task's worktree on `machine`, a step at a time: find the repository, fetch, make the worktree (or find the
+ * branch's own). Each step shows; a stop says why, with a way on (clone it, try again) and a way back.
+ */
+function MakeCheckout({
+	checkout,
+	machineName,
+	folder,
+	branch,
+	onReady,
+	onHalted,
+	onChange,
+}: {
+	/** One step at `folder`, on the machine and branch the form has. */
+	readonly checkout: (args: { readonly folder: string; readonly step: CheckoutStep }, ctx: Context) => Promise<Checkout>;
+	readonly machineName: string;
+	readonly folder: string;
+	readonly branch: string;
+	readonly onReady: (tree: Ready) => void;
+	/** Whether its steps stopped, saying why. */
+	readonly onHalted: (halted: boolean) => void;
+	/** Back to the form, with the repository's folder if it was found elsewhere. */
+	readonly onChange: (found: string | undefined) => void;
+}) {
+	const [step, setStep] = useState<CheckoutStep>("find");
+	const [attempt, setAttempt] = useState(0);
+	const [repo, setRepo] = useState<string>();
+	const [stop, setStop] = useState<Checkout>();
+	const [ready, setReady] = useState<Ready>();
+	const action = useAction();
+	const ran = useRef("");
+	useEffect(() => {
+		const key = `${step}:${attempt}`;
+		if (ran.current === key) return;
+		ran.current = key;
+		setStop(undefined);
+		void action
+			.overlap((ctx) => checkout({ folder: repo ?? folder, step }, ctx))
+			.then((result) => {
+				if (result.kind !== "done") return;
+				const answer = result.value;
+				if (answer.repo !== undefined) setRepo(answer.repo);
+				if (answer.kind === "ready" && answer.path !== undefined) {
+					const tree = { ...answer, path: answer.path };
+					setReady(tree);
+					onReady(tree);
+				} else if (answer.kind === "next") setStep(NEXT[step]);
+				else setStop(answer);
+			});
+	}, [step, attempt, action, checkout, folder, repo, onReady]);
+	const halted = action.error !== undefined || stop !== undefined;
+	useEffect(() => onHalted(halted), [halted, onHalted]);
+	const again = (next: CheckoutStep = step) => {
+		setStep(next);
+		setAttempt((n) => n + 1);
+	};
+	const back = (
+		<Button size="sm" variant="outline" onClick={() => onChange(stop?.kind === "missing" ? undefined : repo)}>
+			Change it
+		</Button>
+	);
+	const found = repo !== undefined && repo !== folder.replace(/^~/, "") && !repo.endsWith(folder.replace(/^~/, "")) ? repo : undefined;
+	if (ready)
+		return (
+			<p className="text-xs text-muted-foreground">
+				{ready.reused ? "Reusing the worktree" : "Made the worktree"} for {branch} on {machineName}: <span className="font-mono">{ready.path}</span>
+			</p>
+		);
+	const why =
+		action.error ??
+		(stop?.kind === "missing"
+			? `There is no git repository at ${stop.repo ?? folder} on ${machineName}.`
+			: stop?.kind === "main"
+				? `The main checkout at ${stop.repo ?? folder} is on ${branch}, and a task never works there. Switch it to another branch on ${machineName}, then try again.`
+				: stop?.kind === "failed"
+					? `${DOING[step]} failed on ${machineName}: ${stop.detail ?? "git refused"}`
+					: undefined);
+	if (why !== undefined)
+		return (
+			<div className="flex flex-col items-start gap-2">
+				<ErrorLine text={why} />
+				<div className="flex gap-2">
+					{stop?.kind === "missing" && stop.canClone ? (
+						<Button size="sm" onClick={() => again("clone")}>Clone it there</Button>
+					) : stop?.kind !== "missing" ? (
+						<Button size="sm" onClick={() => again()}>Try again</Button>
+					) : null}
+					{back}
+				</div>
+			</div>
+		);
+	return (
+		<div className="flex flex-col gap-1 text-xs text-muted-foreground" role="status">
+			{found && <p>Found the repository at <span className="font-mono">{found}</span>.</p>}
+			<p className="flex items-center gap-2">
+				<Spinner /> {DOING[step]} on {machineName}…
+			</p>
+		</div>
+	);
 }
 
 /** Makes the task's session in `place`; one try, its refusal shown with a way back. */

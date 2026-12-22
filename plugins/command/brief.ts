@@ -21,7 +21,7 @@ export function taskBrief({
 		"",
 		...context,
 		"",
-		`Checkout: Work in a git worktree of this repository on branch ${branch}, from the default remote branch. Reuse one already on that branch. Never edit the main checkout.`,
+		`Checkout: This session starts in its own git worktree of the repository, on branch ${branch}, made at Launch from the default remote branch (or the branch's own worktree, reused). Work there. Never edit the main checkout.`,
 		"Files: Change only the files this task needs. Ask before touching anything outside that scope.",
 		"Screenshots: If this changes rendered UI, take the before shots before the first edit.",
 		"Verification: Run the repository checks relevant to the changed code. Report the exact commands and their results.",

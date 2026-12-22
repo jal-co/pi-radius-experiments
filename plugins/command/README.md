@@ -7,14 +7,22 @@ the **Coordinator**, the chat that runs it ("the Command session" in the code an
   failed, are stuck, are ready for review or have an answer you haven't seen.
 - **Today**: in progress, up next, done since yesterday.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,
-  then makes a session named after the issue and sends it the brief.
+  then makes the task's worktree there and a session in it, named after the issue, and sends it the brief.
 - **Tasks**: every session by repository, then queued fixes and what is stashed or stopped.
 - **Keys** are rex-linear's; `?` lists them, and each row's menu has its own. Not here: Force clean up, Machine, goals and
   delivery batches, and Today's brief and list modes.
 
 The server reads Linear itself (`linear.ts`), every five minutes while the board shows, with the key rex-linear uses: the
-1Password reference in `~/.rex/linear.json`, read with `op` and kept in memory. Pull requests come from `gh`. Clean up runs
-`git worktree remove` on the task's machine, never by force and never on the main checkout (`clean-up.ts`).
+1Password reference in `~/.rex/linear.json`, read with `op` and kept in memory. Pull requests come from `gh`.
+
+**Worktrees** (`checkout.ts`), laid out as Rex lays out its own. Launch runs each step on the machine picked and shows
+it: find the repository, `git fetch`, then `git worktree add` for the task's branch from the default remote branch, in
+`~/.rex/worktrees/<repo>-<first 12 of the main checkout's sha256>/<branch>-<random id>`. A branch with a worktree keeps
+it; one whose main checkout is on it stops, since a task never works there. The folder is remembered per team and
+machine; the config's are read within the home (`~/dev/platform`), and one not on the machine is looked for in `~/dev`,
+`~/code`, `~/src` and `~` by name and origin, or cloned from the address of the checkout on this device. The task keeps
+its worktree, base branch and base commit. Clean up runs `git worktree remove` on the task's machine for the worktree on
+its branch, never by force and never on the main checkout (`clean-up.ts`).
 
 - **The sidebar's sessions** come from [Threads](../threads), by the repository they work in. Command adds a
   task's "Stuck" and "Ready" to them.
@@ -29,7 +37,7 @@ when you launch or decline. For work a task already owns it sends a `follow_up` 
 Who may write the board (`server.ts`): a session's agents only a report on their own session; the issues, and follow-ups to
 tasks launched from Command, only the Command session; launches and the choice of the Command session only people with Editor at Global.
 
-Tests, with Pi Roam's own `node_modules` linked here: `test/e2e.test.ts` (the loop and the refusals, on a real server with
+Tests, with Pi Roam's own `node_modules` linked here: `test/checkout.test.ts` (worktrees made, reused, found, cloned and cleaned up, in real git repositories), `test/e2e.test.ts` (the loop and the refusals, on a real server with
 a scripted model) and `test/launch.browser.test.ts` (both Launch buttons in a browser).
 
 ## Its look

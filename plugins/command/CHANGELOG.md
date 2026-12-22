@@ -1,3 +1,17 @@
+## [Unreleased]
+
+### Added
+
+- Launch makes the task's worktree on the machine picked, as Rex makes its own: it fetches, then checks out the task's
+  branch from the default remote branch in `~/.rex/worktrees/<repo>-<hash>/<branch>-<id>`, or reuses the branch's
+  worktree, and starts the session there. The modal and the dispatch card show each step and why one stopped.
+- A team's repository folder is remembered per machine. The config's folders are read as `~/…`, and a folder that
+  isn't on the machine is looked for there by name and address, or cloned from its address with Clone it there.
+
+### Changed
+
+- The brief tells the agent it starts in its worktree.
+
 ## [0.2.1]
 
 - A request on the board looks the same as in the chat.

@@ -1,7 +1,8 @@
 // The Launch card in a real browser: the owner opens Command's chat, picks the machine and presses Launch; the
 // session is made, the brief arrives, and Command is told. Needs CHROMIUM_BIN and PI_ROAM_BROWSER_TESTS=1.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
@@ -18,7 +19,11 @@ const THEME = fileURLToPath(new URL("../../pierre-theme/", import.meta.url));
 const SHOTS = process.env.COMMAND_SHOTS;
 
 it("launches from the card", { skip: BROWSER_SKIP }, async () => {
-	const folder = await mkdtemp(join(tmpdir(), "command-launch-"));
+	// The repository, and where Launch puts its worktrees.
+	const root = await realpath(await mkdtemp(join(tmpdir(), "command-launch-")));
+	const folder = join(root, "repo");
+	execFileSync("sh", ["-c", `git init -q -b main '${folder}' && git -C '${folder}' -c user.name=a -c user.email=a@b commit -q --allow-empty -m one`]);
+	process.env.COMMAND_WORKTREES = join(root, "worktrees");
 	const page = await openPage(
 		{ plugins: [ROOT, THEME, TEST_MODEL_PROVIDER], as: machineOwner, viewport: DESKTOP, colorScheme: "dark" },
 		context,
@@ -36,7 +41,8 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		);
 		const args = { title: "Fix the login", goal: "Login works again", context: "He said: login is broken", folder };
 		const issue = { id: "ENG-7", title: "Show the empty state", url: "https://linear.app/x/issue/ENG-7", state: "Todo", team: "ENG" };
-		const code = `await tools.jalco__command__board__set_issues(${JSON.stringify({ issues: [issue] })}); return JSON.stringify(await tools.jalco__command__board__dispatch(${JSON.stringify(args)}))`;
+		const other = { ...issue, id: "ENG-8", title: "Fix the footer", url: "https://linear.app/x/issue/ENG-8" };
+		const code = `await tools.jalco__command__board__set_issues(${JSON.stringify({ issues: [issue, other] })}); return JSON.stringify(await tools.jalco__command__board__dispatch(${JSON.stringify(args)}))`;
 		// What launched sessions use, and Command's own.
 		await testModelProvider(t, { workspace: pi, by: owner, script: ["On it.", "On it too."] }, context);
 		const provider = await testModelProvider(
@@ -83,6 +89,10 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		const [task] = now.tasks;
 		assert.equal(task!.folder, folder);
 		assert.equal(task!.title, "Fix the login");
+		// Its own worktree, on its branch, and the session in it.
+		assert.match(task!.worktree!, new RegExp(`^${root}/worktrees/repo-[0-9a-f]{12}/jal-fix-the-login-[0-9a-f]{24}$`));
+		assert.equal(execFileSync("git", ["-C", task!.worktree!, "branch", "--show-current"]).toString().trim(), task!.branch);
+		assert.equal(task!.base, "HEAD");
 		const says = (session: typeof command, text: string) =>
 			client.root(async (ctx) => {
 				const feed = withTicks(await ctx.get(AgentConversation, { session, conversation: ROOT_MAIN }), "read")!;
@@ -115,8 +125,29 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		await says(second.session, "Goal: Resolve ENG-7: Show the empty state");
 		await browser.wait(`location.pathname.includes(${JSON.stringify(second.session)})`);
 		assert.notEqual(task!.session, second.session);
+		assert.notEqual(second.worktree, task!.worktree);
+		assert.equal((await stat(second.worktree!)).isDirectory(), true);
+
+		// A folder with no repository: said, with a way back, and nothing made.
+		await page.open(`/w/${pi}/t/${thing}?app=pi.coding.app`);
+		await browser.wait(`${tab} !== undefined`);
+		await browser.evaluate(`${tab}.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }))`);
+		await browser.wait(`${launch} !== undefined`);
+		await browser.evaluate(`${launch}.click()`);
+		await browser.wait(`${dialog}?.querySelector("[role=radiogroup] [role=radio]") != null`);
+		await browser.evaluate(`${dialog}.querySelector("[role=radiogroup] [role=radio]").click()`);
+		// The folder it remembers for ENG on this machine, changed to one with nothing in it.
+		assert.equal(await browser.evaluate(`document.querySelector("[role=dialog] input[id$=folder]").value`), folder);
+		await browser.evaluate(`(() => { const input = document.querySelector("[role=dialog] input[id$=folder]"); input.focus(); input.select(); })()`);
+		await browser.evaluate(`document.execCommand("insertText", false, ${JSON.stringify(join(root, "none"))})`);
+		await browser.wait(`!${press}.disabled`);
+		await browser.evaluate(`${press}.click()`);
+		await browser.wait(`${dialog}?.textContent.includes("There is no git repository at")`);
+		await browser.wait(`[...${dialog}.querySelectorAll("button")].some((b) => b.textContent.trim() === "Change it")`);
+		if (SHOTS) await browser.screenshot(join(SHOTS, "launch-missing.png"));
 	} finally {
 		await page.close(context);
-		await rm(folder, { recursive: true, force: true });
+		delete process.env.COMMAND_WORKTREES;
+		await rm(root, { recursive: true, force: true });
 	}
 });

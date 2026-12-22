@@ -4,16 +4,52 @@ import { ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer 
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { execFile } from "node:child_process";
+import { homedir } from "node:os";
+import { promisify } from "node:util";
+import { CHECKOUT, checkoutOf, WORKTREES } from "./checkout.ts";
 import { CLEAN_UP, cleanedOf } from "./clean-up.ts";
-import { AllSessions, Board, BoardKind, Dispatch, EMPTY, isLaunched, type Task } from "./contract.ts";
-import { findIssues, myIssues, readConfig } from "./linear.ts";
+import { AllSessions, Board, BoardKind, type Checkout, Dispatch, EMPTY, isLaunched, type Task } from "./contract.ts";
+import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { readPulls } from "./pulls.ts";
 
-/** Versions 2 to 4 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 5 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 4, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 5, schema: Board, empty: EMPTY, migrate });
+
+const run = promisify(execFile);
+
+/** `folder` within this device's home as `~/…`, which names the same folder on every machine. */
+export function homeless(folder: string, home = homedir()): string {
+	return folder === home ? "~" : folder.startsWith(`${home}/`) ? `~/${folder.slice(home.length + 1)}` : folder;
+}
+
+/** The address team `team`'s repository is fetched from, as its checkout on this device has it. */
+async function addressOf(team: string | undefined): Promise<string | undefined> {
+	if (team === undefined) return undefined;
+	const folder = await readConfig().then(({ repositories }) => repositories?.[team], () => undefined);
+	if (folder === undefined) return undefined;
+	try {
+		const { stdout } = await run("git", ["-C", folder.replace(/^~(?=\/|$)/, homedir()), "remote", "get-url", "origin"], {
+			timeout: 10_000,
+			env: { HOME: homedir(), PATH: TOOLS },
+		});
+		const url = stdout.trim();
+		return /^(https:\/\/|ssh:\/\/|git@)[^\s]+$/.test(url) ? url : undefined;
+	} catch {
+		return undefined;
+	}
+}
+
+/** `board` with the folder `task` was launched from as its team's on its machine, one a team and machine. */
+function withFolder(board: Board, task: Task): Board {
+	const { team, machine, folder } = task;
+	if (team === undefined || machine === undefined || folder === undefined) return board;
+	const others = (board.folders ?? []).filter((each) => each.team !== team || each.machine !== machine);
+	return { ...board, folders: [...others, { team, machine, folder }].slice(-200) };
+}
 
 /** Links agents write open from the page: web addresses only. */
 function webLink(url: string): string {
@@ -38,7 +74,7 @@ async function readLinear(): Promise<void> {
 	try {
 		const { repositories = {} } = await readConfig();
 		const { open, finished } = await myIssues();
-		const folders = Object.entries(repositories).map(([team, folder]) => ({ team, folder }));
+		const folders = Object.entries(repositories).map(([team, folder]) => ({ team, folder: homeless(folder) }));
 		latest = { kind: "read", open, finished, folders };
 	} catch (error) {
 		latest = { kind: "failed", why: (error instanceof Error ? error.message : "Linear couldn't be read.").slice(0, 500) };
@@ -82,7 +118,7 @@ export default defineFacet((host, facet) => {
 				},
 				launched: async (task, ctx) => {
 					if (task.pr !== undefined) webLink(task.pr);
-					await stored.update((board) => ({ ...board, tasks: merged(board.tasks, task) }), ctx);
+					await stored.update((board) => withFolder({ ...board, tasks: merged(board.tasks, task) }, task), ctx);
 					return null;
 				},
 				refresh: async ({ force }, ctx) => {
@@ -97,7 +133,9 @@ export default defineFacet((host, facet) => {
 						// What was there stays beside why it couldn't be read again.
 						if (read.kind === "failed") return { ...board, problem: read.why };
 						const { problem: _solved, ...rest } = board;
-						return { ...rest, issues: read.open, finished: read.finished, folders: read.folders, refreshedAt: Date.now() };
+						// The config's folders anew; those launched in stay.
+						const folders = [...read.folders, ...(board.folders ?? []).filter((each) => each.machine !== undefined)].slice(-200);
+						return { ...rest, issues: read.open, finished: read.finished, folders, refreshedAt: Date.now() };
 					}, ctx);
 					return null;
 				},
@@ -151,6 +189,26 @@ export default defineFacet((host, facet) => {
 					if (cleaned.kind === "removed")
 						await stored.update((board) => ({ ...board, tasks: merged(board.tasks, { session, cleaned: true }) }), ctx);
 					return cleaned;
+				},
+				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> => {
+					if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");
+					const on = await reachMachine(things, machines.value, workspace, machine as MachineId, ctx);
+					if (on === undefined) return { kind: "failed", detail: "that machine can't be reached" };
+					const url = step === "find" || step === "clone" ? await addressOf(team) : undefined;
+					let out = "";
+					const ran = await on.env.exec(
+						["sh", "-c", CHECKOUT, "sh", step, folder, branch, process.env.COMMAND_WORKTREES ?? WORKTREES, url ?? ""],
+						{
+							timeout: step === "find" ? 30_000 : 600_000,
+							onOutput: (text, _context, info) => {
+								if (info.stream !== "stderr") out += text;
+							},
+						},
+						ctx,
+					);
+					if (!ran.ok || ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
+					const answer = checkoutOf(out);
+					return answer.kind === "missing" && url !== undefined ? { ...answer, canClone: true } : answer;
 				},
 				setCoordinator: async ({ session }, ctx) => {
 					await stored.update((board) => ({ ...board, coordinator: session }), ctx);
