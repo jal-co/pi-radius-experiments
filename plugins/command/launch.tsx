@@ -29,7 +29,7 @@ import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useEffect, useId, useRef, useState } from "react";
 import { branchOf, issueBrief, taskBrief } from "./brief.ts";
 import {
-	Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, FieldTitle,
+	Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, ErrorLine, Field, FieldGroup, FieldLabel, FieldTitle,
 	Input, RadioGroup, RadioGroupItem, Spinner, Textarea,
 } from "./kit/kit.js";
 import { type Board, type BoardId, BoardKind, type Dispatch, type Issue, type Task } from "./contract.ts";
@@ -40,14 +40,6 @@ const READ_BOARD = ["board"] as const;
 export const IN_CODING = { kind: "app", app: CodingApp } as const;
 
 /** A refusal's words; nothing while there are none. */
-export function ErrorLine({ text }: { readonly text: string | undefined }) {
-	return text ? (
-		<Alert variant="destructive">
-			<AlertDescription>{text}</AlertDescription>
-		</Alert>
-	) : null;
-}
-
 /** A button's spinner while its press runs. */
 export function Busy() {
 	return <Spinner data-icon="inline-start" />;

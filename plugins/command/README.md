@@ -3,7 +3,7 @@
 A command center for Pi Roam, after `rex-linear`. In the coding app's sidebar, **Command** holds two: the **Board** (below) and
 the **Coordinator**, the chat that runs it ("the Command session" in the code and to agents).
 
-- **Inbox**: requests waiting on you in any session, pull requests ready to merge, merged tasks to clean up, and sessions that
+- **Inbox**: requests waiting on you in any session, answered there and then (**Show history** has the past ones), pull requests ready to merge, merged tasks to clean up, and sessions that
   failed, are stuck, are ready for review or have an answer you haven't seen.
 - **Today**: in progress, up next, done since yesterday.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,

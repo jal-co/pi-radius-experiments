@@ -1,3 +1,7 @@
+## [0.2.0]
+
+- The Inbox is the board's: answer a request there, whichever plugin asked, and see those already answered under Show history. The sidebar's own Inbox button goes where the board shows.
+
 ## [0.1.0]
 
 ### Added

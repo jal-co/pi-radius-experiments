@@ -5,12 +5,10 @@
 
 import {
 	idOf,
-	RequestInbox,
-	type RequestInboxPage,
+	type RequestId,
 	type SelectionRow,
 	type SessionId,
 	sessionOf,
-	type Static,
 	uuidv7,
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
@@ -19,11 +17,12 @@ import { type InstructionsId, InstructionsKind } from "@earendil-works/pi-roam/v
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useState } from "react";
+import { Answer, endOf, type Requests, useRequests } from "./answer.tsx";
 import { COORDINATOR_RULES } from "./brief.ts";
 import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Fix, isLaunched, type Issue, type Pull, SCREEN, type Task } from "./contract.ts";
-import { Alert, AlertAction, AlertDescription, Badge, Button, CircleStopIcon, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, PlusIcon, SearchIcon, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
-import { Busy, type Draft, ErrorLine, goalDraft, IN_CODING, issueDraft, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
+import { Alert, AlertAction, AlertDescription, Badge, Button, CircleStopIcon, ErrorLine, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, PlusIcon, SearchIcon, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
+import { Busy, type Draft, goalDraft, IN_CODING, issueDraft, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { type Act, ago, List, type Row, type Section } from "./list.tsx";
 import { Confirm, Doing, Keys, Prompt, type Question } from "./prompts.tsx";
 import { type State, stateOf } from "./state.ts";
@@ -42,7 +41,10 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const hold = useHeld(BoardKind.contract, { workspace: rootId, thing }, READ_BOARD);
 	const root = useWorkspace(rootId, NONE);
 	const sessions = useSelection(AllSessions, { workspace: rootId, ...SCREEN });
-	const inbox = useWaiting();
+	const [past, setPast] = useState(false);
+	const inbox = useRequests(false);
+	const history = useRequests(true, past);
+	const [answering, setAnswering] = useState<{ readonly request: RequestId; readonly href: string | undefined }>();
 	const action = useAction();
 	const links = useLinks();
 	const model = useStartModel(rootId);
@@ -60,6 +62,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const [moves, setMoves] = useState<readonly Move[]>([]);
 	const [said, setSaid] = useState<string>();
 	const [rules, setRules] = useState<WorkspaceId>();
+	const closeAnswer = useCallback(() => setAnswering(undefined), []);
 	const talk = useRef<HTMLInputElement>(null);
 	const searchField = useRef<HTMLInputElement>(null);
 
@@ -286,6 +289,19 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			acts: [...openPr(pr, issue), hide(issue.id)],
 		};
 	};
+	const requestRow = (request: Requests[number]): Row => {
+		const session = request.conversation?.session;
+		const href = session === undefined ? undefined : to(session);
+		return {
+			key: request.request,
+			dot: request.outcome ? "dim" : "red",
+			title: request.description,
+			end: [session === undefined ? undefined : all.find((row) => row.row === session)?.name],
+			facts: request.outcome ? [endOf(request), ago(request.outcome.at)] : [request.why, ago(request.raisedAt)],
+			open: { label: request.outcome ? "read" : "answer", button: request.outcome ? "Read" : "Answer", run: () => setAnswering({ request: request.request, href }) },
+			acts: href === undefined ? [] : [{ key: "o", label: "Open session", run: () => window.location.assign(href) }],
+		};
+	};
 	const fixRow = (fix: Fix): Row => ({
 		key: fix.id,
 		dot: "dim",
@@ -305,21 +321,14 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const inboxSections: Section[] = [
 		{
 			title: "Waiting on you",
-			rows: (inbox.rows ?? []).map((request) => ({
-				key: request.request,
-				dot: "red",
-				title: request.description,
-				end: [request.conversation ? all.find((row) => row.row === request.conversation?.session)?.name : undefined],
-				facts: [request.why, ago(request.raisedAt)],
-				open: { label: "answer", href: to(request.conversation?.session ?? request.workspace) },
-				acts: [],
-			})),
+			rows: (inbox.rows ?? []).map((request) => requestRow(request)),
 		},
 		{ title: "Ready to merge", rows: mergeable.map((row) => taskRow(row, true)) },
 		{ title: "Merged, ready to clean up", rows: merged.map((row) => taskRow(row, true)) },
 		{ title: "Failed", rows: failed.map((row) => taskRow(row, true)) },
 		{ title: "Stuck or ready for review", rows: ready.map((row) => taskRow(row)) },
 		{ title: "New answers", rows: answers.map((row) => taskRow(row, true)) },
+		{ title: "Answered before", rows: past ? (history.rows ?? []).map((request) => requestRow(request)) : [] },
 	];
 
 	const byPriority = [...board.issues].sort((a, b) => (a.priority || 5) - (b.priority || 5) || a.id.localeCompare(b.id, undefined, { numeric: true }));
@@ -361,7 +370,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const seen = (sections: readonly Section[]) => sections.map((section) => ({ ...section, rows: section.rows.filter((row) => !hidden.has(row.key)) }));
 	const hiddenRows = [...new Map(Object.values(every).flatMap((sections) => sections.flatMap(({ rows }) => rows)).filter((row) => hidden.has(row.key)).map((row) => [row.key, row])).values()];
 	const sections = showHidden ? [{ title: "Hidden", rows: hiddenRows }] : seen(every[tab]);
-	const needsYou = seen(inboxSections).reduce((sum, section) => sum + section.rows.length, 0);
+	const needsYou = seen(inboxSections.slice(0, -1)).reduce((sum, section) => sum + section.rows.length, 0);
 
 	const search = (text: string) => {
 		if (text.trim() === "" || write === undefined) return;
@@ -399,8 +408,9 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 					tasks: put.length > 0 ? undefined : "No tasks yet. Press n to start one, or w to queue a fix.",
 					search: found?.status ?? "Search by words, or paste an issue's link or id.",
 				}[tab];
-	const error = action.error ?? inbox.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
-	const moreLabel = tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && put.length > 0 ? (more ? "Hide stopped tasks" : `Show ${put.length} stopped`) : undefined;
+	const error = action.error ?? inbox.error ?? history.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
+	const toggleMore = () => (tab === "inbox" ? setPast(!past) : setMore(!more));
+	const moreLabel = tab === "inbox" ? (past ? "Hide history" : "Show history") : tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && put.length > 0 ? (more ? "Hide stopped tasks" : `Show ${put.length} stopped`) : undefined;
 
 	return (
 		<div data-ui="command" style={{ display: "contents" }}>
@@ -499,7 +509,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 								if (/^[1-4]$/.test(key)) change(TABS[Number(key) - 1]!);
 								else if (key === "c" && command) talk.current?.focus();
 								else if (key === "r") read(true);
-								else if (key === "x") setMore(!more);
+								else if (key === "x") toggleMore();
 								else if (key === "H") setShowHidden(!showHidden);
 								else if (key === "Escape" && showHidden) setShowHidden(false);
 								else if (key === "n" && canWrite) setAsking("task");
@@ -513,7 +523,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 							keys={[["n", "new"], ["/", "search"], ["?", "all keys"]]}
 						>
 							{moreLabel && !showHidden && (
-								<Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setMore(!more)}>{moreLabel}</Button>
+								<Button size="sm" variant="ghost" className="text-muted-foreground" onClick={toggleMore}>{moreLabel}</Button>
 							)}
 							{hiddenRows.length > 0 && !showHidden && (
 								<Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setShowHidden(true)}>{hiddenRows.length} hidden</Button>
@@ -535,6 +545,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 					onClose={() => setLaunching(undefined)}
 				/>
 			)}
+			{answering && <Answer key={answering.request} {...answering} onClose={closeAnswer} />}
 			{asking === "task" && (
 				<Prompt title="New task" placeholder="What should it do?" verb="Continue" onSubmit={(goal) => setLaunching({ draft: goalDraft(goal) })} onClose={() => setAsking(undefined)} />
 			)}
@@ -667,32 +678,6 @@ function Talk({ field, href, onSend }: { readonly field: RefObject<HTMLInputElem
 /** A foldable's status cluster (clock, battery) hangs from the top corner past the title bar, whose area ends before it:
  * the row under the bar keeps that same gap. By touch only: a desktop's window buttons stay in the bar. */
 const CLEAR_CORNER = "pointer-coarse:me-[max(0px,calc(100vw-var(--titlebar-area-x,0px)-var(--titlebar-area-width,100vw)-8px))]";
-
-type Waiting = Static<typeof RequestInboxPage>["rows"];
-
-/** The requests waiting on you, read again each time the inbox says it changed. */
-function useWaiting(): { readonly rows: Waiting | undefined; readonly error: string | undefined } {
-	const hold = useHeld(RequestInbox, {}, ["revision"]);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const revision = held?.data.revision;
-	const { overlap } = useAction(held);
-	const [rows, setRows] = useState<Waiting>();
-	const [error, setError] = useState<string>();
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `revision` is the reason to read again
-	useEffect(() => {
-		if (held === undefined) return;
-		let live = true;
-		void overlap((ctx) => held.plain.actionablePage({ limit: 50 }, ctx)).then((result) => {
-			if (!live) return;
-			setError(result.kind === "failed" ? result.error : undefined);
-			if (result.kind === "done") setRows(result.value.rows);
-		});
-		return () => {
-			live = false;
-		};
-	}, [held, revision, overlap]);
-	return { rows, error: error ?? (hold.kind === "failed" ? hold.error : undefined) };
-}
 
 /** Gives the new Command session its rules as instructions, which stay in its prompt through compaction. */
 function Rules({ workspace, onDone }: { readonly workspace: WorkspaceId; readonly onDone: () => void }) {

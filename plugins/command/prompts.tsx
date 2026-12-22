@@ -1,8 +1,8 @@
 // The board's small dialogs: a line or two of the person's own words, a yes before something is stopped or removed, and
 // every key.
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, Kbd, KbdGroup, Textarea } from "./kit/kit.js";
-import { Busy, ErrorLine } from "./launch.tsx";
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, ErrorLine, Kbd, KbdGroup, Textarea } from "./kit/kit.js";
+import { Busy } from "./launch.tsx";
 
 export function Prompt({
 	title,
@@ -95,7 +95,7 @@ const KEYS: readonly (readonly [string, string])[] = [
 	["l", "Open in Linear"], ["u", "Resume a failed or stashed task"], ["z", "Stash: stop it and put it away, its work as it is"],
 	["d", "Stop a task and archive its chat"], ["D", "Clean up: stop it, remove its worktree, archive its chat"], ["a", "Clean up every merged task"],
 	["h", "Hide the row, or show it again"], ["H", "The hidden rows"], ["n", "New task from a line"], ["w", "Queue a fix, starting nothing"],
-	["/", "Search Linear, or paste an issue's link"], ["c", "Tell the coordinator"], ["x", "Show more: backlog, stopped tasks"], ["r", "Refresh"], ["1 2 3 4", "Tabs"],
+	["/", "Search Linear, or paste an issue's link"], ["c", "Tell the coordinator"], ["x", "Show more: the Inbox's history, the backlog, stopped tasks"], ["r", "Refresh"], ["1 2 3 4", "Tabs"],
 ];
 
 export function Keys({ onClose }: { readonly onClose: () => void }) {

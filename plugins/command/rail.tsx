@@ -1,17 +1,18 @@
 // The sidebar: Command's group at the top, its board and its coordinator; each session led by where it stands.
-import { RequestInbox, type SelectionRow, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import type { SelectionRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { useAction, useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
+import { useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow, CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
+import { useRequests } from "./answer.tsx";
 import { AllSessions, type Board, type BoardId, BoardKind, SCREEN } from "./contract.ts";
 import { Badge, LayoutListIcon, MessageSquareIcon, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./kit/kit.js";
 import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
-import { useShowsElsewhere } from "./shown-elsewhere.ts";
+import { useShowsElsewhere, useShowsInbox } from "./shown-elsewhere.ts";
 import { type State, stateOf } from "./state.ts";
 
 /** Command's two: the board (what waits on you, your issues) and the coordinator (the chat that runs it). */
@@ -19,7 +20,8 @@ function CommandRows({ root, model }: { readonly root: WorkspaceId; readonly mod
 	const links = useLinks();
 	const boards = useThings(root, { kind: BoardKind });
 	const board = boards.kind === "ready" ? boards.rows[0]?.thing : undefined;
-	const waiting = useWaitingOn();
+	const waiting = (useRequests(false).rows ?? []).map((row) => row.conversation?.session as string | undefined);
+	useShowsInbox(board !== undefined);
 	// Selection is told by the row's kind and ids alone (the rail's `isSelected`).
 	const shown = model.state.useSelected({ kind: "thing", workspace: root, thing: board ?? "" } as RailRow);
 	if (board === undefined) return null;
@@ -115,27 +117,6 @@ function useLast<T>(value: T | undefined, loading: boolean): T | undefined {
 		if (!loading) last.current = value;
 	}, [value, loading]);
 	return loading ? last.current : value;
-}
-
-/** The session each request waiting on you is from (`undefined`: from none). */
-function useWaitingOn(): readonly (string | undefined)[] {
-	const hold = useHeld(RequestInbox, {}, ["revision"]);
-	const held = hold.kind === "ready" ? hold.held : undefined;
-	const revision = held?.data.revision;
-	const { overlap } = useAction(held);
-	const [from, setFrom] = useState<readonly (string | undefined)[]>([]);
-	// biome-ignore lint/correctness/useExhaustiveDependencies: `revision` is the reason to read again
-	useEffect(() => {
-		if (held === undefined) return;
-		let live = true;
-		void overlap((ctx) => held.plain.actionablePage({ limit: 50 }, ctx)).then((result) => {
-			if (live && result.kind === "done") setFrom(result.value.rows.map((row) => row.conversation?.session));
-		});
-		return () => {
-			live = false;
-		};
-	}, [held, revision, overlap]);
-	return from;
 }
 
 /** Each state's dot; an idle session keeps the ring. */
