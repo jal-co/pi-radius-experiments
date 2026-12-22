@@ -1064,9 +1064,6 @@
       color: color-mix(in oklab, var(--foreground) 60%, transparent);
     }
   }
-  .text-info {
-    color: var(--info);
-  }
   .text-muted-foreground {
     color: var(--muted-foreground);
   }

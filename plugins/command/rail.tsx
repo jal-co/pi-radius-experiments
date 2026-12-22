@@ -4,6 +4,7 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { useAction, useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow, CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import { AllSessions, type Board, type BoardId, BoardKind, SCREEN } from "./contract.ts";
 import { Badge, LayoutListIcon, MessageSquareIcon, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./kit/kit.js";
@@ -79,7 +80,7 @@ function Coordinator({
 						{waiting.includes(row.row) ? (
 							<span className="text-warning">Needs you</span>
 						) : state === "working" ? (
-							<span className="text-info">Working</span>
+							<span aria-label="Working" className="flex" role="img" title="Working"><WorkingMark working /></span>
 						) : state === "failed" ? (
 							<span className="text-destructive">Failed</span>
 						) : state === "unread" ? (
