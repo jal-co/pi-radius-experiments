@@ -1,3 +1,8 @@
+## [Unreleased]
+
+- Step rows are lines in the shape of a message between agents: an icon, what it did, to what, then the count and the chevron at the end. They stand on the same columns, at the same height and as close to each other.
+- A closed run says how many of its steps failed, or that it waits. It names its files, never the commands of a run of several.
+
 ## [0.3.0]
 
 - The model picker, the thinking level, Attach, Send and Stop are drawn with the kit. The picker searches by any words, groups by provider with the one in use first, and shows each maker's logo.

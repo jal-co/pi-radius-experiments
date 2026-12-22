@@ -218,10 +218,6 @@
   .inline-flex {
     display: inline-flex;
   }
-  .size-3 {
-    width: calc(var(--spacing) * 3);
-    height: calc(var(--spacing) * 3);
-  }
   .size-3\.5 {
     width: calc(var(--spacing) * 3.5);
     height: calc(var(--spacing) * 3.5);
@@ -420,8 +416,8 @@
   .py-px {
     padding-block: 1px;
   }
-  .ps-5 {
-    padding-inline-start: calc(var(--spacing) * 5);
+  .ps-5\.5 {
+    padding-inline-start: calc(var(--spacing) * 5.5);
   }
   .pt-0\.5 {
     padding-top: calc(var(--spacing) * 0.5);

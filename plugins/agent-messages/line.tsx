@@ -32,8 +32,8 @@ export function Line(props: {
 	return (
 		<Collapsible open={open} onOpenChange={onOpen} className={cn("@container text-sm", needs && "rounded-xl border bg-card px-3 py-1")}>
 			<CollapsibleTrigger className={cn("group/line flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md text-start pointer-coarse:min-h-11", PRESS)}>
-				<span aria-hidden className="flex size-3 flex-none items-center justify-center">
-					{sent ? <ArrowUpIcon className="size-3 text-muted-foreground" /> : <span className={cn("size-[7px] rounded-full", DOT[tone])} />}
+				<span aria-hidden className="flex size-3.5 flex-none items-center justify-center">
+					{sent ? <ArrowUpIcon className="size-3.5 text-muted-foreground" /> : <span className={cn("size-[7px] rounded-full", DOT[tone])} />}
 				</span>
 				<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 @lg:flex-nowrap">
 					<span className={cn("flex-none", needs ? "text-warning" : "text-muted-foreground")}>{word}</span>
@@ -43,7 +43,7 @@ export function Line(props: {
 				{end && <span className="flex-none self-start pt-1.5 text-xs leading-5 text-muted-foreground tabular-nums pointer-coarse:pt-3">{end}</span>}
 				<ChevronRightIcon aria-hidden className={cn("size-3.5 flex-none text-muted-foreground transition-[rotate,opacity] duration-150 ease-out", open ? "rotate-90" : "opacity-50 group-hover/line:opacity-100 group-focus-visible/line:opacity-100")} />
 			</CollapsibleTrigger>
-			<CollapsibleContent className="flex flex-col gap-2 pt-0.5 pb-2 ps-5 select-text data-[state=closed]:hidden">{children}</CollapsibleContent>
+			<CollapsibleContent className="flex flex-col gap-2 pt-0.5 pb-2 ps-5.5 select-text data-[state=closed]:hidden">{children}</CollapsibleContent>
 		</Collapsible>
 	);
 }
