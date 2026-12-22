@@ -26,8 +26,9 @@ Plugins for Pi Roam: one folder each under `plugins/`, and the UI kit they share
 - **Screens.** Check a change at 1280, 962×676 (a foldable) and 390 wide. What hover shows needs another way in by touch.
 - **Secrets.** Keep keys in memory on the server, never in a file, a log, an error or the page. Pass values to a shell as
   arguments, never inside its script.
-- **People decide.** Agents may propose a launch; a person's press starts it. Nothing here pushes, merges, forces or
-  removes work without one.
+- **People decide.** Only the Command session's agent may launch a task without a press, for work the person approved in
+  its chat; other agents launch nothing. Nothing here pushes, merges or forces. A worktree goes without a press only
+  once its pull request is merged and nothing in it would be lost.
 - **Nothing private.** No real issue ids, names of customers, hosts or home folders, in code, tests or screenshots.
 
 ## Checking

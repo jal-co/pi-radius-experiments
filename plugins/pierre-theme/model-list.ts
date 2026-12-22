@@ -5,6 +5,8 @@ export type Listed = {
 	readonly key: string;
 	readonly provider: ProviderRows["provider"];
 	readonly providerName: string;
+	/** The provider's own name, whatever people call it here. */
+	readonly providerType: string;
 	readonly model: ProviderRows["models"][number];
 };
 export type Group = { readonly provider: string; readonly name: string; readonly models: readonly Listed[] };
@@ -29,7 +31,7 @@ export function groupsOf(rows: readonly ProviderRows[], current: string | undefi
 			name: row.name,
 			models: [...row.models]
 				.sort((a, b) => a.name.localeCompare(b.name) || a.model.localeCompare(b.model))
-				.map((model) => ({ key: `${row.provider}\n${model.model}`, provider: row.provider, providerName: row.name, model })),
+				.map((model) => ({ key: `${row.provider}\n${model.model}`, provider: row.provider, providerName: row.name, providerType: row.providerName, model })),
 		}))
 		.sort((a, b) => (rank(a.provider) === rank(b.provider) ? 0 : rank(b.provider) - rank(a.provider)));
 }

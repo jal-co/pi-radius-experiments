@@ -2,6 +2,25 @@
 
 ### Added
 
+- Goals, after the Rex coordinator's: an effort of several PRs as fixes in landing order, some waiting on others. The
+  board links each fix to its task and PR, marks it done when it merges, tells Command what became unblocked or got
+  stuck, and finishes the goal. Tasks of one goal ask each other for mechanical things and wait for a PR with `sibling`.
+  The Tasks tab shows each goal as its plan.
+- Follow-ups are kept on the board until their task has them, after the Rex coordinator's outbox: a busy task gets them
+  together once it is free, a settled or stashed one once it is reopened, and a Stop no longer drops them. One that can't
+  be delivered is told to Command once and tried again. Command can take one back with `drop-follow-up`.
+- Command's `launch`: a task you approved in chat starts without a card, never a second one for a branch or issue a task
+  owns.
+- `settle`, asked by Command, leaves a worktree whose commits are on no remote. A merged pull request's own commits count
+  as safe, also when it was squashed and its branch deleted.
+- A pull request sweep every five minutes, after the Rex coordinator's PR watcher: it finds a task's PR by its branch,
+  tells the Command session once when one is ready to merge, merged or closed, and settles a merged task by itself once
+  its agent is idle and its checkout clean and on a remote, saying once why it waits otherwise. The brief tells task
+  agents to watch their own PR with the GitHub plugin.
+- Command's `reopen`, `probe` and `stash` tools, after the Rex coordinator's resume, probe and stash: `reopen` restores
+  a settled or stashed task's chat, makes its worktree again on its branch where it was, and sends it a message;
+  `probe` reads a task's state and its checkout (uncommitted, unpushed, ahead, behind) on its machine; `stash` stops it
+  and archives its chat, its worktree kept.
 - The Command session's `settle` tool: stops a task on the board, removes its worktree (never the main checkout, never by
   force) and archives its chat, as Clean up does; `archiveOnly` archives the chat alone, for work that moved elsewhere.
   Uncommitted work leaves both alone unless `preserve` commits it. Its rules say to settle only when Justin asks.
@@ -20,6 +39,10 @@
 - The board's Clean up runs on the server through the same `settle`.
 - A dispatch's Launch card stands stacked on the composer through Ask's dock while it waits, so the coordinator's words
   don't push it away; several wait their turn.
+
+### Fixed
+
+- Linear reads on a server where `op` signs in with `OP_SERVICE_ACCOUNT_TOKEN`.
 
 ## [0.2.1]
 

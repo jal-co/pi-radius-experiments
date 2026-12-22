@@ -24,6 +24,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [GitHub](plugins/github) | A session's pull request beside its chat: checks, reviews, open threads. Watch it and the agent hears of changes | [Pepijn Senders](https://github.com/PepijnSenders/pi-roam-plugins) |
 | [Roam Secrets](plugins/roam-secrets) | An agent asks for a password or token and uses it without seeing it | [haytham](https://github.com/haytham818/pi-roam-plugins) |
 | [Autocompact](plugins/autocompact) | Summarizes long chats in the background, earlier than Pi does | [andornaut](https://github.com/andornaut/pi-roam-context-autocompact) |
+| [Claude (pool)](plugins/claude-pool) | Several Claude subscriptions as one model provider: sessions take turns, and one whose limit is reached hands the request to the next | [Daniel Griesser](https://github.com/HazAT/pi-roam-plugins) |
 
 [`ui/`](ui) is the shadcn/ui kit they are all drawn with.
 
@@ -37,7 +38,7 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
-# and any of: agent-messages, alerts, threads, github, roam-secrets, autocompact
+# and any of: agent-messages, alerts, threads, github, roam-secrets, autocompact, claude-pool
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach

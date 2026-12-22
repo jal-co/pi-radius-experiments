@@ -68,6 +68,9 @@ export const Task = obj({
 	place: opt(str({ max: 100 })),
 	/** Its checkout was removed. */
 	cleaned: opt(bool()),
+	/** Its pull request's stage as the sweep last told Command, and why a merged one's checkout was kept, as told. */
+	prStage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
+	kept: opt(str({ max: 200 })),
 	/** The worktree it was launched in, and the default remote branch (with its commit) it was made from. */
 	worktree: opt(str({ max: 1000 })),
 	base: opt(str({ max: 200 })),
@@ -78,6 +81,54 @@ export type Task = Static<typeof Task>;
 /** A fix written down for later; it starts nothing. */
 export const Fix = obj({ id: str({ min: 1, max: 60 }), text: str({ min: 1, max: 1000 }), at: int({ min: 0 }) });
 export type Fix = Static<typeof Fix>;
+
+/**
+ * A follow-up Command sent that its task hasn't got yet: kept here, as a Stop drops what waits in a session's own
+ * queue. `batch`: those sent together, under one id, so a retry arrives once. `failed`: why, once Command was told.
+ */
+export const FollowUp = obj({
+	id: str({ min: 1, max: 300 }),
+	session: SessionId,
+	text: str({ min: 1, max: 20_000 }),
+	at: int({ min: 0 }),
+	batch: opt(str({ max: 300 })),
+	failed: opt(str({ max: 300 })),
+});
+export type FollowUp = Static<typeof FollowUp>;
+
+/** One fix of a goal: usually one task and one pull request. The organizer (goals.ts) keeps all but the title. */
+export const GoalFix = obj({
+	id: str({ min: 1, max: 20 }),
+	title: str({ min: 1, max: 300 }),
+	state: oneOf("open", "done", "dropped"),
+	/** The goal's fixes that must land first, by id. */
+	dependsOn: arr(str({ max: 20 }), { max: 30 }),
+	session: opt(SessionId),
+	branch: opt(str({ max: 200 })),
+	issue: opt(str({ max: 40 })),
+	pr: opt(str({ max: 500 })),
+	stage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
+	/** Pull requests its task said it waits for. */
+	waits: opt(arr(str({ max: 500 }), { max: 10 })),
+	/** What needs a decision, and that what it depended on landed, as last told to Command. */
+	flag: opt(str({ max: 300 })),
+	unblocked: opt(bool()),
+	/** The call that added it, so one run again adds nothing. */
+	made: opt(str({ max: 200 })),
+});
+export type GoalFix = Static<typeof GoalFix>;
+
+/** An effort of several fixes, in landing order. */
+export const Goal = obj({
+	id: str({ min: 1, max: 20 }),
+	title: str({ min: 1, max: 200 }),
+	state: oneOf("active", "done", "dropped"),
+	at: int({ min: 0 }),
+	fixes: arr(GoalFix, { max: 30 }),
+	log: opt(arr(obj({ at: int({ min: 0 }), text: str({ max: 300 }) }), { max: 50 })),
+	made: opt(str({ max: 200 })),
+});
+export type Goal = Static<typeof Goal>;
 
 export const Board = obj({
 	issues: arr(Issue, { max: 200 }),
@@ -94,6 +145,11 @@ export const Board = obj({
 	 */
 	folders: opt(arr(obj({ team: str({ max: 40 }), folder: str({ max: 1000 }), machine: opt(str({ max: 200 })) }), { max: 200 })),
 	fixes: opt(arr(Fix, { max: 200 })),
+	/** Follow-ups waiting for their tasks, the oldest first. */
+	outbox: opt(arr(FollowUp, { max: 100 })),
+	goals: opt(arr(Goal, { max: 60 })),
+	/** The next goal's or fix's number. */
+	nextWork: opt(int({ min: 1 })),
 	/** The rows put out of sight, by key. */
 	hidden: opt(arr(str({ max: 100 }), { max: 1000 })),
 });
@@ -106,14 +162,17 @@ export const Pull = obj({
 	title: str(),
 	stage: oneOf("draft", "review", "merge", "merged", "closed"),
 	mergedAt: opt(int({ min: 0 })),
+	/** Its newest commit. */
+	head: opt(str()),
 });
 export type Pull = Static<typeof Pull>;
 
 /**
  * What became of a task's checkout: `removed`; `none` there; `dirty`: it has uncommitted work, so nothing was done;
+ * `unpushed`: it has commits on no remote, so nothing was done (asked by Command, not by a person's Clean up);
  * `main`: the task worked in the main checkout, which is never removed; `failed`, with what git said.
  */
-export const Cleaned = obj({ kind: oneOf("removed", "none", "dirty", "main", "failed"), detail: opt(str()) });
+export const Cleaned = obj({ kind: oneOf("removed", "none", "dirty", "unpushed", "main", "failed"), detail: opt(str()) });
 export type Cleaned = Static<typeof Cleaned>;
 
 /**
@@ -140,12 +199,81 @@ export type CheckoutStep = Static<typeof CheckoutStep>;
  * whether it was told to stop, and whether its chat is archived now (never while its worktree has uncommitted work).
  */
 export const Settled = obj({
-	worktree: oneOf("removed", "none", "dirty", "main", "failed", "kept"),
+	worktree: oneOf("removed", "none", "dirty", "unpushed", "main", "failed", "kept"),
 	detail: opt(str()),
 	stopped: bool(),
 	archived: bool(),
 });
 export type Settled = Static<typeof Settled>;
+
+/** A task as it is now: its session (`state` its mark, or `archived`), and its checkout on its machine. */
+export const Probed = obj({
+	state: oneOf("working", "idle", "needs-you", "failed", "archived", "unknown"),
+	done: bool(),
+	blocked: bool(),
+	stashed: bool(),
+	cleaned: bool(),
+	checkout: obj({
+		repository: bool(),
+		worktree: bool(),
+		branch: opt(bool()),
+		path: opt(str()),
+		head: opt(str()),
+		upstream: opt(str()),
+		dirty: opt(int({ min: 0 })),
+		unpushed: opt(int({ min: 0 })),
+		ahead: opt(int({ min: 0 })),
+		behind: opt(int({ min: 0 })),
+	}),
+	/** Why the checkout couldn't be looked at. */
+	detail: opt(str()),
+});
+export type Probed = Static<typeof Probed>;
+
+/** A follow-up: with its task now, or kept until it can take it (`waiting`: when it is free; `held`: once reopened). */
+export const Followed = obj({ status: oneOf("delivered", "waiting", "held"), detail: opt(str()) });
+export type Followed = Static<typeof Followed>;
+
+/** A task brought back: its chat restored or open already, its worktree there, made again, or why not; the message sent. */
+export const Reopened = obj({
+	restored: bool(),
+	worktree: oneOf("there", "made", "none", "failed"),
+	path: opt(str()),
+	detail: opt(str()),
+	sent: bool(),
+});
+export type Reopened = Static<typeof Reopened>;
+
+/** What Command asks to launch itself, once Justin approved the work. */
+export const LaunchArgs = obj({
+	title: str({ min: 1, max: 120 }),
+	brief: str({ min: 1, max: 20_000 }),
+	branch: str({ min: 1, max: 200 }),
+	issue: opt(str({ max: 40 })),
+	team: opt(str({ max: 40 })),
+	/** A machine's name or id; This device when left out. */
+	machine: opt(str({ max: 200 })),
+	/** The repository's folder on that machine; the team's remembered one when left out. */
+	folder: opt(str({ max: 1000 })),
+	/** The goal's fix it is for, by id. */
+	fix: opt(str({ max: 20 })),
+});
+export type LaunchArgs = Static<typeof LaunchArgs>;
+
+/**
+ * A launch: `launched` (the session, its worktree, whether it was the branch's own), `exists` (a task on the board
+ * already owns that branch or issue: follow it up or reopen it), or `failed` with why (`missing`: no repository there).
+ */
+export const Launched = obj({
+	kind: oneOf("launched", "exists", "failed"),
+	session: opt(SessionId),
+	path: opt(str()),
+	reused: opt(bool()),
+	base: opt(str()),
+	missing: opt(bool()),
+	detail: opt(str()),
+});
+export type Launched = Static<typeof Launched>;
 
 /** What a session says of its own work. */
 export const Report = obj({
@@ -211,6 +339,26 @@ export const BoardKind = commandPlugin.thing("board", {
 		 * Command session's agents.
 		 */
 		settle: method(obj({ session: SessionId, preserve: opt(bool()), archiveOnly: opt(bool()) }), Settled),
+		/**
+		 * Brings a settled or stashed task back: restores its chat, makes its worktree again on its branch where it was if
+		 * it is gone, and sends it `message` (as Command). People, and the Command session's agents.
+		 */
+		reopen: method(obj({ session: SessionId, message: opt(str({ min: 1, max: 20_000 })), call: Call }), Reopened),
+		/**
+		 * Looks at every launched task's pull request (found by its branch when it has none): tells the Command session
+		 * once when one is ready to merge, merged or closed, and settles a merged one whose agent is idle and whose
+		 * checkout is clean and on a remote. Run every few minutes by the server.
+		 */
+		sweep: method(obj({})),
+		/**
+		 * Launches a task as the Launch card does, without a press: its worktree on the machine, a session in it named
+		 * `title`, its brief sent as Command. Once per call, and never a second writer for a branch or issue on the board.
+		 */
+		launch: method(obj({ task: LaunchArgs, call: Call }), Launched),
+		/** A task as it is now, its checkout read on its machine; changes nothing. */
+		probe: method(obj({ session: SessionId }), Probed),
+		/** Puts a task away as the board's Stash does: stops it, archives its chat, keeps its worktree and branch. */
+		stashTask: method(obj({ session: SessionId }), Settled),
 		/** One step towards the worktree for `branch` of the repository at `folder` on `machine` (a machine's thing). */
 		checkout: method(
 			obj({ machine: str({ max: 200 }), folder: str({ min: 1, max: 1000 }), branch: str({ min: 1, max: 200 }), step: CheckoutStep, team: opt(str({ max: 40 })) }),
@@ -218,7 +366,35 @@ export const BoardKind = commandPlugin.thing("board", {
 		),
 		setCoordinator: method(obj({ session: SessionId })),
 		report: method(obj({ report: Report, call: Call })),
-		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call })),
+		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call }), Followed),
+		/** Makes a goal, or changes one (`id`): its title, or its state. */
+		saveGoal: method(obj({ id: opt(str({ max: 20 })), title: opt(str({ min: 1, max: 200 })), state: opt(oneOf("active", "done", "dropped")), call: Call }), Goal),
+		/** Adds a fix to a goal, or changes one (`id`); `position` (from 1) its place in landing order. */
+		saveFix: method(
+			obj({
+				goal: str({ max: 20 }),
+				id: opt(str({ max: 20 })),
+				title: opt(str({ min: 1, max: 300 })),
+				state: opt(oneOf("open", "done", "dropped")),
+				dependsOn: opt(arr(str({ max: 20 }), { max: 30 })),
+				position: opt(int({ min: 1, max: 30 })),
+				session: opt(SessionId),
+				branch: opt(str({ max: 200 })),
+				issue: opt(str({ max: 40 })),
+				pr: opt(str({ max: 500 })),
+				call: Call,
+			}),
+			Goal,
+		),
+		/** A task in a goal: asks a sibling, waits for a pull request, or reads the plan. */
+		sibling: method(
+			obj({ kind: oneOf("ask", "wait", "status"), to: opt(str({ max: 300 })), request: opt(str({ min: 1, max: 4000 })), pr: opt(str({ max: 500 })), call: Call }),
+			obj({ text: str() }),
+		),
+		/** Takes a waiting follow-up back (its `id` in the board's outbox). */
+		dropFollowUp: method(obj({ id: str({ max: 300 }) }), obj({ dropped: bool() })),
+		/** Delivers the waiting follow-ups whose tasks are free. Run every few seconds by the server. */
+		deliver: method(obj({})),
 	},
 	ticks: {
 		read: { label: messages.message("tickRead"), gives: ["board"], atLeast: viewer },
@@ -227,7 +403,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch", "deliver", "dropFollowUp", "saveGoal", "saveFix",
 			],
 			atLeast: editor,
 		},
@@ -235,7 +411,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "settle"],
+			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},

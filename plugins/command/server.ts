@@ -1,33 +1,70 @@
 // The board on the server: one stored value, its writes merged in the store's commit.
 import {
+	BACKGROUND_CONTEXT,
 	type Context,
+	contribute,
 	defineFacet,
+	idOf,
+	ThingsList,
 	forbidden,
 	invalid,
 	type JsonValue,
 	type SessionId,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
-import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
+import { makeWorkspace, ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
+import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { CHECKOUT, checkoutOf, WORKTREES } from "./checkout.ts";
 import { CLEAN_UP, cleanedOf } from "./clean-up.ts";
-import { AllSessions, Board, BoardKind, type Checkout, type Cleaned, Dispatch, EMPTY, isLaunched, type Settled, type Task } from "./contract.ts";
+import { checkoutProbeOf, PROBE } from "./probe.ts";
+import {
+	AllSessions,
+	Board,
+	BoardKind,
+	type Checkout,
+	type Cleaned,
+	Dispatch,
+	EMPTY,
+	type Followed,
+	type FollowUp,
+	type Goal,
+	type GoalFix,
+	isLaunched,
+	type LaunchArgs,
+	type Launched,
+	type Probed,
+	type Reopened,
+	type Settled,
+	type Task,
+} from "./contract.ts";
+import { dependencyProblem, goalBrief, isClosed, organize, planOf } from "./goals.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
-import { readPulls } from "./pulls.ts";
+import { PULL } from "./linear.ts";
+import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 
-/** Versions 2 to 5 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 8 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 5, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 8, schema: Board, empty: EMPTY, migrate });
+
+/** How often the server sweeps the tasks' pull requests. */
+const SWEEP_EVERY = 5 * 60_000;
+/** How often it looks whether a task with waiting follow-ups is free. */
+const DELIVER_EVERY = 10_000;
+
+/** The origin of the repository at `$1` on its machine. */
+const ORIGIN = `case "$1" in "~/"*) r="$HOME/\${1#??}";; *) r=$1;; esac
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+git -C "$r" remote get-url origin 2>/dev/null; exit 0`;
 
 const run = promisify(execFile);
 
@@ -79,6 +116,12 @@ type Read =
 	| { readonly kind: "read"; readonly open: Board["issues"]; readonly finished: Board["issues"]; readonly folders: NonNullable<Board["folders"]> }
 	| { readonly kind: "failed"; readonly why: string };
 let latest: Read | undefined;
+/** Launches one after another, whoever asks, so two at once can't both find a branch free. */
+let launching: Promise<unknown> = Promise.resolve();
+/** One sweep at a time, whoever asks. */
+let sweeping: Promise<void> | undefined;
+/** Deliveries one after another, whoever asks, so none is sent twice. */
+let delivering: Promise<unknown> = Promise.resolve();
 
 async function readLinear(): Promise<void> {
 	try {
@@ -94,6 +137,39 @@ async function readLinear(): Promise<void> {
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [Dispatch]);
 	serveSelections(host, [AllSessions]);
+	// The pull requests' sweep and the follow-ups' delivery, while the server runs, as the server.
+	contribute(host, commandPlugin.id("sweeper"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const run = (what: "sweep" | "deliver") =>
+			void runtime.value.host
+				.root(async (root) => {
+					const pi = await (await root.get(Things, {})).pi({}, root);
+					const list = await root.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
+					let thing;
+					try {
+						const row = (await until(list.list, () => true, root)).rows[0];
+						thing = row && idOf(BoardKind, row);
+					} finally {
+						list.release();
+					}
+					if (thing === undefined) return;
+					const board = await root.get(BoardKind.contract, { workspace: pi, thing });
+					try {
+						await withTicks(board, "write")?.[what]({}, root);
+					} finally {
+						board.release();
+					}
+				}, BACKGROUND_CONTEXT)
+				.catch(() => {});
+		self.open(
+			async () => setInterval(() => run("sweep"), Number(process.env.COMMAND_SWEEP_MS) || SWEEP_EVERY),
+			(timer) => clearInterval(timer),
+		);
+		self.open(
+			async () => setInterval(() => run("deliver"), DELIVER_EVERY),
+			(timer) => clearInterval(timer),
+		);
+	});
 	thingServer(host, BoardKind, {
 		values: [Stored],
 		implement: ({ thing, workspace, self, caller }) => {
@@ -114,8 +190,327 @@ export default defineFacet((host, facet) => {
 						),
 					ctx,
 				);
+			type Ctx = Parameters<typeof stored.update>[1];
+			/** Refuses all but people and the Command session's agents, and the Command session itself as `session`. */
+			const asCommand = (session: SessionId, what: string): Task => {
+				const board = boardNow();
+				if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
+					throw forbidden(`command: only people and the Command session ${what}`);
+				if (session === board.coordinator) throw invalid("args", `the Command session doesn't ${what} itself`);
+				const task = board.tasks.find((each) => each.session === session);
+				if (task === undefined) throw invalid("args", `no task on the board works in session ${session}`);
+				return task;
+			};
+			/** Runs `script` with `args` on `task`'s machine; its standard output, or why not. */
+			const onMachine = async (
+				task: Task,
+				script: string,
+				args: readonly string[],
+				timeout: number,
+				ctx: Ctx,
+			): Promise<{ readonly ok: true; readonly out: string } | { readonly ok: false; readonly detail: string }> => {
+				if (task.machine === undefined) return { ok: false, detail: "it has no machine" };
+				const machine = task.machine as MachineId;
+				// An archived session's place may give nothing any more: then as the Pi reaches the machine.
+				const on =
+					(await reachMachine(things, machines.value, task.session as string as WorkspaceId, machine, ctx).catch(() => undefined)) ??
+					(await reachMachine(things, machines.value, workspace, machine, ctx));
+				if (on === undefined) return { ok: false, detail: "its machine can't be reached" };
+				let out = "";
+				const ran = await on.env.exec(
+					["sh", "-c", script, "sh", ...args],
+					{
+						timeout,
+						onOutput: (text, _context, info) => {
+							if (info.stream !== "stderr") out += text;
+						},
+					},
+					ctx,
+				);
+				return ran.ok && ran.value.exitCode === 0 ? { ok: true, out } : { ok: false, detail: "the command failed" };
+			};
+			/** Stops `session`'s main conversation's run, if one runs; whether it could be told. */
+			const stopSession = (session: SessionId, ctx: Ctx) =>
+				runtime.value.host.root(async (root) => {
+					const conversation = withTicks(await root.get(AgentConversation, { session, conversation: ROOT_MAIN }), "stop");
+					if (conversation === undefined) return false;
+					await conversation.abort(root);
+					return true;
+				}, ctx);
+			/** Archives `session` in its place (`archived: false`: restores it in `place`); the place, when known. */
+			const archiveSession = (session: SessionId, archived: boolean, place: string | undefined, ctx: Ctx) =>
+				runtime.value.host.root(async (root) => {
+					const at = session as string as WorkspaceId;
+					// An archived session gives nothing: its place is the board's.
+					const own = await root.get(Workspace, { workspace: at }).catch((error: unknown) => {
+						if ((error as { code?: string }).code === "forbidden") return undefined;
+						throw error;
+					});
+					let parent = place as WorkspaceId | undefined;
+					if (own !== undefined) {
+						try {
+							parent = own.info.value.parent ?? undefined;
+						} finally {
+							own.release();
+						}
+						// Open already: nothing to restore.
+						if (!archived) return { place: parent, changed: false };
+					} else if (archived) return { place: parent, changed: false };
+					if (parent === undefined) throw invalid("args", `session ${session} has no place on the board to ${archived ? "archive" : "restore"} it in`);
+					const above = await root.get(Workspace, { workspace: parent });
+					try {
+						await withTicks(above, "move")!.archiveWorkspace({ workspace: at, archived }, root);
+					} finally {
+						above.release();
+					}
+					return { place: parent, changed: true };
+				}, ctx);
+			/** `session`'s mark as the World holds it: archived, what runs, waits on a person or failed. */
+			const markOfSession = async (session: SessionId, ctx: Ctx): Promise<Probed["state"]> => {
+				const at = session as string as WorkspaceId;
+				const [archived] = await things.archivedOf({ workspaces: [at] }, ctx);
+				if (archived?.archived) return "archived";
+				const [facts] = await things.factsOf({ rows: [at] }, ctx);
+				return facts === undefined ? "unknown" : facts.attention === "none" ? "idle" : facts.attention;
+			};
+			/** Leave a worktree with commits on no remote, but for those in `safe`. */
+			type Pushed = { readonly safe?: string | undefined };
+			/** Settles `task` as Clean up does: stop it, then its worktree, then its chat (not while work would be lost). */
+			const settleTask = async (task: Task, preserve: boolean, archiveOnly: boolean, ctx: Ctx, pushed?: Pushed): Promise<Settled> => {
+				const session = task.session;
+				// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
+				const stopped = await stopSession(session, ctx);
+				const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
+					? { kind: "kept" }
+					: isLaunched(task)
+						? await removeCheckout(task, preserve, ctx, pushed)
+						: { kind: "none" };
+				const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
+				if (cleaned.kind === "dirty" || cleaned.kind === "unpushed" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
+				const { place } = await archiveSession(session, true, task.place, ctx);
+				// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
+				await stored.update((now) => {
+					const tasks = now.tasks.map((each) => {
+						if (each.session !== session) return each;
+						const { stashed: _was, ...kept } = each;
+						return kept;
+					});
+					return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
+				}, ctx);
+				return { ...worktree, stopped, archived: true };
+			};
+			/** Tells the Command session `text` as the plugin, once by `id`. */
+			const notify = async (text: string, id: string, ctx: Ctx) => {
+				const to = boardNow().coordinator;
+				if (to === null) return;
+				await runtime.value.host.root(
+					async (root) =>
+						(await root.get(SessionControl, { session: to })).send(
+							{ text, author: { kind: "plugin", plugin: commandPlugin.name, name: "Command board" }, requestId: id, whenBusy: "followUp" },
+							root,
+						),
+					ctx,
+				);
+			};
+			/** Keeps `text` for `session` in the outbox, once by `id`. */
+			const post = (session: SessionId, text: string, id: string, ctx: Ctx) =>
+				stored.update((now) => {
+					const outbox = now.outbox ?? [];
+					if (outbox.some((each) => each.id === id)) return now;
+					if (outbox.length >= 50) throw invalid("args", "50 follow-ups wait already: reopen their tasks or drop some first");
+					return { ...now, outbox: [...outbox, { id, session, text, at: Date.now() }] };
+				}, ctx);
+			/** Delivers what waits for `session` if it is free, together; where it stands then. */
+			const deliverTo = (session: SessionId, ctx: Ctx): Promise<Followed> => {
+				const next = delivering.then(async (): Promise<Followed> => {
+					const waiting = (boardNow().outbox ?? []).filter((each) => each.session === session);
+					if (waiting.length === 0) return { status: "delivered" };
+					const from = boardNow().coordinator;
+					if (from === null) return { status: "held", detail: "there is no Command session to send it" };
+					const state = await markOfSession(session, ctx);
+					if (state === "archived") return { status: "held", detail: "the task is settled or stashed: reopen it and it gets this" };
+					if (state === "working") return { status: "waiting", detail: "the task is working: it gets this once it is done" };
+					if (state === "needs-you") return { status: "waiting", detail: "the task waits on Justin's answer: it gets this after" };
+					// Those of a try that didn't finish first, under its id: that session may have them already.
+					const batch = waiting.find((each) => each.batch !== undefined)?.batch ?? waiting[0]!.id;
+					const started = waiting.some((each) => each.batch !== undefined);
+					const items = started ? waiting.filter((each) => each.batch === batch) : waiting;
+					const ids = new Set(items.map((each) => each.id));
+					const put = (change: (each: FollowUp) => FollowUp) =>
+						stored.update((now) => ({ ...now, outbox: (now.outbox ?? []).map((each) => (ids.has(each.id) ? change(each) : each)) }), ctx);
+					if (!started) await put((each) => ({ ...each, batch }));
+					try {
+						const text = items.map((each) => each.text).join("\n\n");
+						// To Command itself: the board's own words.
+						if (session === from) await notify(text, batch.slice(0, 200), ctx);
+						else await tell(session, from, "Command", text, batch.slice(0, 200), ctx);
+					} catch (error) {
+						const why = (error instanceof Error ? error.message : "it couldn't be reached").slice(0, 300);
+						// Told once; it stays and goes out once the task can take it.
+						if (session !== from && items.some((each) => each.failed === undefined)) {
+							const task = boardNow().tasks.find((each) => each.session === session);
+							await put((each) => ({ ...each, failed: why }));
+							await notify(
+								`Follow-up not delivered: ${task?.title ?? "a task"} (session ${session}). ${why}. ${items.length === 1 ? "It is" : `${items.length} are`} kept and tried again by itself; don't send it again. Probe the task. Follow-ups: ${[...ids].join(", ")}`,
+								`command-undelivered:${batch}`.slice(0, 200),
+								ctx,
+							).catch(() => {});
+						}
+						return { status: "waiting", detail: why };
+					}
+					await stored.update(
+						(now) => ({
+							...now,
+							outbox: (now.outbox ?? []).filter((each) => !ids.has(each.id)),
+							tasks: now.tasks.some((each) => each.session === session) ? merged(now.tasks, { session, done: false, blocked: false }) : now.tasks,
+						}),
+						ctx,
+					);
+					// Any behind a try that hadn't finished wait for the task to be free again.
+					return items.length === waiting.length ? { status: "delivered" } : { status: "waiting", detail: "earlier follow-ups went first" };
+				});
+				delivering = next.catch(() => {});
+				return next;
+			};
+			/** Brings the goals up to their tasks and pull requests; what it says goes out with the follow-ups. */
+			const organizeGoals = async (ctx: Ctx): Promise<void> => {
+				const open = (boardNow().goals ?? []).filter((goal) => goal.state === "active").flatMap((goal) => goal.fixes.filter((fix) => !isClosed(fix)));
+				if (!boardNow().goals?.some((goal) => goal.state === "active")) return;
+				const owned = new Set(open.map((fix) => fix.session));
+				const urls = [...open.flatMap((fix) => [fix.pr, ...(fix.waits ?? [])]), ...boardNow().tasks.filter((task) => owned.has(task.session)).map((task) => task.pr)];
+				const pulls = new Map((await readPulls(urls.filter((url) => url !== undefined))).map((pull) => [pull.url, pull]));
+				const sessions: Map<string, { state: Probed["state"]; touchedAt?: number }> = new Map();
+				for (const session of owned) {
+					if (session === undefined) continue;
+					const state = await markOfSession(session, ctx);
+					const [facts] = state === "archived" ? [] : await things.factsOf({ rows: [session as string as WorkspaceId] }, ctx);
+					sessions.set(session, { state, ...(facts === undefined ? {} : { touchedAt: facts.touchedAt }) });
+				}
+				const now = Date.now();
+				await stored.update((board) => organize(board, { pulls, sessions, now }), ctx);
+			};
+			/** Refuses all but people and the Command session's agents. */
+			const planners = () => {
+				if (caller.kind === "agent" ? caller.session !== boardNow().coordinator : caller.kind !== "person")
+					throw forbidden("command: only people and the Command session plan goals");
+			};
+			/** The active goal and its fix `id`. */
+			const fixNamed = (id: string): { readonly goal: Goal; readonly fix: GoalFix } => {
+				for (const goal of boardNow().goals ?? []) {
+					const fix = goal.fixes.find((each) => each.id === id);
+					if (fix !== undefined && goal.state === "active") return { goal, fix };
+				}
+				throw invalid("args", `no active goal has a fix ${id}`);
+			};
+			/** Why a merged task's checkout can't settle by itself now; none when it can. */
+			const keptBecause = async (task: Task, safe: string | undefined, ctx: Ctx): Promise<string | undefined> => {
+				const state = await markOfSession(task.session, ctx);
+				if (state === "working" || state === "needs-you") return state === "working" ? "its agent is working" : "it waits on you";
+				if (boardNow().outbox?.some((each) => each.session === task.session)) return "a follow-up waits for it";
+				if (task.branch === undefined) return "it has no branch";
+				const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? "", safe ?? ""], 30_000, ctx);
+				if (!ran.ok) return ran.detail;
+				const seen = checkoutProbeOf(ran.out);
+				if (!seen.worktree) return undefined;
+				if (ran.out.split("\n").includes(`repo=${seen.path}`)) return "it works in the main checkout";
+				if ((seen.dirty ?? 0) > 0) return `${seen.dirty} uncommitted ${seen.dirty === 1 ? "file" : "files"}`;
+				if ((seen.unpushed ?? 0) > 0) return `${seen.unpushed} ${seen.unpushed === 1 ? "commit" : "commits"} on no remote`;
+				return undefined;
+			};
+			const sweepPulls = (ctx: Ctx): Promise<void> =>
+				(sweeping ??= (async () => {
+					const live = boardNow().tasks.filter((task) => isLaunched(task) && task.cleaned !== true && task.session !== boardNow().coordinator);
+					// A task without a pull request: the newest of its branch, found from its repository's origin.
+					for (const task of live.filter((each) => each.pr === undefined && each.branch !== undefined).slice(0, 20)) {
+						const origin = await onMachine(task, ORIGIN, [task.folder ?? ""], 15_000, ctx).catch(() => undefined);
+						const slug = origin?.ok ? slugOf(origin.out) : undefined;
+						const pr = slug === undefined ? undefined : await pullOfBranch(slug, task.branch!);
+						if (pr !== undefined) await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, pr }) }), ctx);
+					}
+					const tasks = boardNow().tasks.filter((task) => isLaunched(task) && task.cleaned !== true && task.pr !== undefined);
+					const pulls = new Map((await readPulls(tasks.map((task) => task.pr!))).map((pull) => [pull.url, pull]));
+					for (const task of tasks) {
+						const pull = pulls.get(task.pr!);
+						if (pull === undefined) continue;
+						const name = task.title ?? task.issue ?? "A task";
+						if (pull.stage !== task.prStage) {
+							await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, prStage: pull.stage }) }), ctx);
+							const line =
+								pull.stage === "merge"
+									? `PR ready to merge: ${name} (session ${task.session}), ${pull.url}. Approved, mergeable and green; merging is Justin's.`
+									: pull.stage === "closed"
+										? `PR closed without merging: ${name} (session ${task.session}), ${pull.url}.`
+										: undefined;
+							if (line !== undefined) await notify(line, `command-pr:${task.session}:${pull.stage}`, ctx);
+						}
+						if (pull.stage !== "merged") continue;
+						// Merged: it settles by itself once nothing would be lost; told once per reason it is kept.
+						const why = await keptBecause(task, pull.head, ctx);
+						if (why === undefined) {
+							const settled = await settleTask(task, false, false, ctx, { safe: pull.head });
+							const done = settled.archived && (settled.worktree === "removed" || settled.worktree === "none");
+							const line = done
+								? `PR merged: ${name} (session ${task.session}), ${pull.url}. Cleaned up: ${settled.worktree === "removed" ? "its worktree removed, " : ""}its chat archived; the branch stays.`
+								: `PR merged: ${name} (session ${task.session}), ${pull.url}. Not cleaned up: ${settled.detail ?? settled.worktree}.`;
+							if (done || task.kept !== line) {
+								await notify(line, `command-merged:${task.session}:${done ? "done" : settled.worktree}`, ctx);
+								if (!done) await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, kept: line.slice(0, 200) }) }), ctx);
+							}
+						} else if (task.kept !== why) {
+							await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, kept: why.slice(0, 200) }) }), ctx);
+							await notify(
+								`PR merged: ${name} (session ${task.session}), ${pull.url}. Kept for now: ${why}. It cleans up by itself once that changes; settle it only if Justin asks.`,
+								`command-kept:${task.session}:${why}`,
+								ctx,
+							);
+						}
+					}
+					await organizeGoals(ctx);
+				})().finally(() => {
+					sweeping = undefined;
+				}));
+			/** One step towards a worktree for `branch` of the repository at `folder` on `machine`. */
+			const checkoutStep = async (
+				machine: string,
+				folder: string,
+				branch: string,
+				step: "find" | "fetch" | "add" | "clone",
+				team: string | undefined,
+				ctx: Ctx,
+			): Promise<Checkout> => {
+				if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");
+				const on = await reachMachine(things, machines.value, workspace, machine as MachineId, ctx);
+				if (on === undefined) return { kind: "failed", detail: "that machine can't be reached" };
+				const url = step === "find" || step === "clone" ? await addressOf(team) : undefined;
+				let out = "";
+				const ran = await on.env.exec(
+					["sh", "-c", CHECKOUT, "sh", step, folder, branch, process.env.COMMAND_WORKTREES ?? WORKTREES, url ?? ""],
+					{
+						timeout: step === "find" ? 30_000 : 600_000,
+						onOutput: (text, _context, info) => {
+							if (info.stream !== "stderr") out += text;
+						},
+					},
+					ctx,
+				);
+				if (!ran.ok || ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
+				const answer = checkoutOf(out);
+				return answer.kind === "missing" && url !== undefined ? { ...answer, canClone: true } : answer;
+			};
+			/** The machine named `name` (or with that id) where the board is; This device's when left out. */
+			const machineNamed = (name: string | undefined, ctx: Ctx): Promise<string | undefined> =>
+				runtime.value.host.root(async (root) => {
+					const list = await root.get(ThingsList, { workspace, kind: Machine.name, from: "" });
+					try {
+						const { rows } = await until(list.list, () => true, root);
+						const wanted = (name ?? "This device").toLowerCase();
+						return rows.find((row) => row.thing === name || row.name.toLowerCase() === wanted)?.thing;
+					} finally {
+						list.release();
+					}
+				}, ctx);
 			/** Clean up's worktree step for `task`, on its machine. */
-			const removeCheckout = async (task: Task, preserve: boolean, ctx: Parameters<typeof stored.update>[1]): Promise<Cleaned> => {
+			const removeCheckout = async (task: Task, preserve: boolean, ctx: Ctx, pushed?: Pushed): Promise<Cleaned> => {
 				const session = task.session;
 				if (task.machine === undefined || task.branch === undefined) return { kind: "none" };
 				const machine = task.machine as MachineId;
@@ -126,7 +521,7 @@ export default defineFacet((host, facet) => {
 				if (on === undefined) return { kind: "failed", detail: "its machine can't be reached" };
 				let out = "";
 				const ran = await on.env.exec(
-					["sh", "-c", CLEAN_UP, "sh", task.folder ?? "", task.branch, preserve ? "1" : "0"],
+					["sh", "-c", CLEAN_UP, "sh", task.folder ?? "", task.branch, preserve ? "1" : "0", pushed ? "1" : "0", pushed?.safe ?? ""],
 					{
 						timeout: 60_000,
 						onOutput: (text, _context, info) => {
@@ -139,6 +534,98 @@ export default defineFacet((host, facet) => {
 				if (cleaned.kind === "removed")
 					await stored.update((board) => ({ ...board, tasks: merged(board.tasks, { session, cleaned: true }) }), ctx);
 				return cleaned;
+			};
+			const launchTask = async ({ task: asked, call }: { readonly task: LaunchArgs; readonly call: string }, ctx: Ctx): Promise<Launched> => {
+				const board = boardNow();
+				if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
+					throw forbidden("command: only people and the Command session launch tasks");
+				const request = `launch:${call}`;
+				// The same call again (a retry, a reload): its launch, never a second one.
+				const again = board.tasks.find((each) => each.request === request);
+				// With its goal's plan, for a goal's fix.
+				const planned = asked.fix === undefined ? undefined : fixNamed(asked.fix);
+				if (planned !== undefined && isClosed(planned.fix)) throw invalid("args", `fix ${planned.fix.id} is ${planned.fix.state}: open it again first`);
+				const brief = planned === undefined ? asked.brief : `${asked.brief}\n\n${goalBrief(planned.goal, planned.fix)}`;
+				if (again !== undefined) {
+					// Its id makes the brief arrive once, also when the first try stopped before sending it.
+					if (board.coordinator !== null) await tell(again.session, board.coordinator, "Command", brief, `command-launch:${request}`, ctx);
+					return { kind: "launched", session: again.session, ...(again.worktree ? { path: again.worktree } : {}) };
+				}
+				const machine = await machineNamed(asked.machine, ctx);
+				if (machine === undefined) return { kind: "failed", detail: `no machine named ${asked.machine ?? "This device"} here` };
+				const remembered =
+					asked.team === undefined
+						? undefined
+						: (board.folders?.findLast((each) => each.team === asked.team && each.machine === machine)?.folder ??
+							board.folders?.find((each) => each.team === asked.team && each.machine === undefined)?.folder);
+				const folder = (asked.folder ?? remembered)?.trim().replace(/\/+$/, "");
+				if (folder === undefined || folder === "") return { kind: "failed", detail: "no repository folder: give one" };
+				// One writer: a task on the board that owns the branch or the issue gets the work instead.
+				const busy = planned?.fix.session === undefined ? undefined : board.tasks.find((each) => each.session === planned.fix.session);
+				if (busy !== undefined) return { kind: "exists", session: busy.session, detail: `${busy.title ?? "a task"} owns fix ${planned!.fix.id}` };
+				const nameOf = (path: string) => path.replace(/\/+$/, "").split("/").at(-1);
+				const owner = board.tasks.find(
+					(each) => isLaunched(each) && ((each.branch === asked.branch && nameOf(each.folder!) === nameOf(folder)) || (each.cleaned !== true && asked.issue !== undefined && each.issue === asked.issue)),
+				);
+				if (owner !== undefined)
+					return { kind: "exists", session: owner.session, detail: `${owner.title ?? "a task"} owns ${owner.branch === asked.branch ? asked.branch : asked.issue}` };
+				// As the card: find the repository, fetch, make the worktree (or take the branch's own).
+				let step: Checkout = await checkoutStep(machine, folder, asked.branch, "find", asked.team, ctx);
+				if (step.kind === "next") step = await checkoutStep(machine, step.repo ?? folder, asked.branch, "fetch", asked.team, ctx);
+				if (step.kind === "next") step = await checkoutStep(machine, step.repo ?? folder, asked.branch, "add", asked.team, ctx);
+				if (step.kind !== "ready" || step.path === undefined) {
+					const why =
+						step.kind === "missing"
+							? `no git repository at ${step.repo ?? folder} on that machine${step.canClone ? " (Justin can clone it from the Launch card)" : ""}`
+							: step.kind === "main"
+								? `the main checkout at ${step.repo ?? folder} is on ${asked.branch}`
+								: (step.detail ?? "the worktree couldn't be made");
+					return { kind: "failed", detail: why, ...(step.kind === "missing" ? { missing: true } : {}) };
+				}
+				const path = step.path;
+				// Where the Command session is, as a launch from its card puts it.
+				const place = await runtime.value.host.root(async (root) => {
+					const own = await root.get(Workspace, { workspace: (boardNow().coordinator ?? "") as string as WorkspaceId }).catch(() => undefined);
+					try {
+						return own?.info.value.parent ?? workspace;
+					} finally {
+						own?.release();
+					}
+				}, ctx);
+				const made = await makeWorkspace(
+					things,
+					SessionWorkspace,
+					{
+						workspace: place,
+						name: asked.title,
+						input: { location: { kind: "folder", location: { machine: machine as MachineId, folder: path } } },
+						by: { kind: "plugin", plugin: commandPlugin.name, name: "Command" },
+					},
+					ctx,
+				);
+				const session = made.workspace as string as SessionId;
+				const task: Task = {
+					session,
+					title: asked.title.slice(0, 200),
+					folder: step.repo ?? folder,
+					branch: asked.branch,
+					machine,
+					worktree: path,
+					request,
+					...(step.base === undefined ? {} : { base: step.base }),
+					...(step.sha === undefined ? {} : { baseSha: step.sha }),
+					...(asked.issue === undefined ? {} : { issue: asked.issue }),
+					...(asked.team === undefined ? {} : { team: asked.team }),
+				};
+				await stored.update((now) => {
+					const next = withFolder({ ...now, tasks: merged(now.tasks, task) }, task);
+					if (planned === undefined) return next;
+					const own = (fix: GoalFix): GoalFix => (fix.id === planned.fix.id ? { ...fix, session, branch: asked.branch, ...(asked.issue === undefined ? {} : { issue: asked.issue }) } : fix);
+					return { ...next, goals: (next.goals ?? []).map((goal) => (goal.id === planned.goal.id ? { ...goal, fixes: goal.fixes.map(own) } : goal)) };
+				}, ctx);
+				const from = boardNow().coordinator;
+				if (from !== null) await tell(session, from, "Command", brief, `command-launch:${request}`, ctx);
+				return { kind: "launched", session, path, ...(step.reused ? { reused: true } : {}), ...(step.base ? { base: step.base } : {}) };
 			};
 			return {
 				board: () => stored.value,
@@ -205,78 +692,91 @@ export default defineFacet((host, facet) => {
 					if (task === undefined || !isLaunched(task)) throw invalid("args", "only a task launched from the board has a checkout to clean up");
 					return removeCheckout(task, preserve, ctx);
 				},
-				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> => {
-					const board = boardNow();
-					if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
-						throw forbidden("command: only people and the Command session settle tasks");
-					if (session === board.coordinator) throw invalid("args", "the Command session doesn't settle itself");
-					const task = board.tasks.find((each) => each.session === session);
-					if (task === undefined) throw invalid("args", `no task on the board works in session ${session}`);
-					// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
-					const stopped = await runtime.value.host.root(async (root) => {
-						const conversation = withTicks(await root.get(AgentConversation, { session, conversation: ROOT_MAIN }), "stop");
-						if (conversation === undefined) return false;
-						await conversation.abort(root);
-						return true;
-					}, ctx);
-					const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
-						? { kind: "kept" }
-						: isLaunched(task)
-							? await removeCheckout(task, preserve, ctx)
-							: { kind: "none" };
-					const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
-					if (cleaned.kind === "dirty" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
-					// An archived session gives nothing any more: archived already, in the place the board has for it.
-					const place = await runtime.value.host.root(async (root) => {
-						const own = await root.get(Workspace, { workspace: session as string as WorkspaceId }).catch((error: unknown) => {
-							if ((error as { code?: string }).code === "forbidden") return undefined;
-							throw error;
-						});
-						if (own === undefined) return task.place;
-						try {
-							const { parent } = own.info.value;
-							if (parent === null) throw invalid("args", `session ${session} has no place to archive it in`);
-							const above = await root.get(Workspace, { workspace: parent });
-							try {
-								await withTicks(above, "move")!.archiveWorkspace({ workspace: session as string as WorkspaceId, archived: true }, root);
-							} finally {
-								above.release();
-							}
-							return parent;
-						} finally {
-							own.release();
+				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> =>
+					settleTask(
+						asCommand(session, "settle tasks"),
+						preserve,
+						archiveOnly,
+						ctx,
+						// Agents leave unpushed commits' worktrees alone, as Rex does; a person was told the branch keeps them.
+						caller.kind === "agent" && !preserve ? {} : undefined,
+					),
+				sweep: async (_args, ctx) => {
+					await sweepPulls(ctx);
+					return null;
+				},
+				stashTask: async ({ session }, ctx): Promise<Settled> => {
+					const task = asCommand(session, "stash tasks");
+					const stopped = await stopSession(session, ctx);
+					const { place } = await archiveSession(session, true, task.place, ctx);
+					await stored.update(
+						(now) => ({ ...now, tasks: merged(now.tasks, { session, stashed: Date.now(), ...(place === undefined ? {} : { place }) }) }),
+						ctx,
+					);
+					return { worktree: "kept", stopped, archived: true };
+				},
+				probe: async ({ session }, ctx): Promise<Probed> => {
+					const task = asCommand(session, "probe tasks");
+					const flags = { done: task.done === true, blocked: task.blocked === true, stashed: task.stashed !== undefined, cleaned: task.cleaned === true };
+					const state = await markOfSession(session, ctx);
+					if (!isLaunched(task) || task.branch === undefined)
+						return { state, ...flags, checkout: { repository: false, worktree: false }, detail: "it wasn't launched from the board" };
+					const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? ""], 30_000, ctx);
+					return ran.ok
+						? { state, ...flags, checkout: checkoutProbeOf(ran.out) }
+						: { state, ...flags, checkout: { repository: false, worktree: false }, detail: ran.detail };
+				},
+				reopen: async ({ session, message, call }, ctx): Promise<Reopened> => {
+					const task = asCommand(session, "reopen tasks");
+					// Its worktree first, where the session works: there, or made again on its branch at the same path.
+					let worktree: Reopened["worktree"] = "none";
+					let path: string | undefined;
+					let detail: string | undefined;
+					if (isLaunched(task) && task.branch !== undefined && task.folder !== undefined) {
+						const looked = await onMachine(task, PROBE, [task.folder, task.branch, task.worktree ?? ""], 30_000, ctx);
+						const seen = looked.ok ? checkoutProbeOf(looked.out) : undefined;
+						if (seen?.worktree) {
+							worktree = "there";
+							path = seen.path;
+						} else if (seen?.repository && task.worktree !== undefined) {
+							const made = await onMachine(
+								task,
+								CHECKOUT,
+								["add", task.folder, task.branch, process.env.COMMAND_WORKTREES ?? WORKTREES, "", task.worktree],
+								600_000,
+								ctx,
+							);
+							const answer = made.ok ? checkoutOf(made.out) : { kind: "failed" as const, detail: made.detail };
+							worktree = answer.kind === "ready" ? "made" : "failed";
+							path = answer.kind === "ready" ? answer.path : undefined;
+							detail = answer.kind === "ready" ? undefined : (answer.detail ?? answer.kind);
+						} else {
+							worktree = "failed";
+							detail = looked.ok ? "its repository isn't on its machine" : looked.detail;
 						}
-					}, ctx);
-					// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
+					}
+					const { changed } = await archiveSession(session, false, task.place, ctx);
 					await stored.update((now) => {
 						const tasks = now.tasks.map((each) => {
 							if (each.session !== session) return each;
-							const { stashed: _was, ...kept } = each;
-							return kept;
+							const { stashed: _s, cleaned: _c, ...kept } = each;
+							return { ...kept, done: false, blocked: false, ...(path === undefined ? {} : { worktree: path }) };
 						});
-						return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
+						return { ...now, tasks };
 					}, ctx);
-					return { ...worktree, stopped, archived: true };
+					const from = boardNow().coordinator;
+					// With what waited for it while it was away, in order.
+					if (message !== undefined && from !== null) await post(session, message, `command-reopen:${from}:${call}`, ctx);
+					const waited = boardNow().outbox?.some((each) => each.session === session) === true;
+					const sent = waited && (await deliverTo(session, ctx)).status === "delivered";
+					return { restored: changed, worktree, ...(path ? { path } : {}), ...(detail ? { detail } : {}), sent };
 				},
-				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> => {
-					if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");
-					const on = await reachMachine(things, machines.value, workspace, machine as MachineId, ctx);
-					if (on === undefined) return { kind: "failed", detail: "that machine can't be reached" };
-					const url = step === "find" || step === "clone" ? await addressOf(team) : undefined;
-					let out = "";
-					const ran = await on.env.exec(
-						["sh", "-c", CHECKOUT, "sh", step, folder, branch, process.env.COMMAND_WORKTREES ?? WORKTREES, url ?? ""],
-						{
-							timeout: step === "find" ? 30_000 : 600_000,
-							onOutput: (text, _context, info) => {
-								if (info.stream !== "stderr") out += text;
-							},
-						},
-						ctx,
-					);
-					if (!ran.ok || ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
-					const answer = checkoutOf(out);
-					return answer.kind === "missing" && url !== undefined ? { ...answer, canClone: true } : answer;
+				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> =>
+					checkoutStep(machine, folder, branch, step, team, ctx),
+				launch: (args, ctx): Promise<Launched> => {
+					const next = launching.then(() => launchTask(args, ctx));
+					launching = next.catch(() => {});
+					return next;
 				},
 				setCoordinator: async ({ session }, ctx) => {
 					await stored.update((board) => ({ ...board, coordinator: session }), ctx);
@@ -311,19 +811,126 @@ export default defineFacet((host, facet) => {
 					}
 					return null;
 				},
-				followUp: async ({ session, message, call }, ctx) => {
-					let own = false;
-					let found = false;
-					await stored.update((board) => {
-						own = caller.kind === "agent" && caller.session === board.coordinator;
-						const task = board.tasks.find((each) => each.session === session);
-						found = task !== undefined && isLaunched(task);
-						if (!own || !found) return board;
-						return { ...board, tasks: merged(board.tasks, { session, done: false, blocked: false }) };
+				followUp: async ({ session, message, call }, ctx): Promise<Followed> => {
+					const board = boardNow();
+					if (caller.kind !== "agent" || caller.session !== board.coordinator) throw forbidden("command: only the Command session sends follow-ups");
+					const task = board.tasks.find((each) => each.session === session);
+					if (task === undefined || !isLaunched(task)) throw invalid("args", `no task launched from Command works in session ${session}`);
+					await post(session, message, `command-follow-up:${caller.session}:${call}`, ctx);
+					return deliverTo(session, ctx);
+				},
+				saveGoal: async ({ id, title, state, call }, ctx): Promise<Goal> => {
+					planners();
+					let saved: Goal | undefined;
+					await stored.update((now) => {
+						const goals = now.goals ?? [];
+						const before = goals.find((goal) => (id === undefined ? goal.made === call : goal.id === id));
+						if (id !== undefined && before === undefined) throw invalid("args", `there is no goal ${id}`);
+						if (before !== undefined) {
+							saved = { ...before, ...(title === undefined ? {} : { title }), ...(state === undefined ? {} : { state }) };
+							return { ...now, goals: goals.map((goal) => (goal === before ? saved! : goal)) };
+						}
+						if (title === undefined) throw invalid("args", "a goal needs a title");
+						const number = now.nextWork ?? 1;
+						saved = { id: `g${number}`, title, state: state ?? "active", at: Date.now(), fixes: [], made: call };
+						// The oldest finished one makes room.
+						const old = goals.length >= 60 ? goals.find((goal) => goal.state !== "active") : undefined;
+						if (goals.length >= 60 && old === undefined) throw invalid("args", "60 goals are active already: finish or drop some first");
+						return { ...now, goals: [...goals.filter((goal) => goal !== old), saved], nextWork: number + 1 };
 					}, ctx);
-					if (!own || caller.kind !== "agent") throw forbidden("command: only the Command session sends follow-ups");
-					if (!found) throw invalid("args", `no task launched from Command works in session ${session}`);
-					await tell(session, caller.session, "Command", message, `command-follow-up:${caller.session}:${call}`, ctx);
+					// Read again: what the update made holds parts of the board that are over with it.
+					return boardNow().goals!.find((goal) => goal.id === saved!.id)!;
+				},
+				saveFix: async ({ goal: at, id, title, position, call, ...changes }, ctx): Promise<Goal> => {
+					planners();
+					if (changes.pr !== undefined && !PULL.test(changes.pr)) throw invalid("args", "pr is a GitHub pull request's link");
+					if (changes.session !== undefined && !boardNow().tasks.some((task) => task.session === changes.session)) throw invalid("args", `no task on the board works in session ${changes.session}`);
+					let saved: Goal | undefined;
+					await stored.update((now) => {
+						const goal = now.goals?.find((each) => each.id === at);
+						if (goal === undefined) throw invalid("args", `there is no goal ${at}`);
+						const before = goal.fixes.find((fix) => (id === undefined ? fix.made === call : fix.id === id));
+						if (id !== undefined && before === undefined) throw invalid("args", `goal ${at} has no fix ${id}`);
+						if (before === undefined && title === undefined) throw invalid("args", "a fix needs a title");
+						if (before === undefined && goal.fixes.length >= 30) throw invalid("args", "a goal has at most 30 fixes");
+						const number = now.nextWork ?? 1;
+						const base: GoalFix = before ?? { id: `w${number}`, title: title!, state: "open", dependsOn: [], made: call };
+						// Another pull request starts without the last one's stage.
+						const { stage, ...unstaged } = base;
+						const fix: GoalFix = {
+							...(changes.pr !== undefined && changes.pr !== base.pr ? unstaged : { ...unstaged, ...(stage === undefined ? {} : { stage }) }),
+							...(title === undefined ? {} : { title }),
+							...changes,
+						};
+						const others = goal.fixes.filter((each) => each !== before);
+						const place = position !== undefined ? position - 1 : before === undefined ? others.length : goal.fixes.indexOf(before);
+						const fixes = [...others.slice(0, place), fix, ...others.slice(place)];
+						const problem = dependencyProblem(fixes);
+						if (problem !== undefined) throw invalid("args", problem);
+						// Work added or reopened wakes a finished goal.
+						saved = { ...goal, fixes, ...(goal.state === "done" && fix.state === "open" ? { state: "active" as const } : {}) };
+						return { ...now, goals: now.goals!.map((each) => (each === goal ? saved! : each)), ...(before === undefined ? { nextWork: number + 1 } : {}) };
+					}, ctx);
+					// What this closes may unblock others at once.
+					if (changes.state !== undefined) await organizeGoals(ctx);
+					return boardNow().goals!.find((goal) => goal.id === at)!;
+				},
+				sibling: async ({ kind, to, request, pr, call }, ctx) => {
+					if (caller.kind !== "agent") throw forbidden("command: a session's agents reach their own goal's tasks");
+					const mine = (boardNow().goals ?? []).filter((goal) => goal.state === "active" && goal.fixes.some((fix) => fix.session === caller.session));
+					if (mine.length === 0) throw invalid("args", "this session isn't a task of an active goal, so it has no siblings");
+					if (kind === "status") return { text: mine.map(planOf).join("\n\n") };
+					if (kind === "ask") {
+						if (to === undefined || request === undefined) throw invalid("args", "ask needs `to` and `request`");
+						const wanted = to.trim().toLowerCase();
+						const found = mine.flatMap((goal) => goal.fixes.map((fix) => ({ goal, fix }))).filter(({ fix }) => [fix.id, fix.title.toLowerCase(), fix.session].includes(wanted));
+						const target = found.find(({ fix }) => fix.session !== undefined && fix.session !== caller.session);
+						if (target === undefined) throw invalid("args", found.length > 0 ? `${to} has no task of its own to ask` : `no sibling ${to} in your goal: name a fix by its id, as status lists them`);
+						const from = target.goal.fixes.find((fix) => fix.session === caller.session)!;
+						const session = target.fix.session!;
+						await post(
+							session,
+							`Request from sibling fix ${from.id} (${from.title}), goal ${target.goal.id}:\n${request}\n\nDo it if it is mechanical and within your brief; it doesn't authorize a push, a PR or a merge Justin hasn't. Answer with jalco__command__board__sibling, kind ask, to ${from.id}. If it needs a judgment call, ask Justin here.`,
+							`command-sibling:${caller.session}:${call}`,
+							ctx,
+						);
+						const { status, detail } = await deliverTo(session, ctx);
+						// Only Command can reopen it.
+						if (status === "held")
+							await notify(
+								`Goals: ${from.id} (${from.title}) asked ${target.fix.id} (${target.fix.title}, session ${session}) for something, but that task is settled or stashed. The request is kept: reopen it to deliver it.`,
+								`command-held:${caller.session}:${call}`,
+								ctx,
+							);
+						return { text: status === "delivered" ? `Delivered to ${target.fix.id}. Its answer arrives here by itself.` : `Kept for ${target.fix.id}: ${detail}. Its answer arrives here by itself; don't ask again.` };
+					}
+					if (pr === undefined || !PULL.test(pr)) throw invalid("args", "wait needs `pr`, a GitHub pull request's link");
+					const [pull] = await readPulls([pr]);
+					if (pull?.stage === "merged") return { text: `${pr} has landed already: carry on.` };
+					if (pull?.stage === "closed") return { text: `${pr} was closed without merging. Decide what that means for your work.` };
+					let open = true;
+					await stored.update((now) => {
+						const goals = (now.goals ?? []).map((goal) => {
+							const fix = goal.state === "active" ? goal.fixes.findLast((each) => each.session === caller.session && !isClosed(each)) : undefined;
+							if (fix === undefined) return goal;
+							const waits = [...(fix.waits ?? []).filter((each) => each !== pr), pr].slice(-10);
+							return { ...goal, fixes: goal.fixes.map((each) => (each === fix ? { ...fix, waits } : each)) };
+						});
+						open = goals.some((goal) => goal.fixes.some((fix) => fix.session === caller.session && fix.waits?.includes(pr)));
+						return { ...now, goals };
+					}, ctx);
+					if (!open) throw invalid("args", "your fix is closed already, so nothing waits");
+					return { text: `Noted. Finish what you can and stop: you are told here when ${pr} lands.` };
+				},
+				dropFollowUp: async ({ id }, ctx) => {
+					if (caller.kind === "agent" && caller.session !== boardNow().coordinator) throw forbidden("command: only the Command session drops follow-ups");
+					const dropped = boardNow().outbox?.some((each) => each.id === id) === true;
+					if (dropped) await stored.update((now) => ({ ...now, outbox: (now.outbox ?? []).filter((each) => each.id !== id) }), ctx);
+					return { dropped };
+				},
+				deliver: async (_args, ctx) => {
+					// One task's trouble doesn't keep the others' waiting.
+					for (const session of new Set((boardNow().outbox ?? []).map((each) => each.session))) await deliverTo(session, ctx).catch(() => {});
 					return null;
 				},
 			};

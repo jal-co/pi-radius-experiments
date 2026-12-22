@@ -5,8 +5,10 @@ import {
 	bool,
 	defineFacet,
 	idOf,
+	int,
 	invalid,
 	obj,
+	oneOf,
 	opt,
 	SessionId,
 	sessionOf,
@@ -23,7 +25,7 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
-import { Board, BoardKind, Dispatch, Issue, Report, Settled } from "./contract.ts";
+import { Board, BoardKind, Dispatch, Followed, Goal, Issue, Launched, Probed, Reopened, Report, Settled } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -85,19 +87,109 @@ export default defineFacet((_host, self) => {
 				},
 			}),
 			defineTool({
+				name: "launch",
+				description:
+					"Command session only: launches a task Justin approved (his \"do it\", or a paste nothing owns), without a " +
+					"card: its worktree on `machine` (This device when left out) from the repository at `folder` (the team's " +
+					"remembered one when left out), a session in it named `title`, and its brief, made from `goal` and `context` " +
+					"(quote him; acceptance; links) as dispatch makes it. `branch` jal/<slug> by default, `issue` and `team` " +
+					"when it has a Linear issue, `fix` when it is a goal's fix (its agent gets the plan). Answers `kind`: launched (with `session` and `path`), exists (a task already " +
+					"owns that branch or issue: follow it up or reopen it instead) or failed with `detail`.",
+				parameters: obj({
+					title: str({ min: 1, max: 120 }),
+					goal: str({ min: 1, max: 1000 }),
+					context: str({ min: 1, max: 14_000 }),
+					branch: opt(str({ min: 1, max: 200 })),
+					issue: opt(str({ max: 40 })),
+					team: opt(str({ max: 40 })),
+					fix: opt(str({ max: 20 })),
+					machine: opt(str({ max: 200 })),
+					folder: opt(str({ max: 1000 })),
+				}),
+				structuredOutputSchema: Launched,
+				execute: async ({ title, goal, context: about, branch, ...known }, api, context) => {
+					const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40).replace(/-$/, "");
+					const on = branch ?? `jal/${slug || "task"}`;
+					const task = { title, branch: on, brief: taskBrief({ goal, context: [about], branch: on }), ...known };
+					return answered(
+						await chord(async (ctx) => (await opened(here, "use", ctx)).board.launch({ task, call: String(api.taskId) }, ctx), context),
+					);
+				},
+			}),
+			defineTool({
 				name: "follow-up",
 				description:
 					"Command session only: sends the person's follow-up to the task that owns the work (`session` from read's " +
-					"tasks, one launched from Command). It arrives after the task's current run. Quote the person's words.",
+					"tasks, one launched from Command). Quote the person's words. Send it at once, once: a busy task's are kept on " +
+					"the board (`outbox` in read) and delivered together when it is free. Answers `status`: delivered, waiting " +
+					"(until it is free) or held (settled or stashed: reopen it), with `detail`.",
 				parameters: obj({ session: SessionId, message: str({ min: 1, max: 20_000 }) }),
-				structuredOutputSchema: obj({}),
-				execute: async ({ session, message }, api, context) => {
-					await chord(
-						async (ctx) => (await opened(here, "use", ctx)).board.followUp({ session, message, call: String(api.taskId) }, ctx),
-						context,
-					);
-					return answered({});
-				},
+				structuredOutputSchema: Followed,
+				execute: async ({ session, message }, api, context) =>
+					answered(
+						await chord(
+							async (ctx) => (await opened(here, "use", ctx)).board.followUp({ session, message, call: String(api.taskId) }, ctx),
+							context,
+						),
+					),
+			}),
+			defineTool({
+				name: "drop-follow-up",
+				description: "Command session only: takes back a follow-up that still waits (`id` from read's `outbox`), when Justin changes his mind.",
+				parameters: obj({ id: str({ max: 300 }) }),
+				structuredOutputSchema: obj({ dropped: bool() }),
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.dropFollowUp(args, ctx), context)),
+			}),
+			defineTool({
+				name: "goal",
+				description:
+					"Command session only: makes a goal, for work of several PRs, or changes one (`id`): its `title`, or its " +
+					"`state` (dropped when Justin gives it up). Starts nothing. Answers the goal; add its fixes with goal-fix.",
+				parameters: obj({ id: opt(str({ max: 20 })), title: opt(str({ min: 1, max: 200 })), state: opt(oneOf("active", "done", "dropped")) }),
+				structuredOutputSchema: Goal,
+				execute: async (args, api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.saveGoal({ ...args, call: String(api.taskId) }, ctx), context)),
+			}),
+			defineTool({
+				name: "goal-fix",
+				description:
+					"Command session only: adds a fix to `goal`, or changes one (`id`). A fix is usually one task and one PR. The " +
+					"fixes stand in landing order (`position`, from 1; last when left out); `dependsOn` lists the ids of those that " +
+					"must land first and replaces the list. Link work that exists by `session`, `branch`, `issue` or `pr`. `state` " +
+					"done only for a fix that lands without a PR: a merged PR marks its fix done by itself. Starts nothing.",
+				parameters: obj({
+					goal: str({ max: 20 }),
+					id: opt(str({ max: 20 })),
+					title: opt(str({ min: 1, max: 300 })),
+					state: opt(oneOf("open", "done", "dropped")),
+					dependsOn: opt(arr(str({ max: 20 }), { max: 30 })),
+					position: opt(int({ min: 1, max: 30 })),
+					session: opt(SessionId),
+					branch: opt(str({ max: 200 })),
+					issue: opt(str({ max: 40 })),
+					pr: opt(str({ max: 500 })),
+				}),
+				structuredOutputSchema: Goal,
+				execute: async (args, api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.saveFix({ ...args, call: String(api.taskId) }, ctx), context)),
+			}),
+			defineTool({
+				name: "sibling",
+				description:
+					"For a task in a goal: reaches the goal's other tasks without Justin. `kind` ask sends `request`, something " +
+					"mechanical, to the fix `to` (its id, as status lists it); the answer arrives here by itself. wait records that " +
+					"your work waits for `pr` to land: stop then, you are told when it does. status gives the plan with each PR's " +
+					"state and what waits on what. Questions of judgment go to Justin instead.",
+				parameters: obj({
+					kind: oneOf("ask", "wait", "status"),
+					to: opt(str({ max: 300 })),
+					request: opt(str({ min: 1, max: 4000 })),
+					pr: opt(str({ max: 500 })),
+				}),
+				structuredOutputSchema: obj({ text: str() }),
+				execute: async (args, api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.sibling({ ...args, call: String(api.taskId) }, ctx), context)),
 			}),
 			defineTool({
 				name: "settle",
@@ -105,13 +197,58 @@ export default defineFacet((_host, self) => {
 					"Command session only: settles a task on the board (`session` from read's tasks) as the board's Clean up " +
 					"does: stops it, removes its worktree (never the main checkout, never by force) and archives its chat. " +
 					"`archiveOnly` keeps the worktree and archives the chat alone, for work that moved elsewhere. `preserve` " +
-					"commits uncommitted work first; only when Justin says so. Uncommitted work without it leaves the worktree " +
-					"and the chat as they are. Answers `worktree` (removed, none, dirty, main, failed, kept), `detail`, " +
+					"commits uncommitted work first; only when Justin says so. Uncommitted work, or commits on no remote, without it leaves the worktree " +
+					"and the chat as they are. Answers `worktree` (removed, none, dirty, unpushed, main, failed, kept), `detail`, " +
 					"`stopped` and `archived`. Only when Justin asks for it.",
 				parameters: obj({ session: SessionId, archiveOnly: opt(bool()), preserve: opt(bool()) }),
 				structuredOutputSchema: Settled,
 				execute: async (args, _api, context) =>
 					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.settle(args, ctx), context)),
+			}),
+			defineTool({
+				name: "reopen",
+				description:
+					"Command session only: brings back a task on the board that was settled or stashed (`session` from read's " +
+					"tasks): restores its chat, makes its worktree again on its branch, where it was, when it was removed, and " +
+					"sends it `message` (quote Justin) once it is back. Use it instead of dispatching again for work a settled " +
+					"task owns. Answers `restored` (false: it was open already), `worktree` (there, made, none, failed), " +
+					"`path`, `detail` and `sent`.",
+				parameters: obj({ session: SessionId, message: opt(str({ min: 1, max: 20_000 })) }),
+				structuredOutputSchema: Reopened,
+				execute: async ({ session, message }, api, context) =>
+					answered(
+						await chord(
+							async (ctx) =>
+								(await opened(here, "use", ctx)).board.reopen(
+									{ session, call: String(api.taskId), ...(message === undefined ? {} : { message }) },
+									ctx,
+								),
+							context,
+						),
+					),
+			}),
+			defineTool({
+				name: "probe",
+				description:
+					"Command session only: a task as it is now (`session` from read's tasks), read live: `state` (working, idle, " +
+					"needs-you, failed, archived, unknown), its board flags, and its checkout on its machine (worktree there, " +
+					"its path, head, uncommitted files `dirty`, commits on no remote `unpushed`, ahead and behind its upstream). " +
+					"Changes nothing. Use it before saying a task crashed, is done, or is safe to settle.",
+				parameters: obj({ session: SessionId }),
+				structuredOutputSchema: Probed,
+				replay: "safe",
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.probe(args, ctx), context)),
+			}),
+			defineTool({
+				name: "stash",
+				description:
+					"Command session only: puts a task away when Justin asks to stash it: stops it and archives its chat, and " +
+					"keeps its branch, worktree and uncommitted work as they are. reopen brings it back.",
+				parameters: obj({ session: SessionId }),
+				structuredOutputSchema: Settled,
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.stashTask(args, ctx), context)),
 			}),
 			defineTool({
 				name: "set-issues",

@@ -2,6 +2,7 @@
 
 - Step rows are lines in the shape of a message between agents: an icon, what it did, to what, then the count and the chevron at the end. They stand on the same columns, at the same height and as close to each other.
 - A closed run says how many of its steps failed, or that it waits. It names its files, never the commands of a run of several.
+- Models of Claude (pool) show its bloom in the picker and the composer, so they are told from Anthropic's.
 
 ## [0.3.0]
 
