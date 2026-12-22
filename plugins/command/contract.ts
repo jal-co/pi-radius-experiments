@@ -68,6 +68,8 @@ export const Task = obj({
 	place: opt(str({ max: 100 })),
 	/** Its checkout was removed. */
 	cleaned: opt(bool()),
+	/** Its run failed: when this stage began, why, and what was done. Gone once it works or is stopped. */
+	failed: opt(obj({ at: int({ min: 0 }), why: str({ max: 300 }), stage: oneOf("waiting", "restarted", "running", "told"), again: opt(bool()) })),
 	/** When it was settled last: its chat archived. */
 	settledAt: opt(int({ min: 0 })),
 	/** A person confirmed its teardown then: it goes once its agent is idle. */

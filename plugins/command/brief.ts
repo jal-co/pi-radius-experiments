@@ -64,6 +64,7 @@ When Justin gives you work, or pastes a message, review note or request
 
 When a task reports
 - Its report arrives as a message from that session. Tell Justin what matters once, in one line. Don't repeat it, and don't start new work because of it.
+- "Task failed" comes from the board: tell Justin which and why, in one line. Its passing model errors restart once by themselves; don't restart a failed one yourself, nor one he stopped, unless he asks.
 - Stuck, or asking something only Justin can decide: say which session needs him. Don't answer for him.
 - A report is the task's own claim: don't present checks as passed unless it says it ran them.
 - "Task cleaned up" or "Task only stopped" comes after Justin confirmed it in that task: tell him the outcome and what its report leaves open, in one or two lines. Don't settle it again.

@@ -2,6 +2,9 @@
 
 ### Added
 
+- A task whose model error passes by itself is restarted once; any other failure, or a second one, is told to Command.
+  A task you stopped is never restarted.
+- A launch asks a machine that didn't answer again, and finishes a worktree a dropped connection left half made.
 - The page says which tasks are ready or stuck, so the Threads plugin can put them first in the sidebar.
 - A task cleans itself up when you ask it to, after the Rex coordinator's teardown: you confirm on a card in its chat,
   Command gets its final report, and work that isn't committed and pushed keeps the worktree and the chat.

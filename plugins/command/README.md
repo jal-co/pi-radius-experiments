@@ -64,6 +64,13 @@ ten seconds), settles it as Command would: uncommitted or unpushed work keeps th
 comes first calls it off. Command gets the outcome and the report. `history` (`history.ts`) searches the board's last
 500 tasks, settled ones too; `reopen` brings one back.
 
+**Recovery** (`recovery.ts`). Pi Roam keeps a session's run through a restart, so the board only looks after runs that
+failed. Every ten seconds it reads each launched task's run. A model error that passes by itself (busy, a lost
+connection) gets one restart after a minute; a second failure, any other error, and one from while Pi was closed are told
+to Command once and wait for you. A run you stopped is no failure: it is never restarted. A launch asks a machine that
+didn't answer again for about half a minute, and finishes a worktree that a dropped connection left half made, unless
+something in it differs from its branch.
+
 Who may write the board (`server.ts`): a session's agents only a report on their own session; the issues, follow-ups to
 tasks launched from Command and settling a task on the board, only the Command session (people settle too); `launch` people and the Command session; the choice of the Command session only people with Editor at Global.
 

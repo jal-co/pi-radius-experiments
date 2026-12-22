@@ -567,6 +567,18 @@ it("tears a task down once a person confirms it there, keeps work that isn't saf
 	assert.equal((await board()).tasks.find((each) => each.session === dirty)?.closing, undefined);
 });
 
+it("asks a machine that doesn't answer again, then says so", async () => {
+	process.env.COMMAND_AGAIN_MS = "50";
+	try {
+		const at = Date.now();
+		const answer = await onBoard((board, ctx) => board.checkout({ machine: uuidv7(), folder: "/repo", branch: "jal/x", step: "fetch" }, ctx));
+		assert.deepEqual(answer, { kind: "failed", detail: "that machine can't be reached" });
+		assert.ok(Date.now() - at >= 200, "four more tries");
+	} finally {
+		delete process.env.COMMAND_AGAIN_MS;
+	}
+});
+
 it("keeps a merged task that got more work, waits on a person, or was reopened", async () => {
 	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
 	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
@@ -641,6 +653,53 @@ it("keeps a merged task that got more work, waits on a person, or was reopened",
 	}
 });
 
+it("restarts a task once after a passing model error, tells other failures, and leaves a stopped one", async () => {
+	process.env.COMMAND_RECOVER_MS = "1";
+	try {
+		// A scripted call that isn't JSON fails the model's turn with these words.
+		const failing = (words: string) => `${callAnswer("codemode", {}).replace(/ .*$/s, "")} ${words}`;
+		const passing = await session("Passing", [failing("overloaded")]);
+		const broken = await session("Broken", [failing("nonsense")]);
+		const stopped = await session("Stopped", [calling("teardown", { report: "Done." }), "Hm."]);
+		const command = await session("Command", ["Heard.", "Heard.", "Heard.", "Heard."]);
+		await onBoard(async (board, ctx) => {
+			await board.setCoordinator({ session: command }, ctx);
+			for (const [session, title] of [[passing, "Passing"], [broken, "Broken"], [stopped, "Stopped"]] as const) await board.launched({ session, title, folder }, ctx);
+		});
+		const failed = async (of: SessionId) => (await board()).tasks.find((each) => each.session === of)?.failed;
+		const tick = async (until: () => Promise<boolean>) => {
+			for (let n = 0; n < 200; n++) {
+				await onBoard((board, ctx) => board.deliver({}, ctx));
+				if (await until()) return;
+				await new Promise((resolve) => setTimeout(resolve, 200));
+			}
+			throw new Error("never");
+		};
+		await say(broken, "Go");
+		await tick(async () => (await failed(broken))?.stage === "told");
+		await heard(command, "Task failed: Broken");
+		assert.doesNotMatch(await words(broken), /automatic restart/);
+
+		await say(passing, "Go");
+		await tick(async () => (await failed(passing))?.again === true);
+		await heard(command, "Task failed again after its one restart: Passing");
+		assert.equal((await words(passing)).split("This is the one automatic restart").length - 1, 1);
+
+		// Stopped by a person, mid-turn.
+		await say(stopped, "Go");
+		await asked();
+		await as(async (ctx) => {
+			await withTicks(await ctx.get(AgentConversation, { session: stopped, conversation: ROOT_MAIN }), "stop")!.abort(ctx);
+		});
+		for (let n = 0; n < 5; n++) await onBoard((board, ctx) => board.deliver({}, ctx));
+		assert.equal(await failed(stopped), undefined);
+		assert.doesNotMatch(await words(stopped), /automatic restart/);
+		assert.doesNotMatch(await words(command), /Task failed: Stopped/);
+	} finally {
+		delete process.env.COMMAND_RECOVER_MS;
+	}
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;
@@ -670,6 +729,7 @@ type Write = {
 	sweep(args: object, ctx: Scope): Promise<unknown>;
 	deliver(args: object, ctx: Scope): Promise<unknown>;
 	saveFix(args: object, ctx: Scope): Promise<unknown>;
+	checkout(args: object, ctx: Scope): Promise<unknown>;
 	reopen(args: object, ctx: Scope): Promise<unknown>;
 };
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>

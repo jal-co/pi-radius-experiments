@@ -52,12 +52,13 @@ import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { PULL } from "./linear.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
+import { type Run, step as recoveryStep, WAIT } from "./recovery.ts";
 import { broughtBack, workLeft } from "./work-left.ts";
 
-/** Versions 2 to 10 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 11 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 10, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 11, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
@@ -124,6 +125,12 @@ let launching: Promise<unknown> = Promise.resolve();
 /** One sweep at a time, whoever asks. */
 let sweeping: Promise<void> | undefined;
 /** Deliveries one after another, whoever asks, so none is sent twice. */
+/** When this server began, and when it last saw each task at work: a failure from before isn't restarted. */
+const STARTED = Date.now();
+const workedAt = new Map<SessionId, number>();
+let recovering = false;
+/** The pauses before a machine that didn't answer is asked again: a dropped connection is often back soon. */
+const AGAIN = [2_000, 5_000, 10_000, 15_000];
 /** The tasks being torn down now: a tick may find one still under way. */
 const closingNow = new Set<SessionId>();
 let delivering: Promise<unknown> = Promise.resolve();
@@ -317,6 +324,70 @@ export default defineFacet((host, facet) => {
 					ctx,
 				);
 			};
+			/** Looks at the tasks' runs: one that failed on a passing error is restarted once, any other is told to Command. */
+			const recover = async (ctx: Ctx): Promise<void> => {
+				const tasks = boardNow().tasks.filter((task) => isLaunched(task) && task.closing === undefined && task.session !== boardNow().coordinator);
+				if (recovering || tasks.length === 0) return;
+				recovering = true;
+				try {
+					const now = Date.now();
+					// Archived ones have no facts.
+					for (const facts of await things.factsOf({ rows: tasks.map((task) => task.session as string as WorkspaceId) }, ctx)) {
+						const task = tasks.find((each) => (each.session as string) === facts.row)!;
+						const summary = facts.summary as { readonly run?: Run["kind"]; readonly reason?: string } | null;
+						const kind = summary?.run ?? "idle";
+						if (kind === "busy") workedAt.set(task.session, now);
+						if (kind !== "failed" && task.failed === undefined) continue;
+						const watched = now - (workedAt.get(task.session) ?? 0) < 60_000 || (facts.touchedAt >= STARTED && now - facts.touchedAt < 120_000);
+						const detail = kind === "failed" && task.failed?.stage !== "told" ? await failureOf(task.session, ctx).catch(() => undefined) : undefined;
+						const next = recoveryStep(task.failed, { kind, reason: summary?.reason, detail, watched }, now, Number(process.env.COMMAND_RECOVER_MS) || WAIT);
+						if (next.failed !== task.failed)
+							await stored.update(
+								(board) => ({
+									...board,
+									tasks: board.tasks.map((each) => {
+										if (each.session !== task.session) return each;
+										const { failed: _was, ...kept } = each;
+										return next.failed === undefined ? kept : { ...kept, failed: next.failed };
+									}),
+								}),
+								ctx,
+							);
+						const from = boardNow().coordinator;
+						const name = `${task.title ?? "A task"} (session ${task.session})`;
+						if (next.act === "restart" && from !== null)
+							await tell(
+								task.session,
+								from,
+								"Command",
+								`Your last turn ended on a model error that usually passes: ${next.failed!.why}. This is the one automatic restart. Look at what is done already, then carry on from where you stopped.`,
+								`command-restart:${task.session}:${next.failed!.at}`,
+								ctx,
+							);
+						if (next.act === "tell")
+							await notify(
+								next.failed!.again
+									? `Task failed again after its one restart: ${name}. ${next.failed!.why}. It waits for Justin.`
+									: `Task failed: ${name}. ${next.failed!.why}. Not restarted; it waits for Justin.`,
+								`command-failed:${task.session}:${next.failed!.at}`,
+								ctx,
+							);
+					}
+				} finally {
+					recovering = false;
+				}
+			};
+			/** The words of `session`'s failed run, which its row leaves out. */
+			const failureOf = (session: SessionId, ctx: Ctx): Promise<string | undefined> =>
+				runtime.value.host.root(async (root) => {
+					const feed = await root.get(AgentConversation, { session, conversation: ROOT_MAIN });
+					try {
+						const view = await until(withTicks(feed, "read")!.view, (value) => value !== null, root);
+						return (view as { readonly docs?: { readonly "pi.live"?: { readonly runFailure?: { readonly detail?: string } } } } | null)?.docs?.["pi.live"]?.runFailure?.detail;
+					} finally {
+						feed.release();
+					}
+				}, ctx);
 			/** Tears `task` down as a person confirmed, once its turn is over; Command gets its report and how it went. */
 			const tearDown = async (task: Task, ctx: Ctx): Promise<void> => {
 				if (closingNow.has(task.session)) return;
@@ -530,17 +601,30 @@ export default defineFacet((host, facet) => {
 					sweeping = undefined;
 				}));
 			/** One step towards a worktree for `branch` of the repository at `folder` on `machine`. */
-			const checkoutStep = async (
+			const checkoutStep = async (...args: Parameters<typeof checkoutOnce>): Promise<Checkout> => {
+				const ctx = args[5];
+				// A look on every machine doesn't wait for one that sleeps; a launch does. Each step finds what an earlier try
+				// left, so asking again is safe.
+				for (let tried = 0; ; tried++) {
+					const answer = await checkoutOnce(...args);
+					const pause = AGAIN[tried];
+					if (!("unreached" in answer)) return answer;
+					const { unreached: _was, ...said } = answer;
+					if (pause === undefined || args[3] === "find" || ctx.abortSignal?.aborted) return said;
+					await new Promise((resolve) => setTimeout(resolve, Number(process.env.COMMAND_AGAIN_MS) || pause));
+				}
+			};
+			const checkoutOnce = async (
 				machine: string,
 				folder: string,
 				branch: string,
 				step: "find" | "fetch" | "add" | "clone",
 				team: string | undefined,
 				ctx: Ctx,
-			): Promise<Checkout> => {
+			): Promise<Checkout | (Checkout & { readonly unreached: true })> => {
 				if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");
 				const on = await reachMachine(things, machines.value, workspace, machine as MachineId, ctx);
-				if (on === undefined) return { kind: "failed", detail: "that machine can't be reached" };
+				if (on === undefined) return { kind: "failed", detail: "that machine can't be reached", unreached: true };
 				const url = step === "find" || step === "clone" ? await addressOf(team) : undefined;
 				let out = "";
 				const ran = await on.env.exec(
@@ -553,7 +637,10 @@ export default defineFacet((host, facet) => {
 					},
 					ctx,
 				);
-				if (!ran.ok || ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
+				if (!ran.ok && ran.error.code === "timeout") return { kind: "failed", detail: "it took too long" };
+				// 255 is ssh's own: the connection, not the command.
+				if (!ran.ok || ran.value.exitCode === 255) return { kind: "failed", detail: "the connection to that machine dropped", unreached: true };
+				if (ran.value.exitCode !== 0) return { kind: "failed", detail: "the command failed" };
 				const answer = checkoutOf(out);
 				return answer.kind === "missing" && url !== undefined ? { ...answer, canClone: true } : answer;
 			};
@@ -1001,6 +1088,7 @@ export default defineFacet((host, facet) => {
 					return { dropped };
 				},
 				deliver: async (_args, ctx) => {
+					await recover(ctx).catch(() => {});
 					for (const task of boardNow().tasks.filter((each) => each.closing !== undefined)) await tearDown(task, ctx).catch(() => {});
 					// One task's trouble doesn't keep the others' waiting.
 					for (const session of new Set((boardNow().outbox ?? []).map((each) => each.session))) await deliverTo(session, ctx).catch(() => {});

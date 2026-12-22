@@ -49,6 +49,19 @@ list=$(git -C "$r" worktree list --porcelain 2>&1) || say failed "detail=$list"
 main=$(printf '%s\\n' "$list" | sed -n '1s/^worktree //p')
 tree=$(printf '%s\\n' "$list" | awk -v b="branch refs/heads/$branch" '/^worktree /{w=substr($0,10)} $0==b{print w; exit}')
 [ "$tree" != "$main" ] || say main "repo=$main"
+# Git keeps a worktree locked while it makes it: one a dropped connection cut off is finished here, nothing in it replaced.
+if [ -n "$tree" ] && printf '%s\\n' "$list" | awk -v t="worktree $tree" '/^worktree /{on=($0==t)} on && $0=="locked initializing"{f=1} END{exit !f}'; then
+	if [ "$step" = add ]; then
+		at=$(git -C "$tree" rev-parse --absolute-git-dir 2>/dev/null) || say failed "repo=$main" "detail=$tree was left half made: look at it, then remove it"
+		[ -z "$(find "$at/locked" -mmin -2 2>/dev/null)" ] || say failed "repo=$main" "detail=its worktree is being made right now: try again in two minutes"
+		git -C "$tree" reset --quiet 2>/dev/null
+		git -C "$tree" checkout-index --all --quiet 2>/dev/null
+		[ -z "$(git -C "$tree" status --porcelain 2>&1)" ] || say failed "repo=$main" "detail=$tree was left half made and differs from its branch: look at it first"
+		git -C "$main" worktree unlock "$tree" 2>/dev/null
+	else
+		tree=
+	fi
+fi
 [ -z "$tree" ] || [ ! -d "$tree" ] || say ready "repo=$main" "path=$tree" "reused=1"
 remote=$(git -C "$main" remote | grep -x origin || git -C "$main" remote | head -n 1)
 case "$step" in
