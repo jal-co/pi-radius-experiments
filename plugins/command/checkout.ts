@@ -9,7 +9,7 @@ export const WORKTREES = "~/.rex/worktrees";
 
 /**
  * `$1` the step (`find`, `fetch`, `add` or `clone`), `$2` the repository's folder, `$3` the branch, `$4` where worktrees
- * go, `$5` the repository's address (to find it by, or clone). Says one word on its first line, then `key=value` lines.
+ * go, `$5` the repository's address (to find it by, or clone), `$6` the worktree's own path (a task's, made again). Says one word on its first line, then `key=value` lines.
  */
 export const CHECKOUT = `step=$1 branch=$3 url=$5
 home() { case "$1" in "~") printf %s "$HOME";; "~/"*) printf %s "$HOME/\${1#??}";; *) printf %s "$1";; esac; }
@@ -76,7 +76,7 @@ sha=$(git -C "$main" rev-parse --verify --quiet "$base^{commit}") || say failed 
 hash=$(printf %s "$main" | { sha256sum 2>/dev/null || shasum -a 256; } | cut -c1-12)
 id=$(od -An -N12 -tx1 /dev/urandom | tr -d ' \\n')
 slug=$(printf %s "$branch" | tr -c 'A-Za-z0-9._-' '-' | cut -c1-80)
-path="$root/$(basename "$main")-$hash/$slug-$id"
+path=\${6:-"$root/$(basename "$main")-$hash/$slug-$id"}
 mkdir -p "$(dirname "$path")" || say failed "repo=$main" "detail=$(dirname "$path") can't be made"
 if git -C "$main" show-ref --verify --quiet "refs/heads/$branch"; then
 	said=$(git -C "$main" worktree add --quiet "$path" "$branch" 2>&1)

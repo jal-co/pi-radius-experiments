@@ -19,7 +19,21 @@ import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { CHECKOUT, checkoutOf, WORKTREES } from "./checkout.ts";
 import { CLEAN_UP, cleanedOf } from "./clean-up.ts";
-import { AllSessions, Board, BoardKind, type Checkout, type Cleaned, Dispatch, EMPTY, isLaunched, type Settled, type Task } from "./contract.ts";
+import { checkoutProbeOf, PROBE } from "./probe.ts";
+import {
+	AllSessions,
+	Board,
+	BoardKind,
+	type Checkout,
+	type Cleaned,
+	Dispatch,
+	EMPTY,
+	isLaunched,
+	type Probed,
+	type Reopened,
+	type Settled,
+	type Task,
+} from "./contract.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { readPulls } from "./pulls.ts";
@@ -114,6 +128,89 @@ export default defineFacet((host, facet) => {
 						),
 					ctx,
 				);
+			type Ctx = Parameters<typeof stored.update>[1];
+			/** Refuses all but people and the Command session's agents, and the Command session itself as `session`. */
+			const asCommand = (session: SessionId, what: string): Task => {
+				const board = boardNow();
+				if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
+					throw forbidden(`command: only people and the Command session ${what}`);
+				if (session === board.coordinator) throw invalid("args", `the Command session doesn't ${what} itself`);
+				const task = board.tasks.find((each) => each.session === session);
+				if (task === undefined) throw invalid("args", `no task on the board works in session ${session}`);
+				return task;
+			};
+			/** Runs `script` with `args` on `task`'s machine; its standard output, or why not. */
+			const onMachine = async (
+				task: Task,
+				script: string,
+				args: readonly string[],
+				timeout: number,
+				ctx: Ctx,
+			): Promise<{ readonly ok: true; readonly out: string } | { readonly ok: false; readonly detail: string }> => {
+				if (task.machine === undefined) return { ok: false, detail: "it has no machine" };
+				const machine = task.machine as MachineId;
+				// An archived session's place may give nothing any more: then as the Pi reaches the machine.
+				const on =
+					(await reachMachine(things, machines.value, task.session as string as WorkspaceId, machine, ctx).catch(() => undefined)) ??
+					(await reachMachine(things, machines.value, workspace, machine, ctx));
+				if (on === undefined) return { ok: false, detail: "its machine can't be reached" };
+				let out = "";
+				const ran = await on.env.exec(
+					["sh", "-c", script, "sh", ...args],
+					{
+						timeout,
+						onOutput: (text, _context, info) => {
+							if (info.stream !== "stderr") out += text;
+						},
+					},
+					ctx,
+				);
+				return ran.ok && ran.value.exitCode === 0 ? { ok: true, out } : { ok: false, detail: "the command failed" };
+			};
+			/** Stops `session`'s main conversation's run, if one runs; whether it could be told. */
+			const stopSession = (session: SessionId, ctx: Ctx) =>
+				runtime.value.host.root(async (root) => {
+					const conversation = withTicks(await root.get(AgentConversation, { session, conversation: ROOT_MAIN }), "stop");
+					if (conversation === undefined) return false;
+					await conversation.abort(root);
+					return true;
+				}, ctx);
+			/** Archives `session` in its place (`archived: false`: restores it in `place`); the place, when known. */
+			const archiveSession = (session: SessionId, archived: boolean, place: string | undefined, ctx: Ctx) =>
+				runtime.value.host.root(async (root) => {
+					const at = session as string as WorkspaceId;
+					// An archived session gives nothing: its place is the board's.
+					const own = await root.get(Workspace, { workspace: at }).catch((error: unknown) => {
+						if ((error as { code?: string }).code === "forbidden") return undefined;
+						throw error;
+					});
+					let parent = place as WorkspaceId | undefined;
+					if (own !== undefined) {
+						try {
+							parent = own.info.value.parent ?? undefined;
+						} finally {
+							own.release();
+						}
+						// Open already: nothing to restore.
+						if (!archived) return { place: parent, changed: false };
+					} else if (archived) return { place: parent, changed: false };
+					if (parent === undefined) throw invalid("args", `session ${session} has no place on the board to ${archived ? "archive" : "restore"} it in`);
+					const above = await root.get(Workspace, { workspace: parent });
+					try {
+						await withTicks(above, "move")!.archiveWorkspace({ workspace: at, archived }, root);
+					} finally {
+						above.release();
+					}
+					return { place: parent, changed: true };
+				}, ctx);
+			/** `session`'s mark as the World holds it: archived, what runs, waits on a person or failed. */
+			const markOfSession = async (session: SessionId, ctx: Ctx): Promise<Probed["state"]> => {
+				const at = session as string as WorkspaceId;
+				const [archived] = await things.archivedOf({ workspaces: [at] }, ctx);
+				if (archived?.archived) return "archived";
+				const [facts] = await things.factsOf({ rows: [at] }, ctx);
+				return facts === undefined ? "unknown" : facts.attention === "none" ? "idle" : facts.attention;
+			};
 			/** Clean up's worktree step for `task`, on its machine. */
 			const removeCheckout = async (task: Task, preserve: boolean, ctx: Parameters<typeof stored.update>[1]): Promise<Cleaned> => {
 				const session = task.session;
@@ -206,19 +303,9 @@ export default defineFacet((host, facet) => {
 					return removeCheckout(task, preserve, ctx);
 				},
 				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> => {
-					const board = boardNow();
-					if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
-						throw forbidden("command: only people and the Command session settle tasks");
-					if (session === board.coordinator) throw invalid("args", "the Command session doesn't settle itself");
-					const task = board.tasks.find((each) => each.session === session);
-					if (task === undefined) throw invalid("args", `no task on the board works in session ${session}`);
+					const task = asCommand(session, "settle tasks");
 					// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
-					const stopped = await runtime.value.host.root(async (root) => {
-						const conversation = withTicks(await root.get(AgentConversation, { session, conversation: ROOT_MAIN }), "stop");
-						if (conversation === undefined) return false;
-						await conversation.abort(root);
-						return true;
-					}, ctx);
+					const stopped = await stopSession(session, ctx);
 					const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
 						? { kind: "kept" }
 						: isLaunched(task)
@@ -226,27 +313,7 @@ export default defineFacet((host, facet) => {
 							: { kind: "none" };
 					const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
 					if (cleaned.kind === "dirty" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
-					// An archived session gives nothing any more: archived already, in the place the board has for it.
-					const place = await runtime.value.host.root(async (root) => {
-						const own = await root.get(Workspace, { workspace: session as string as WorkspaceId }).catch((error: unknown) => {
-							if ((error as { code?: string }).code === "forbidden") return undefined;
-							throw error;
-						});
-						if (own === undefined) return task.place;
-						try {
-							const { parent } = own.info.value;
-							if (parent === null) throw invalid("args", `session ${session} has no place to archive it in`);
-							const above = await root.get(Workspace, { workspace: parent });
-							try {
-								await withTicks(above, "move")!.archiveWorkspace({ workspace: session as string as WorkspaceId, archived: true }, root);
-							} finally {
-								above.release();
-							}
-							return parent;
-						} finally {
-							own.release();
-						}
-					}, ctx);
+					const { place } = await archiveSession(session, true, task.place, ctx);
 					// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
 					await stored.update((now) => {
 						const tasks = now.tasks.map((each) => {
@@ -257,6 +324,73 @@ export default defineFacet((host, facet) => {
 						return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
 					}, ctx);
 					return { ...worktree, stopped, archived: true };
+				},
+				stashTask: async ({ session }, ctx): Promise<Settled> => {
+					const task = asCommand(session, "stash tasks");
+					const stopped = await stopSession(session, ctx);
+					const { place } = await archiveSession(session, true, task.place, ctx);
+					await stored.update(
+						(now) => ({ ...now, tasks: merged(now.tasks, { session, stashed: Date.now(), ...(place === undefined ? {} : { place }) }) }),
+						ctx,
+					);
+					return { worktree: "kept", stopped, archived: true };
+				},
+				probe: async ({ session }, ctx): Promise<Probed> => {
+					const task = asCommand(session, "probe tasks");
+					const flags = { done: task.done === true, blocked: task.blocked === true, stashed: task.stashed !== undefined, cleaned: task.cleaned === true };
+					const state = await markOfSession(session, ctx);
+					if (!isLaunched(task) || task.branch === undefined)
+						return { state, ...flags, checkout: { repository: false, worktree: false }, detail: "it wasn't launched from the board" };
+					const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? ""], 30_000, ctx);
+					return ran.ok
+						? { state, ...flags, checkout: checkoutProbeOf(ran.out) }
+						: { state, ...flags, checkout: { repository: false, worktree: false }, detail: ran.detail };
+				},
+				reopen: async ({ session, message, call }, ctx): Promise<Reopened> => {
+					const task = asCommand(session, "reopen tasks");
+					// Its worktree first, where the session works: there, or made again on its branch at the same path.
+					let worktree: Reopened["worktree"] = "none";
+					let path: string | undefined;
+					let detail: string | undefined;
+					if (isLaunched(task) && task.branch !== undefined && task.folder !== undefined) {
+						const looked = await onMachine(task, PROBE, [task.folder, task.branch, task.worktree ?? ""], 30_000, ctx);
+						const seen = looked.ok ? checkoutProbeOf(looked.out) : undefined;
+						if (seen?.worktree) {
+							worktree = "there";
+							path = seen.path;
+						} else if (seen?.repository && task.worktree !== undefined) {
+							const made = await onMachine(
+								task,
+								CHECKOUT,
+								["add", task.folder, task.branch, process.env.COMMAND_WORKTREES ?? WORKTREES, "", task.worktree],
+								600_000,
+								ctx,
+							);
+							const answer = made.ok ? checkoutOf(made.out) : { kind: "failed" as const, detail: made.detail };
+							worktree = answer.kind === "ready" ? "made" : "failed";
+							path = answer.kind === "ready" ? answer.path : undefined;
+							detail = answer.kind === "ready" ? undefined : (answer.detail ?? answer.kind);
+						} else {
+							worktree = "failed";
+							detail = looked.ok ? "its repository isn't on its machine" : looked.detail;
+						}
+					}
+					const { changed } = await archiveSession(session, false, task.place, ctx);
+					await stored.update((now) => {
+						const tasks = now.tasks.map((each) => {
+							if (each.session !== session) return each;
+							const { stashed: _s, cleaned: _c, ...kept } = each;
+							return { ...kept, done: false, blocked: false, ...(path === undefined ? {} : { worktree: path }) };
+						});
+						return { ...now, tasks };
+					}, ctx);
+					const from = boardNow().coordinator;
+					let sent = false;
+					if (message !== undefined && from !== null) {
+						await tell(session, from, "Command", message, `command-reopen:${from}:${call}`, ctx);
+						sent = true;
+					}
+					return { restored: changed, worktree, ...(path ? { path } : {}), ...(detail ? { detail } : {}), sent };
 				},
 				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> => {
 					if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");

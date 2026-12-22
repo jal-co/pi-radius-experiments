@@ -23,7 +23,7 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
-import { Board, BoardKind, Dispatch, Issue, Report, Settled } from "./contract.ts";
+import { Board, BoardKind, Dispatch, Issue, Probed, Reopened, Report, Settled } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -112,6 +112,51 @@ export default defineFacet((_host, self) => {
 				structuredOutputSchema: Settled,
 				execute: async (args, _api, context) =>
 					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.settle(args, ctx), context)),
+			}),
+			defineTool({
+				name: "reopen",
+				description:
+					"Command session only: brings back a task on the board that was settled or stashed (`session` from read's " +
+					"tasks): restores its chat, makes its worktree again on its branch, where it was, when it was removed, and " +
+					"sends it `message` (quote Justin) once it is back. Use it instead of dispatching again for work a settled " +
+					"task owns. Answers `restored` (false: it was open already), `worktree` (there, made, none, failed), " +
+					"`path`, `detail` and `sent`.",
+				parameters: obj({ session: SessionId, message: opt(str({ min: 1, max: 20_000 })) }),
+				structuredOutputSchema: Reopened,
+				execute: async ({ session, message }, api, context) =>
+					answered(
+						await chord(
+							async (ctx) =>
+								(await opened(here, "use", ctx)).board.reopen(
+									{ session, call: String(api.taskId), ...(message === undefined ? {} : { message }) },
+									ctx,
+								),
+							context,
+						),
+					),
+			}),
+			defineTool({
+				name: "probe",
+				description:
+					"Command session only: a task as it is now (`session` from read's tasks), read live: `state` (working, idle, " +
+					"needs-you, failed, archived, unknown), its board flags, and its checkout on its machine (worktree there, " +
+					"its path, head, uncommitted files `dirty`, commits on no remote `unpushed`, ahead and behind its upstream). " +
+					"Changes nothing. Use it before saying a task crashed, is done, or is safe to settle.",
+				parameters: obj({ session: SessionId }),
+				structuredOutputSchema: Probed,
+				replay: "safe",
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.probe(args, ctx), context)),
+			}),
+			defineTool({
+				name: "stash",
+				description:
+					"Command session only: puts a task away when Justin asks to stash it: stops it and archives its chat, and " +
+					"keeps its branch, worktree and uncommitted work as they are. reopen brings it back.",
+				parameters: obj({ session: SessionId }),
+				structuredOutputSchema: Settled,
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.stashTask(args, ctx), context)),
 			}),
 			defineTool({
 				name: "set-issues",

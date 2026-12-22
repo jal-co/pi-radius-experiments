@@ -2,6 +2,10 @@
 
 ### Added
 
+- Command's `reopen`, `probe` and `stash` tools, after the Rex coordinator's resume, probe and stash: `reopen` restores
+  a settled or stashed task's chat, makes its worktree again on its branch where it was, and sends it a message;
+  `probe` reads a task's state and its checkout (uncommitted, unpushed, ahead, behind) on its machine; `stash` stops it
+  and archives its chat, its worktree kept.
 - The Command session's `settle` tool: stops a task on the board, removes its worktree (never the main checkout, never by
   force) and archives its chat, as Clean up does; `archiveOnly` archives the chat alone, for work that moved elsewhere.
   Uncommitted work leaves both alone unless `preserve` commits it. Its rules say to settle only when Justin asks.

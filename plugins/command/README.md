@@ -36,6 +36,10 @@ folder and the brief, all yours to change. Launch makes the session as you, so C
 when you launch or decline. For work a task already owns it sends a `follow_up` there instead. A task's `report` with
 `done` or `blocked` wakes Command, which tells you in a line.
 
+**Coordinating** (after the Rex coordinator, `~/rex-coord/AGENTS.md`). Command's tools besides dispatch and follow-up:
+`probe` (a task's state as the World holds it, and its checkout on its machine, `probe.ts`), `stash`, `reopen` (its chat
+restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board.
+
 **Settling.** `settle` (`server.ts`) is Clean up for the board and for Command alike: it stops the task, removes its
 worktree as above (or keeps it, `archiveOnly`) and archives its chat through its place, as the server, and records the
 place on the task. Uncommitted work stops it before the chat is archived, unless `preserve`. Command's tool for it is

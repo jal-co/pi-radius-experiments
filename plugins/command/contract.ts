@@ -147,6 +147,40 @@ export const Settled = obj({
 });
 export type Settled = Static<typeof Settled>;
 
+/** A task as it is now: its session (`state` its mark, or `archived`), and its checkout on its machine. */
+export const Probed = obj({
+	state: oneOf("working", "idle", "needs-you", "failed", "archived", "unknown"),
+	done: bool(),
+	blocked: bool(),
+	stashed: bool(),
+	cleaned: bool(),
+	checkout: obj({
+		repository: bool(),
+		worktree: bool(),
+		branch: opt(bool()),
+		path: opt(str()),
+		head: opt(str()),
+		upstream: opt(str()),
+		dirty: opt(int({ min: 0 })),
+		unpushed: opt(int({ min: 0 })),
+		ahead: opt(int({ min: 0 })),
+		behind: opt(int({ min: 0 })),
+	}),
+	/** Why the checkout couldn't be looked at. */
+	detail: opt(str()),
+});
+export type Probed = Static<typeof Probed>;
+
+/** A task brought back: its chat restored or open already, its worktree there, made again, or why not; the message sent. */
+export const Reopened = obj({
+	restored: bool(),
+	worktree: oneOf("there", "made", "none", "failed"),
+	path: opt(str()),
+	detail: opt(str()),
+	sent: bool(),
+});
+export type Reopened = Static<typeof Reopened>;
+
 /** What a session says of its own work. */
 export const Report = obj({
 	pr: opt(str({ max: 500 })),
@@ -211,6 +245,15 @@ export const BoardKind = commandPlugin.thing("board", {
 		 * Command session's agents.
 		 */
 		settle: method(obj({ session: SessionId, preserve: opt(bool()), archiveOnly: opt(bool()) }), Settled),
+		/**
+		 * Brings a settled or stashed task back: restores its chat, makes its worktree again on its branch where it was if
+		 * it is gone, and sends it `message` (as Command). People, and the Command session's agents.
+		 */
+		reopen: method(obj({ session: SessionId, message: opt(str({ min: 1, max: 20_000 })), call: Call }), Reopened),
+		/** A task as it is now, its checkout read on its machine; changes nothing. */
+		probe: method(obj({ session: SessionId }), Probed),
+		/** Puts a task away as the board's Stash does: stops it, archives its chat, keeps its worktree and branch. */
+		stashTask: method(obj({ session: SessionId }), Settled),
 		/** One step towards the worktree for `branch` of the repository at `folder` on `machine` (a machine's thing). */
 		checkout: method(
 			obj({ machine: str({ max: 200 }), folder: str({ min: 1, max: 1000 }), branch: str({ min: 1, max: 200 }), step: CheckoutStep, team: opt(str({ max: 40 })) }),
@@ -227,7 +270,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask",
 			],
 			atLeast: editor,
 		},
@@ -235,7 +278,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "settle"],
+			gives: ["read", "setIssues", "report", "followUp", "settle", "reopen", "probe", "stashTask"],
 			atLeast: viewer,
 		},
 	},

@@ -193,6 +193,58 @@ it("settles tasks as Clean up does, only as Command, never losing work", async (
 	assert.equal(tasks.find((each) => each.session === moved)?.place, home);
 });
 
+it("probes, stashes and reopens a task, its worktree made again where it was", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("cd repo && git worktree add -q ../back -b jal/back && git worktree add -q ../away -b jal/away && echo mine > ../away/new.txt");
+	const repo = join(folder, "repo");
+	const machine = await as(async (ctx) => {
+		const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+		return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+	});
+	const back = await session("Back task", ["Back on it."]);
+	const away = await session("Away task", []);
+	const other = await session("Something else", [calling("reopen", { session: back }), "Tried."]);
+	const command = await session("Command", [
+		calling("settle", { session: back }),
+		calling("probe", { session: away }),
+		calling("stash", { session: away }),
+		calling("reopen", { session: back, message: "He said: one more thing" }),
+		calling("probe", { session: back }),
+		"Done.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: back, title: "Back task", folder: repo, branch: "jal/back", machine, worktree: join(folder, "back") }, ctx);
+		await board.launched({ session: away, title: "Away task", folder: repo, branch: "jal/away", machine, worktree: join(folder, "away") }, ctx);
+	});
+	const there = (path: string) => stat(path).then(() => true, () => false);
+	const archived = (session: SessionId) =>
+		as(async (ctx) => ctx.get(Workspace, { workspace: session as string as WorkspaceId }).then((held) => (held.release(), false), () => true));
+
+	await say(other, "Reopen it");
+	await heard(other, "only people and the Command session reopen tasks");
+
+	await say(command, "Go");
+	await heard(command, "Done.");
+	const said = await words(command);
+	// The away task's probe: its uncommitted file, nothing unpushed beyond its commit, idle.
+	assert.match(said, /\\"dirty\\":1/);
+	assert.match(said, /\\"state\\":\\"idle\\"/);
+	// Stashed: archived, its worktree and work kept.
+	assert.equal(await archived(away), true);
+	assert.equal(await there(join(folder, "away", "new.txt")), true);
+	// Settled, then reopened: its worktree made again where it was, its chat back, the message sent.
+	assert.match(said, /\\"restored\\":true,\\"worktree\\":\\"made\\"/);
+	assert.equal(await there(join(folder, "back")), true);
+	assert.equal(sh("git -C back branch --show-current").trim(), "jal/back");
+	assert.equal(await archived(back), false);
+	await heard(back, "He said: one more thing");
+	const tasks = (await board()).tasks;
+	assert.equal(tasks.find((each) => each.session === back)?.cleaned, undefined);
+	assert.equal(typeof tasks.find((each) => each.session === away)?.stashed, "number");
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;
