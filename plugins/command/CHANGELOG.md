@@ -2,6 +2,7 @@
 
 ### Added
 
+- The page says which tasks are ready or stuck, so the Threads plugin can put them first in the sidebar.
 - A task cleans itself up when you ask it to, after the Rex coordinator's teardown: you confirm on a card in its chat,
   Command gets its final report, and work that isn't committed and pushed keeps the worktree and the chat.
 - Command's `history` finds past tasks by title, issue, branch, PR, goal, note or final report.

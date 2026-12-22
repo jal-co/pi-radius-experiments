@@ -37,9 +37,9 @@ it("shows a goal's plan among the tasks", { skip: BROWSER_SKIP }, async () => {
 			const things = await ctx.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
 			const { rows } = await until(things.list, (list) => list.rows.length > 0, ctx);
 			const board = withTicks(await ctx.get(BoardKind.contract, { workspace: pi, thing: idOf(BoardKind, rows[0]!)! }), "write")!;
-			await board.launched({ session: api!, title: "Add the checkout API", folder: "/code/shop", branch: "jal/api" }, ctx);
+			await board.launched({ session: api!, title: "Add the checkout API", folder: "/code/shop", branch: "jal/api", blocked: true }, ctx);
 			await board.launched({ session: screen!, title: "Use the API on the checkout screen", folder: "/code/shop", branch: "jal/screen" }, ctx);
-			await board.launched({ session: footer!, title: "Tidy the footer", folder: "/code/shop", branch: "jal/footer" }, ctx);
+			await board.launched({ session: footer!, title: "Tidy the footer", folder: "/code/shop", branch: "jal/footer", done: true }, ctx);
 			await board.queueFix({ id: "q", text: "Rename the settings page", at: Date.now() }, ctx);
 			const { id: goal } = await board.saveGoal({ title: "Faster checkout", call: "1" }, ctx);
 			await board.saveFix({ goal, title: "Measure the checkout", state: "done", call: "2" }, ctx);
@@ -77,6 +77,9 @@ it("shows a goal's plan among the tasks", { skip: BROWSER_SKIP }, async () => {
 		const count = `document.querySelector('section[aria-label^="LongLong"] h2 > span:last-child')`;
 		await browser.wait(`${count} !== null && ${count}.getBoundingClientRect().right <= innerWidth`);
 		await browser.size(DESKTOP);
+		// The sidebar hears which tasks are ready or stuck.
+		const ready = `(document.documentElement.getAttribute("data-rail-ready") ?? "").split(" ").sort().join(" ")`;
+		await browser.wait(`${ready} === ${JSON.stringify([api, footer].sort().join(" "))}`);
 		// A goal's task isn't listed twice.
 		const shop = (await browser.evaluate(`document.querySelector('section[aria-label="shop"]').textContent`)) as string;
 		assert.match(shop, /Tidy the footer/);

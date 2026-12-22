@@ -12,7 +12,7 @@ import { Badge, LayoutListIcon, MessageSquareIcon, SidebarMenu, SidebarMenuButto
 import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
 import styles from "./rail.module.css";
-import { useShowsElsewhere, useShowsInbox } from "./shown-elsewhere.ts";
+import { useSaysReady, useShowsElsewhere, useShowsInbox } from "./shown-elsewhere.ts";
 import { type State, stateOf } from "./state.ts";
 
 /** Command's two: the board (what waits on you, your issues) and the coordinator (the chat that runs it). */
@@ -135,18 +135,19 @@ function threadsWord(session: string, state: "stuck" | "done"): string {
 	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-tertiary); }`;
 }
 
-/** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. */
+/** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. And
+ * which are ready or stuck, which the Threads plugin puts first. */
 function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: BoardId }) {
 	const { board, sessions } = useBoard(root, thing);
 	const tasks = board?.tasks ?? [];
-	const rows = sessions ?? [];
+	const rows = (sessions ?? []).map((row) => ({ row: row.row, state: stateOf(row, tasks.find((task) => task.session === row.row)) }));
+	useSaysReady(rows.filter(({ state }) => state === "done" || state === "stuck").map(({ row }) => row));
 	const css = rows
-		.map((row) => {
-			const state = stateOf(row, tasks.find((task) => task.session === row.row));
+		.map(({ row, state }) => {
 			if (state === "idle") return "";
 			const live = state === "working" ? ` --command-live: ${styles["command-live"] ?? "none"} 1.6s ease-in-out infinite;` : "";
-			const dot = `[data-coding-rail] [data-coding-row="${CSS.escape(row.row)}"] { --command-dot: ${DOTS[state]}; --command-ring: none;${live} }`;
-			return state === "stuck" || state === "done" ? `${dot}\n${threadsWord(row.row, state)}` : dot;
+			const dot = `[data-coding-rail] [data-coding-row="${CSS.escape(row)}"] { --command-dot: ${DOTS[state]}; --command-ring: none;${live} }`;
+			return state === "stuck" || state === "done" ? `${dot}\n${threadsWord(row, state)}` : dot;
 		})
 		.join("\n");
 	const [sheet] = useState(() => new CSSStyleSheet());
