@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "pi-roam-context-autocompact",
+	"version": "0.2.0",
+	"title": "Autocompact",
+	"description": "Keeps long chats quick and cheap: their context is summarized in the background from 250K tokens, and before the next request at 400K. Change both under Compaction thresholds.",
+	"icon": "compress"
+}

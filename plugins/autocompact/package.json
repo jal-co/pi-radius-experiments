@@ -1,0 +1,43 @@
+{
+	"name": "@andornaut/pi-roam-context-autocompact",
+	"version": "0.2.0",
+	"description": "Keeps long chats quick and cheap: their context is summarized in the background from 250K tokens, and before the next request at 400K. Change both under Compaction thresholds.",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/andornaut/pi-roam-context-autocompact.git"
+	},
+	"bugs": {
+		"url": "https://github.com/andornaut/pi-roam-context-autocompact/issues"
+	},
+	"homepage": "https://github.com/andornaut/pi-roam-context-autocompact#readme",
+	"keywords": [
+		"pi-roam",
+		"plugin",
+		"compaction",
+		"context",
+		"llm"
+	],
+	"type": "module",
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"plugin.json",
+		"README.md",
+		"CHANGELOG.md",
+		"LICENSE"
+	],
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+	},
+	"private": true
+}
