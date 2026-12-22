@@ -135,7 +135,7 @@ export function surfacesSheet(): string {
 	transition: background-color 120ms ease-out;
 }
 /* The shown session: a soft pill with a hairline, as Rex's selection. */
-[data-coding-rail] [data-coding-item]:has([aria-current="page"]) > :first-child {
+[data-coding-rail] [data-coding-item] > :first-child:has([aria-current="page"]) {
 	background: var(--semantic-color-background-fill-secondary-hover);
 	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-color-text-primary) 6%, transparent);
 }

@@ -1,13 +1,15 @@
-// Command's row at the top of the coding app's sidebar, with how many requests wait on you.
+// The sidebar: Command's row at the top, with how many requests wait on you; each session led by where it stands; and
+// each repository's group open the first time it shows.
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { InboxIcon, useAction, useHeld, useLinks, useThings } from "@earendil-works/pi-roam/v1/web";
+import { InboxIcon, useAction, useHeld, useLinks, useSelection, useThings } from "@earendil-works/pi-roam/v1/web";
 import type { CodingRailRow, CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useState } from "react";
-import styles from "./app.module.css";
-import { BoardKind } from "./contract.ts";
+import { AllProjects, AllSessions, type BoardId, BoardKind } from "./contract.ts";
 import { commandPlugin } from "./plugin.ts";
+import styles from "./rail.module.css";
+import { type State, stateOf } from "./state.ts";
 
 function CommandRow({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const links = useLinks();
@@ -33,6 +35,9 @@ function CommandRow({ root, model }: { readonly root: WorkspaceId; readonly mode
 	const shown = model.state.useSelected({ kind: "thing", workspace: root, thing: board ?? "" } as RailRow);
 	if (board === undefined) return null;
 	return (
+		<>
+		<Dots root={root} thing={board as BoardId} />
+		<OpenGroups root={root} model={model} />
 		<ButtonLink
 			aria-current={shown ? "page" : undefined}
 			className={styles.rail}
@@ -46,7 +51,64 @@ function CommandRow({ root, model }: { readonly root: WorkspaceId; readonly mode
 				{count > 0 && <span className={styles.count} role="img" aria-label={`${count} waiting on you`}>{count}</span>}
 			</span>
 		</ButtonLink>
+		</>
 	);
+}
+
+/** Each state's dot; an idle session keeps the ring. */
+const DOTS: Record<Exclude<State, "idle">, string> = {
+	failed: "var(--semantic-color-text-negative)",
+	stuck: "var(--semantic-color-text-negative)",
+	working: "var(--semantic-color-text-warning)",
+	done: "var(--semantic-color-text-positive)",
+	unread: "var(--semantic-color-text-information)",
+};
+
+/** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. */
+function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: BoardId }) {
+	const hold = useHeld(BoardKind.contract, { workspace: root, thing }, ["board"]);
+	const sessions = useSelection(AllSessions, { workspace: root });
+	const tasks = hold.kind === "ready" ? hold.held.data.board.tasks : [];
+	const rows = sessions.kind === "ready" ? sessions.rows : [];
+	const css = rows
+		.map((row) => {
+			const state = stateOf(row, tasks.find((task) => task.session === row.row));
+			if (state === "idle") return "";
+			const live = state === "working" ? ` --command-live: ${styles["command-live"] ?? "none"} 1.6s ease-in-out infinite;` : "";
+			return `[data-coding-rail] [data-coding-row="${CSS.escape(row.row)}"] { --command-dot: ${DOTS[state]}; --command-ring: none;${live} }`;
+		})
+		.join("\n");
+	const [sheet] = useState(() => new CSSStyleSheet());
+	useEffect(() => {
+		document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
+		return () => {
+			document.adoptedStyleSheets = document.adoptedStyleSheets.filter((each) => each !== sheet);
+		};
+	}, [sheet]);
+	useEffect(() => sheet.replaceSync(css), [sheet, css]);
+	return null;
+}
+
+const OPENED = "jalco.command.opened";
+
+/** Opens each project the first time this browser shows it; from then on its fold is yours. */
+function OpenGroups({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
+	const projects = useSelection(AllProjects, { workspace: root });
+	const ids = projects.kind === "ready" ? projects.rows.map((row) => row.row).join(" ") : "";
+	const { toggle } = model;
+	useEffect(() => {
+		if (ids === "") return;
+		try {
+			const before = new Set((localStorage.getItem(OPENED) ?? "").split(" ").filter(Boolean));
+			const fresh = ids.split(" ").filter((id) => !before.has(id));
+			if (fresh.length === 0) return;
+			localStorage.setItem(OPENED, [...before, ...fresh].join(" "));
+			for (const id of fresh) toggle(id as WorkspaceId, true);
+		} catch {
+			// No storage: the groups open as the person opens them.
+		}
+	}, [ids, toggle]);
+	return null;
 }
 
 export const COMMAND_SECTION: CodingRailSection = {

@@ -1,7 +1,7 @@
-// The Command view, after rex-linear: one line to talk to Command, then a dense list a tab. Inbox (what needs you), Issues
-// (Linear, with Launch) and Tasks (every session by its state). A row is a status dot, its title, its repository and id
-// at the end, and a dim line of facts; keys act on the selected row, and the legend at the foot says which. Session
-// states and requests are Pi Roam's, read live; the board adds issues, notes and PRs.
+// The Command view, after rex-linear: one line to talk to Command, then a dense list a tab: Inbox (what needs you) and
+// Issues (Linear, with Launch). The sessions themselves are in the sidebar, by repository (`rail.tsx`). A row is a status
+// dot, its title, its repository and id at the end, and a dim line of facts; keys act on the selected row, and the
+// legend at the foot says which. Session states and requests are Pi Roam's, read live; the board adds issues, notes, PRs.
 
 import { Button, ButtonLink, Input, Tabs } from "@earendil-works/elanor-react";
 import {
@@ -19,18 +19,19 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { type InstructionsId, InstructionsKind } from "@earendil-works/pi-roam/v1/prompt";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
-import { markOf, reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
+import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import styles from "./app.module.css";
 import { COORDINATOR_RULES, REFRESH } from "./brief.ts";
 import { AllProjects, AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
 import { ErrorLine, IN_CODING, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { ago, List, type Row, type Section } from "./list.tsx";
+import { type State, stateOf } from "./state.ts";
 
 const NONE = [] as const;
 const RULES_NAME = "Command rules";
 const READ_BOARD = ["board"] as const;
-const TABS = ["inbox", "issues", "tasks"] as const;
+const TABS = ["inbox", "issues"] as const;
 type Tab = (typeof TABS)[number];
 
 /** The board's view: `workspace` the root it lives in, by its own id. */
@@ -136,27 +137,20 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		...states.map((state) => ({ title: state, rows: byPriority.filter((issue) => issue.state === state && !later.includes(issue)).map(issueRow) })),
 		{ title: "Backlog", rows: backlog ? later.map(issueRow) : [] },
 	];
-	const taskSections: Section[] = GROUPS.map(({ title, states: of }) => ({
-		title,
-		rows: tasks.filter((row) => of.includes(stateOf(row, taskOf.get(row.row)))).map((row) => taskRow(row, of.length === 1)),
-	}));
-
 	const refresh = command && (() => send(command, REFRESH));
-	const sections = tab === "inbox" ? inboxSections : tab === "issues" ? issueSections : taskSections;
+	const sections = tab === "inbox" ? inboxSections : issueSections;
 	const loading = sessions.kind === "loading" || (tab === "inbox" && inbox.rows === undefined && inbox.error === undefined);
 	const empty = loading
 		? "Loading…"
 		: tab === "inbox"
 			? "Nothing needs you right now."
-			: tab === "tasks"
-				? "No sessions yet."
-				: later.length > 0
-					? undefined
-					: board.refreshedAt > 0
-						? "No open issues assigned to you."
-						: command
-							? "Your Linear issues show here once Command has read them."
-							: "Make the Command session first. It reads your issues from Linear.";
+			: later.length > 0
+				? undefined
+				: board.refreshedAt > 0
+					? "No open issues assigned to you."
+					: command
+						? "Your Linear issues show here once Command has read them."
+						: "Make the Command session first. It reads your issues from Linear.";
 	const error = action.error ?? inbox.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 
 	return (
@@ -183,7 +177,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 						<Tabs.List className={styles.tabs}>
 							<Tabs.Tab value="inbox">Inbox<Count of={needsYou} /></Tabs.Tab>
 							<Tabs.Tab value="issues">Issues<Count of={board.issues.length} /></Tabs.Tab>
-							<Tabs.Tab value="tasks">Tasks<Count of={tasks.length} /></Tabs.Tab>
 							<Tabs.Indicator />
 						</Tabs.List>
 						{tab === "issues" && refresh && (
@@ -199,7 +192,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 							sections={sections}
 							empty={empty}
 							onKey={(key) => {
-								if (key === "1" || key === "2" || key === "3") setTab(TABS[Number(key) - 1]!);
+								if (key === "1" || key === "2") setTab(TABS[Number(key) - 1]!);
 								else if (key === "c" && command) talk.current?.focus();
 								else if (key === "r" && tab === "issues" && refresh) refresh();
 								else if (key === "b" && tab === "issues") setBacklog(!backlog);
@@ -209,16 +202,13 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 							keys={[
 								...(command ? [["c", "tell Command"] as const] : []),
 								...(tab === "issues" && refresh ? [["r", "refresh"] as const] : []),
-								["1–3", "tabs"],
+								["1 2", "tabs"],
 							]}
 						>
 							{tab === "issues" && later.length > 0 && (
 								<Button density="compact" hierarchy="tertiary" semantic="neutral" onClick={() => setBacklog(!backlog)}>
 									{backlog ? "Hide the backlog" : `Show ${later.length} in the backlog`}
 								</Button>
-							)}
-							{tab === "tasks" && sessions.kind === "ready" && sessions.moreAfter && (
-								<Button density="compact" hierarchy="tertiary" semantic="neutral" onClick={() => action.run((ctx) => sessions.more(ctx))}>Show more</Button>
 							)}
 						</List>
 					</Tabs.Panel>
@@ -227,15 +217,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			{launching && <LaunchModal rootId={rootId} thing={thing} issue={launching} onClose={() => setLaunching(undefined)} />}
 		</div>
 	);
-}
-
-type State = "failed" | "working" | "stuck" | "done" | "unread" | "idle";
-
-/** Where a session stands: what runs now first, then what its own report said, then whether you have read it. */
-function stateOf(row: SelectionRow, task: Task | undefined): State {
-	const mark = markOf(row);
-	if (mark === "failed" || mark === "working") return mark;
-	return task?.blocked ? "stuck" : task?.done ? "done" : mark;
 }
 
 const LABELS: Record<State, string> = {
@@ -247,13 +228,6 @@ const LABELS: Record<State, string> = {
 	idle: "Idle",
 };
 const DOTS: Record<State, Row["dot"]> = { failed: "red", working: "live", stuck: "red", done: "green", unread: "blue", idle: "dim" };
-const GROUPS: readonly { readonly title: string; readonly states: readonly State[] }[] = [
-	{ title: "Needs you", states: ["failed", "stuck"] },
-	{ title: "Working", states: ["working"] },
-	{ title: "Ready for review", states: ["done"] },
-	{ title: "New answers", states: ["unread"] },
-	{ title: "Idle", states: ["idle"] },
-];
 const PRIORITY = [undefined, "Urgent", "High", "Medium", "Low"];
 const LATER = new Set(["backlog", "triage"]);
 /** Whether `state` holds started work, which goes first. */

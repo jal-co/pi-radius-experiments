@@ -1,0 +1,18 @@
+/* The sidebar has one Command row, the header's, which carries the selection. */
+.rail { inline-size: 100%; justify-content: flex-start; padding-inline: 14px 8px; border-radius: 10px; color: var(--semantic-color-text-secondary); }
+.railRow { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 8px; }
+.count { min-inline-size: 18px; padding-inline: 5px; border-radius: 999px; background: var(--semantic-color-background-fill-primary); color: var(--semantic-color-text-on-primary-fill); font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
+[data-coding-item]:has(.treeRow) { display: none; }
+.rail[aria-current="page"] { color: var(--semantic-color-text-primary); background: var(--semantic-color-background-fill-secondary-hover); }
+
+/* Sessions lead with where they stand, on the keyline of the icons above: a ring at rest, a dot in its state's colour
+   (`rail.tsx` publishes those, by session). Twice the row's attribute, so it goes over a theme's own lead. */
+:global([data-coding-rail] [data-coding-item-of="session"] [data-coding-row][data-coding-row]) { display: inline-flex; align-items: center; gap: 8px; min-inline-size: 0; }
+:global([data-coding-rail] [data-coding-item-of="session"] [data-coding-row][data-coding-row])::before {
+	content: ""; flex: none; box-sizing: border-box; inline-size: 8px; block-size: 8px; margin-inline: 6px; border-radius: 50%; opacity: 1 !important;
+	background: var(--command-dot, none); box-shadow: var(--command-ring, inset 0 0 0 1.5px color-mix(in srgb, var(--semantic-color-text-secondary) 60%, transparent)); animation: var(--command-live, none);
+}
+@keyframes command-live { 50% { opacity: 0.35; } }
+/* The state is said at the start: the mark at the end stays for screen readers alone. */
+:global([data-coding-rail] [data-coding-item-of="session"] [data-session-mark]) { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+@media (prefers-reduced-motion: reduce) { :global([data-coding-rail] [data-coding-row])::before { animation: none !important; } }
