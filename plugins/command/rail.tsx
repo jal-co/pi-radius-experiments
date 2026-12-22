@@ -64,6 +64,13 @@ const DOTS: Record<Exclude<State, "idle">, string> = {
 	unread: "var(--semantic-color-text-information)",
 };
 
+/** What a task reported, in place of the Threads plugin's own word or time on its row (dbachelder.threads: the row's
+ * second child). Not over "Needs you", nor on a snoozed or settled session. */
+function threadsWord(session: string, state: "stuck" | "done"): string {
+	const word = `:is([data-threads-group="inbox"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
+	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-secondary); }`;
+}
+
 /** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. */
 function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: BoardId }) {
 	const hold = useHeld(BoardKind.contract, { workspace: root, thing }, ["board"]);
@@ -75,7 +82,8 @@ function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: Boa
 			const state = stateOf(row, tasks.find((task) => task.session === row.row));
 			if (state === "idle") return "";
 			const live = state === "working" ? ` --command-live: ${styles["command-live"] ?? "none"} 1.6s ease-in-out infinite;` : "";
-			return `[data-coding-rail] [data-coding-row="${CSS.escape(row.row)}"] { --command-dot: ${DOTS[state]}; --command-ring: none;${live} }`;
+			const dot = `[data-coding-rail] [data-coding-row="${CSS.escape(row.row)}"] { --command-dot: ${DOTS[state]}; --command-ring: none;${live} }`;
+			return state === "stuck" || state === "done" ? `${dot}\n${threadsWord(row.row, state)}` : dot;
 		})
 		.join("\n");
 	const [sheet] = useState(() => new CSSStyleSheet());
