@@ -10,14 +10,16 @@ function elevation(): string {
 	--jalco-elev: inset 0 0 0 1px rgb(0 0 0 / 0.07), 0 1px 3px rgb(0 0 0 / 0.05), 0 4px 10px -4px rgb(0 0 0 / 0.05);
 	--jalco-elev-hover: inset 0 0 0 1px rgb(0 0 0 / 0.1), 0 1px 3px rgb(0 0 0 / 0.07), 0 4px 10px -4px rgb(0 0 0 / 0.08);
 	--jalco-elev-float: inset 0 0 0 1px rgb(0 0 0 / 0.08), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 12px 32px -12px rgb(0 0 0 / 0.16);
-	--jalco-elev-focus: inset 0 0 0 1px rgb(0 0 0 / 0.2), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 12px 32px -12px rgb(0 0 0 / 0.16);`;
+	--jalco-elev-float-hover: inset 0 0 0 1px rgb(0 0 0 / 0.13), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 12px 32px -12px rgb(0 0 0 / 0.16);
+	--jalco-elev-focus: inset 0 0 0 1px rgb(0 0 0 / 0.26), 0 2px 6px -2px rgb(0 0 0 / 0.08), 0 12px 32px -12px rgb(0 0 0 / 0.16);`;
 	// Dark: a ring carries the edge; a floating panel keeps one soft ambient shadow so it separates from what scrolls
 	// beneath it.
 	const dark = `
 	--jalco-elev: inset 0 0 0 1px rgb(255 255 255 / 0.08);
 	--jalco-elev-hover: inset 0 0 0 1px rgb(255 255 255 / 0.13);
 	--jalco-elev-float: inset 0 0 0 1px rgb(255 255 255 / 0.1), 0 16px 40px -16px rgb(0 0 0 / 0.7);
-	--jalco-elev-focus: inset 0 0 0 1px rgb(255 255 255 / 0.2), 0 16px 40px -16px rgb(0 0 0 / 0.7);`;
+	--jalco-elev-float-hover: inset 0 0 0 1px rgb(255 255 255 / 0.15), 0 16px 40px -16px rgb(0 0 0 / 0.7);
+	--jalco-elev-focus: inset 0 0 0 1px rgb(255 255 255 / 0.26), 0 16px 40px -16px rgb(0 0 0 / 0.7);`;
 	return `
 :root {${light}
 }

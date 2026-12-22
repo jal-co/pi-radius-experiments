@@ -3,7 +3,7 @@
 
 import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { PageHeadScripts } from "@earendil-works/pi-roam/v1/server";
-import { composerSheet } from "./composer.ts";
+import { COMPOSER_SCRIPT, composerSheet } from "./composer.ts";
 import { craftSheet } from "./craft.ts";
 import { MODEL_LOGO_SCRIPT, modelLogoSheet } from "./model-logos.ts";
 import { pierreSheet } from "./palette.ts";
@@ -22,5 +22,5 @@ const SCRIPT = `(() => {
 
 export default defineFacet((_host, self) => {
 	// One contribution per plugin: the sheet's script, then the model logos' marker.
-	self.contribute(PageHeadScripts, { source: `${SCRIPT}\n${MODEL_LOGO_SCRIPT}\n${SUGGESTIONS_SCRIPT}\n${STEPS_FOLD_SCRIPT}`, when: "always" });
+	self.contribute(PageHeadScripts, { source: `${SCRIPT}\n${MODEL_LOGO_SCRIPT}\n${SUGGESTIONS_SCRIPT}\n${STEPS_FOLD_SCRIPT}\n${COMPOSER_SCRIPT}`, when: "always" });
 });

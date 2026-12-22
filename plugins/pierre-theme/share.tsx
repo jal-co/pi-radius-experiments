@@ -109,6 +109,8 @@ function ShareWithHere({ session, reader }: { readonly session: SessionId; reado
 	);
 }
 
+const CORNER = "[data-account], [data-plugins-link], [data-plugins-chip]";
+
 type Spot = { readonly area: Element; readonly end: number };
 
 /** The session's area, and how far from its end the tab row is free: a browser's page has the account's name there. */
@@ -119,12 +121,15 @@ function useSpot(anchor: { readonly current: Element | null }, wide: boolean): S
 		if (!area) return setSpot(undefined);
 		const place = () => {
 			const box = area.getBoundingClientRect();
-			const account = document.querySelector("[data-account]")?.getBoundingClientRect();
-			const covered = account !== undefined && account.bottom > box.top + 4 && account.left < box.right;
+			// The page's corner: the account, and the plugins' notice before it while there is one.
+			const corner = [...document.querySelectorAll(CORNER)]
+				.map((each) => each.getBoundingClientRect())
+				.filter((each) => each.width > 0 && each.bottom > box.top + 4 && each.top < box.top + 40 && each.left < box.right && each.left > box.left);
+			const from = Math.min(box.right, ...corner.map((each) => each.left));
 			// A pane open beside the chat has a menu of its own at the row's end.
 			const menus = [...area.querySelectorAll("[data-pane-group-menu]")].map((each) => each.getBoundingClientRect()).filter((each) => each.width > 0 && each.top < box.top + 40);
 			const taken = Math.min(box.right, ...menus.map((each) => each.left));
-			const end = Math.round(Math.max(covered ? box.right - account.left + 6 : 8, box.right - taken + 4));
+			const end = Math.round(Math.max(corner.length > 0 ? box.right - from + 6 : 8, box.right - taken + 4));
 			setSpot((before) => (before?.area === area && before.end === end ? before : { area, end }));
 		};
 		place();
@@ -133,6 +138,9 @@ function useSpot(anchor: { readonly current: Element | null }, wide: boolean): S
 		// The chat's own pane narrows as one opens beside it.
 		const chat = area.querySelector("[data-pane-tabs]");
 		if (chat) watch.observe(chat);
+		// The notice comes and goes, and widens what holds the account.
+		const holder = document.querySelector("[data-account]")?.parentElement;
+		if (holder) watch.observe(holder);
 		return () => watch.disconnect();
 	}, [anchor, wide]);
 	return spot;

@@ -1,3 +1,10 @@
+## [0.2.1]
+
+- The model picker is back in the composer: another plugin's part in its footer no longer moves it out. A pull request's chip stands on the line below.
+- The composer answers: its edge lights under the pointer and in focus, a press anywhere in it writes, the pickers, Attach and Stop show hover and press, and the caret is blue.
+- Selected text is easy to see.
+- Share keeps clear of the "plugin changed" notice.
+
 ## [0.2.0]
 
 - Share is drawn with the kit, and keeps clear of the menu of a pane open beside the chat.

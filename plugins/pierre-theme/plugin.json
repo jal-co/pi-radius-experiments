@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "jalco.pierre",
-	"version": "0.2.0",
+	"version": "0.2.1",
 	"title": "Pierre Dark",
 	"description": "A near-black theme with electric blue and Geist, a quieter composer, the makers' logos in the model picker, and Share on the tab row.",
 	"icon": "ink_eraser"

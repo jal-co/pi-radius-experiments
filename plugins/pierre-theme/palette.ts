@@ -6,7 +6,7 @@ export const pierre = {
 	// Rex: background, foreground, selection background, ANSI black and white.
 	bg: "#0a0a0a",
 	fg: "#fafafa",
-	selection: "#19283c",
+	selection: "#0b4f7d",
 	black: "#171717",
 	white: "#bcbcbc",
 	// Rex's ANSI accents.
