@@ -98,7 +98,7 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 			return (await until(things.list, (list) => list.rows.length > 0, ctx)).rows[0]!.thing;
 		}, context);
 		await page.open(`/w/${pi}/t/${thing}?app=pi.coding.app`);
-		const tab = `[...document.querySelectorAll("[role=tab]")].find((each) => each.textContent === "Issues")`;
+		const tab = `[...document.querySelectorAll("[role=tab]")].find((each) => each.textContent.startsWith("Issues"))`;
 		await browser.wait(`${tab} !== undefined`);
 		await browser.evaluate(`${tab}.click()`);
 		await browser.wait(`${launch} !== undefined`);

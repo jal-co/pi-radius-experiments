@@ -1,82 +1,119 @@
 /* Laid out by its own width (a container), not the window's: beside the sidebar, on a phone, on a foldable. */
-.page { container: command / inline-size; padding: 8px 0 max(32px, env(safe-area-inset-bottom)); }
-.column { max-inline-size: 1080px; margin-inline: auto; display: flex; flex-direction: column; gap: 16px; }
-.head { display: flex; align-items: center; gap: 10px; }
-.grow { flex: 1; }
-.panel { padding-block-start: 20px; }
-.group { margin: 0 0 10px; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); font-weight: var(--semantic-font-weight-ui-selected); }
-.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: 12px; }
-.card {
-	display: flex; flex-direction: column; gap: 6px; min-inline-size: 0; padding: 14px;
-	border-radius: 14px; background: var(--semantic-color-background-fill-secondary);
-	box-shadow: var(--jalco-elev, inset 0 0 0 1px var(--semantic-color-border-edge));
-	color: inherit; text-decoration: none; transition: box-shadow 150ms ease-out;
+.page { container: command / inline-size; display: flex; min-block-size: 100%; }
+.column { flex: 1; min-inline-size: 0; max-inline-size: 960px; margin-inline: auto; display: flex; flex-direction: column; gap: 14px; }
+.column > :last-child { flex: 1; display: flex; flex-direction: column; }
+.hidden { position: absolute; inline-size: 1px; block-size: 1px; overflow: hidden; clip-path: inset(50%); }
+.dim { flex: 1; color: var(--semantic-color-text-secondary); }
+
+/* The line to Command. */
+.talk { display: flex; align-items: center; gap: 8px; min-block-size: 40px; }
+.talk > :first-child { flex: 1; min-inline-size: 0; }
+.talk :is(button, a) { flex: none; padding-inline: 12px; }
+
+.notice { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); }
+.notice > :first-child { flex: 1 1 240px; }
+.notice button { padding-inline: 10px; }
+
+/* Tabs, with what they hold; at their end when Linear was read. */
+.bar { display: flex; align-items: center; border-block-end: 1px solid var(--semantic-color-border-secondary); }
+.tabs { flex: 1; border: 0; box-shadow: none; }
+.number { margin-inline-start: 6px; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); font-variant-numeric: tabular-nums; }
+.fresh { display: flex; align-items: center; gap: 4px; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); white-space: nowrap; }
+.fresh button { padding-inline: 8px; }
+.panel { flex: 1; display: flex; flex-direction: column; padding: 0; }
+
+.list { flex: 1; display: flex; flex-direction: column; }
+.list ul { margin: 0; padding: 0; list-style: none; }
+.section { margin: 18px 0 4px; padding-inline: 10px; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); font-weight: var(--semantic-font-weight-ui-selected); }
+.section > span { font-weight: 400; opacity: 0.7; font-variant-numeric: tabular-nums; }
+.empty { margin: 0; padding: 28px 10px; color: var(--semantic-color-text-secondary); }
+.after { padding: 8px 2px; }
+.after button { padding-inline: 8px; }
+
+/* A row: dot, title over its facts, repository and id, its buttons. The title's press covers the row. */
+.row { position: relative; display: grid; grid-template-columns: 8px minmax(0, 1fr) auto auto; align-items: center; column-gap: 12px; padding: 7px 10px; border-radius: 8px; }
+@media (hover: hover) and (width >= 48rem) { .row[data-on] { background: var(--semantic-color-background-fill-ghost-neutral-hover); } }
+.row:active { background: var(--semantic-color-background-fill-ghost-neutral-hover); }
+.dot { align-self: start; inline-size: 8px; block-size: 8px; margin-block-start: 8px; border-radius: 50%; background: var(--semantic-color-text-secondary); }
+.dot[data-tone="dim"] { background: none; box-shadow: inset 0 0 0 1.5px var(--semantic-color-text-secondary); opacity: 0.6; }
+.dot[data-tone="red"] { background: var(--semantic-color-text-negative); }
+.dot[data-tone="green"] { background: var(--semantic-color-text-positive); }
+.dot[data-tone="blue"] { background: var(--semantic-color-text-information); }
+.dot[data-tone="live"] { background: var(--semantic-color-text-warning); animation: live 1.6s ease-in-out infinite; }
+@keyframes live { 50% { opacity: 0.35; } }
+.words { min-inline-size: 0; }
+.name { display: block; inline-size: 100%; padding: 0; border: 0; background: none; overflow: hidden; color: var(--semantic-color-text-primary); font: var(--semantic-typography-ui-primary); font-weight: var(--semantic-font-weight-ui-selected); text-align: start; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.name::after { content: ""; position: absolute; inset: 0; border-radius: 8px; }
+.name:focus-visible { outline: none; }
+.name:focus-visible::after { outline: 2px solid var(--semantic-color-focus-ring); outline-offset: -2px; }
+.facts { margin: 0; overflow: hidden; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); font-variant-numeric: tabular-nums; text-overflow: ellipsis; white-space: nowrap; }
+.end { display: flex; gap: 12px; max-inline-size: 260px; overflow: hidden; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.end > span { overflow: hidden; text-overflow: ellipsis; }
+.end > :last-child { flex: none; }
+.actions { position: relative; z-index: 1; display: flex; align-items: center; gap: 2px; }
+/* One width, so what stands before it lines up from row to row. */
+@container command (inline-size >= 36rem) { .actions { min-inline-size: 72px; justify-content: flex-end; } }
+@container command (inline-size < 36rem) { .actions:empty { display: none; } }
+.actions button:not([data-icon-button]) { padding-inline: 10px; }
+@media (hover: hover) and (pointer: fine) {
+	.row:not([data-on]) .actions { opacity: 0; }
 }
-.title { color: inherit; text-decoration: none; font-weight: var(--semantic-font-weight-ui-selected); overflow-wrap: anywhere; text-wrap: pretty; }
-.meta { margin: 0; display: inline-flex; align-items: center; gap: 4px; flex-wrap: wrap; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); font-variant-numeric: tabular-nums; }
-.meta a, a.meta { color: var(--semantic-color-text-secondary); }
-.clamp { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); overflow-wrap: anywhere; }
-.actions { display: flex; align-items: center; gap: 6px; margin-block-start: auto; padding-block-start: 6px; }
-.reply { display: flex; align-items: center; gap: 6px; }
+.reply { position: relative; z-index: 1; grid-column: 2 / -1; display: flex; gap: 8px; padding-block: 8px 4px; }
 .reply > :first-child { flex: 1; min-inline-size: 0; }
+.reply button { padding-inline: 12px; }
+
+/* The keys, at the foot of what shows; none without a keyboard's pointer. */
+.legend { position: sticky; inset-block-end: 0; display: flex; flex-wrap: wrap; gap: 4px 16px; margin-block-start: auto; padding: 10px; background: var(--semantic-color-background-canvas); color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); }
+.legend kbd { color: var(--semantic-color-text-primary); font: inherit; font-weight: var(--semantic-font-weight-ui-selected); }
+@media (pointer: coarse), (width < 48rem) { .legend { display: none; } }
+
+/* One hand-width column: tabs share the width, the id joins the facts' line. */
+@container command (inline-size < 36rem) {
+	.tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
+	.tabs > * { justify-content: center; }
+	.bar { flex-wrap: wrap; }
+	.bar > .tabs { flex-basis: 100%; }
+	.fresh { flex: 1; justify-content: space-between; padding-inline-start: 10px; border-block-start: 1px solid var(--semantic-color-border-secondary); }
+	.row { grid-template-columns: 8px minmax(0, 1fr) auto; padding-block: 10px; }
+	.end { grid-column: 2; grid-row: 2; max-inline-size: none; }
+	.actions { grid-column: 3; grid-row: 1 / span 2; }
+	.reply { grid-row: 3; }
+}
+/* Fingers: 44px targets, 16px fields (iOS zooms into smaller ones). */
+@media (pointer: coarse), (width < 48rem) {
+	.page :is(button:not(.name), [role="tab"], .talk a) { min-block-size: 44px; }
+	.actions [data-icon-button] { min-inline-size: 44px; }
+	.page input, .launch :is(input, textarea), .field :is(input, textarea) { font-size: 16px; }
+	.launch button, .foot button { min-block-size: 44px; }
+}
+/* A foldable's status cluster (clock, battery) hangs from the top corner past the title bar. The host's titlebar area
+   ends before it, so the row under the bar keeps that same gap. By touch only: a desktop's window buttons stay in the bar. */
+@media (pointer: coarse) {
+	.talk { margin-inline-end: max(0px, 100vw - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100vw) - 8px); }
+}
+@media (prefers-reduced-motion: reduce) { .dot { animation: none !important; } }
+
+/* Launch. */
+.launch { max-inline-size: min(640px, 100%); }
+.launch button, .foot button { padding-inline: 12px; }
 .field { display: flex; flex-direction: column; gap: 6px; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); }
 .machines { display: flex; flex-wrap: wrap; gap: 8px; }
 .machine { display: inline-flex; align-items: center; gap: 8px; min-block-size: 40px; padding-inline: 12px; border-radius: 10px; box-shadow: inset 0 0 0 1px var(--semantic-color-border-edge); cursor: pointer; }
 .machine[data-on] { background: var(--semantic-color-background-fill-secondary-hover); box-shadow: inset 0 0 0 1px var(--semantic-color-focus-ring); }
-@media (hover: hover) { a.card:hover { box-shadow: var(--jalco-elev-hover, inset 0 0 0 1px var(--semantic-color-border-primary)); } }
-@media (prefers-reduced-motion: reduce) { .card { transition: none; } }
-.rail { inline-size: 100%; justify-content: flex-start; padding-inline: 14px 8px; border-radius: 10px; color: var(--semantic-color-text-secondary); }
-.railRow { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 8px; }
-.count { min-inline-size: 18px; padding-inline: 5px; border-radius: 999px; background: var(--semantic-color-background-fill-primary); color: var(--semantic-color-text-on-primary-fill); font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
-
-.launch { max-inline-size: min(640px, 100%); }
-/* One hand-width column: full-width tabs and buttons, cards edge to edge. The title bar names the view there. */
-@container command (inline-size < 36rem) {
-	.heading, .heading + .grow { display: none; }
-	.heading ~ * { flex: 1; justify-content: center; }
-	.tabs { display: grid; grid-template-columns: repeat(3, 1fr); }
-	.tabs > * { justify-content: center; }
-	.cards { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-	.panel { padding-block-start: 16px; }
-}
+.foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
+.meta { margin: 0; color: var(--semantic-color-text-secondary); font: var(--semantic-typography-ui-secondary); }
 @media (width < 48rem) {
 	.launch { inline-size: 100%; max-block-size: 100dvh; overflow-y: auto; overscroll-behavior: contain; }
 	.machines { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
 }
-/* Fingers: 44px targets, 16px fields (iOS zooms into smaller ones). */
-@media (pointer: coarse) {
-	.page :is(button, [role="tab"], .actions a), .launch button, .machine { min-block-size: 44px; }
-	.actions a { display: inline-flex; align-items: center; }
-	.page :is(input, textarea), .launch :is(input, textarea) { font-size: 16px; }
-	.actions button { min-inline-size: 64px; }
-}
 
 /* The sidebar has one Command row, the header's, which carries the selection. */
+.rail { inline-size: 100%; justify-content: flex-start; padding-inline: 14px 8px; border-radius: 10px; color: var(--semantic-color-text-secondary); }
+.railRow { display: flex; flex: 1; align-items: center; justify-content: space-between; gap: 8px; }
+.count { min-inline-size: 18px; padding-inline: 5px; border-radius: 999px; background: var(--semantic-color-background-fill-primary); color: var(--semantic-color-text-on-primary-fill); font-size: 11px; line-height: 18px; text-align: center; font-variant-numeric: tabular-nums; }
 [data-coding-item]:has(.treeRow) { display: none; }
 .rail[aria-current="page"] { color: var(--semantic-color-text-primary); background: var(--semantic-color-background-fill-secondary-hover); }
-/* Room around a button's words, and on a phone a full-width one per card. */
-.page button:not([role="tab"]), .page .actions > a[class*="button"], .launch button { padding-inline: 12px; }
-@container command (inline-size < 36rem) {
-	.actions > :only-child { flex: 1; justify-content: center; }
-}
-@media (width < 48rem) {
-	.page button, .launch button { min-block-size: 44px; }
-	.launch input, .launch textarea { font-size: 16px; }
-}
 
-/* A foldable's status cluster (clock, battery) hangs from the top corner past the title bar. The host's titlebar area
-   ends before it, so the row under the bar keeps that same gap. By touch only: a desktop's window buttons stay in the bar. */
-@media (pointer: coarse) {
-	.column > .head:first-child {
-		margin-inline-end: max(0px, 100vw - var(--titlebar-area-x, 0px) - var(--titlebar-area-width, 100vw) - 8px);
-	}
-}
-
-.foot { display: flex; justify-content: flex-end; align-items: center; gap: 8px; }
-.foot button { padding-inline: 12px; }
-.notice { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 12px 14px; border-radius: 14px; background: var(--semantic-color-background-fill-secondary); }
-.notice > :first-child { flex: 1 1 240px; margin: 0; }
-@media (width < 48rem) {
-	.foot button { min-block-size: 44px; }
-	.field :is(input, textarea) { font-size: 16px; }
-}
+/* Quiet until used: the accent is Send's and Launch's. */
+.page :is(.talk a, .fresh button, .after button, .actions [data-icon-button]) { color: var(--semantic-color-text-secondary); }
+@media (hover: hover) { .page :is(.talk a, .fresh button, .after button, .actions [data-icon-button]):hover { color: var(--semantic-color-text-primary); } }

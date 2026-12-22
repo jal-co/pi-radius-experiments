@@ -5,7 +5,7 @@ A command center for Pi Roam, after `rex-linear`. Open it from **Command** in th
 - **Inbox**: requests waiting on you in any session, and sessions with an answer you haven't seen.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,
   makes the repository's project when there is none, then a session named after the issue, and sends it the brief.
-- **Tasks**: every session with its state, its own one-line note and PR, with Message and Stop.
+- **Tasks**: every session grouped by its state, with its own one-line note and PR, and Message and Stop.
 - **The Command session**: made from the app, with the coordinator's rules as instructions. It reads Linear (through a
   Linear MCP server) and writes the issues; Refresh asks it to.
 
