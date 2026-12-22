@@ -21,6 +21,9 @@ UNIT="$HOME/.config/systemd/user/pi-roam.service"
 PACKAGE="@earendil-works/pi-roam"
 NODE_VERSION=26
 KEEP=3
+# Not 8799, the port of a Pi on your own computer: the page takes visitors at its own port only, so `roam open` needs the
+# same one at both ends.
+PORT=8899
 MAC_FEED="https://dl.earendil.com/pi-roam-mac/stable/appcast.xml"
 
 command="${1:-status}"; [ $# -gt 0 ] && shift
@@ -175,7 +178,7 @@ Type=oneshot
 RemainAfterExit=yes
 Environment=PATH=$HOME/.local/bin:$HOME/.local/share/mise/shims:/usr/local/bin:/usr/bin:/bin
 WorkingDirectory=%h
-ExecStart=$REPO/bin/roam-server start
+ExecStart=$REPO/bin/roam-server start --port $PORT
 ExecStop=$REPO/bin/roam-server stop
 # What a start prints has a sign-in link in it.
 StandardOutput=null
@@ -198,14 +201,13 @@ UNIT
 
 # The page stays on that machine's loopback; ssh brings it to a port here, until an hour after the last use.
 open_machine() {
-	local port=8899 link folder
+	local link folder
 	folder="$(awk -v host="$1" '$1 == host { print $2 }' "$HOSTS" 2>/dev/null)"
 	link="$(ssh -o ConnectTimeout=8 "$1" "${folder:-dev/pi-roam-stuff}/bin/roam link --here" | grep -Eo 'https?://[^[:space:]]+' | head -1)"
 	[ -n "$link" ] || { fail "no sign-in link from $1"; return 1; }
-	nc -z 127.0.0.1 "$port" 2>/dev/null || ssh -f -o ExitOnForwardFailure=yes -o ConnectTimeout=8 -L "127.0.0.1:$port:127.0.0.1:8799" "$1" "sleep 3600"
-	link="$(printf %s "$link" | sed -E "s#^(https?://[^/:]+)(:[0-9]+)?#\1:$port#")"
+	nc -z 127.0.0.1 "$PORT" 2>/dev/null || ssh -f -o ExitOnForwardFailure=yes -o ConnectTimeout=8 -L "127.0.0.1:$PORT:127.0.0.1:$PORT" "$1" "sleep 3600" </dev/null >/dev/null 2>&1
 	if [ -n "${ROAM_PRINT_LINK:-}" ]; then printf '%s\n' "$link"; elif mac; then open "$link"; else xdg-open "$link"; fi
-	echo "  $1's Pi Roam is in your browser, at port $port. The link works once."
+	echo "  $1's Pi Roam is in your browser, at port $PORT. The link works once."
 }
 
 this_machine() {
