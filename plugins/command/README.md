@@ -42,7 +42,7 @@ restored, its worktree made again where it was) and `settle`. Each acts only on 
 sends the brief as the card does, one at a time, once per call, and refuses a branch (in that repository) or issue a task
 already owns. A `follow-up` stays in the board's `outbox` until its task is
 free (looked at every ten seconds), as a Stop drops what waits in a session's own queue. Asked by Command, `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
-merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle and nothing is
+merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle, it got no more work since the merge (or reported that done, `work-left.ts`), it wasn't reopened after that merge, and nothing is
 uncommitted or on no remote.
 
 **Goals** (`goals.ts`). A goal is an effort of several PRs: its fixes in landing order, each usually one task and one PR,

@@ -567,6 +567,80 @@ it("tears a task down once a person confirms it there, keeps work that isn't saf
 	assert.equal((await board()).tasks.find((each) => each.session === dirty)?.closing, undefined);
 });
 
+it("keeps a merged task that got more work, waits on a person, or was reopened", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
+	const names = ["more", "asks", "back"] as const;
+	for (const name of names) sh(`cd repo && git worktree add -q ../${name} -b jal/${name}`);
+	await writeFile(
+		join(folder, "gh"),
+		`#!/bin/sh\n[ "$2" = list ] && echo '[]' && exit\necho '{"title":"T","state":"MERGED","isDraft":false,"mergedAt":"2020-01-01T00:00:00Z","headRefOid":"","mergeable":"MERGEABLE","reviewDecision":"","statusCheckRollup":[]}'\n`,
+		{ mode: 0o755 },
+	);
+	process.env.COMMAND_GH = join(folder, "gh");
+	process.env.COMMAND_PULLS_FRESH_MS = "1";
+	try {
+		const machine = await as(async (ctx) => {
+			const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+			return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+		});
+		const more = await session("More", ["Looked at it.", calling("report", { done: true }), "Reported."]);
+		const asks = await session("Asks", [calling("teardown", { report: "Done." }), "Staying."]);
+		const back = await session("Back", ["Back on it.", calling("report", { done: true }), "Reported."]);
+		const command = await session("Command", [
+			calling("follow_up", { session: more, message: "He said: also b1" }),
+			"Sent.",
+			...Array.from({ length: 8 }, () => "Heard."),
+		]);
+		const launch = (session: SessionId, name: string, n: number) =>
+			onBoard((board, ctx) =>
+				board.launched({ session, title: `Task ${name}`, folder: join(folder, "repo"), branch: `jal/${name}`, machine, worktree: join(folder, name), pr: `https://github.com/acme/kept/pull/${n}` }, ctx),
+			);
+		const archived = (session: SessionId) =>
+			as(async (ctx) => ctx.get(Workspace, { workspace: session as string as WorkspaceId }).then((held) => (held.release(), false), () => true));
+		const sweep = () => onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.setCoordinator({ session: command }, ctx));
+
+		// It had a follow-up after the merge and answered it: idle, but not done.
+		await launch(more, "more", 1);
+		await say(command, "Tell it");
+		await heard(command, "Sent.");
+		await heard(more, "Looked at it.");
+		await sweep();
+		assert.equal(await archived(more), false);
+		await heard(command, "it got more work after the merge and hasn't reported done");
+		// Done: now it goes.
+		await say(more, "Finish");
+		await heard(more, "Reported.");
+		await sweep();
+		assert.equal(await archived(more), true);
+
+		// It asks a person something.
+		await launch(asks, "asks", 2);
+		await say(asks, "Clean up?");
+		await asked();
+		await sweep();
+		assert.equal(await archived(asks), false);
+		assert.match((await board()).tasks.find((each) => each.session === asks)!.kept!, /its agent is working|it waits on you/);
+
+		// Cleaned up, then reopened: not again for the same pull request, done or not.
+		await launch(back, "back", 3);
+		await sweep();
+		assert.equal(await archived(back), true);
+		await onBoard((board, ctx) => board.reopen({ session: back, message: "He said: go on", call: "c" }, ctx));
+		await heard(back, "Back on it.");
+		await say(back, "Finish");
+		await heard(back, "Reported.");
+		await sweep();
+		assert.equal(await archived(back), false);
+		assert.equal((await board()).tasks.find((each) => each.session === back)?.reopenedAfter, "https://github.com/acme/kept/pull/3");
+	} finally {
+		delete process.env.COMMAND_GH;
+		delete process.env.COMMAND_PULLS_FRESH_MS;
+	}
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;
@@ -596,6 +670,7 @@ type Write = {
 	sweep(args: object, ctx: Scope): Promise<unknown>;
 	deliver(args: object, ctx: Scope): Promise<unknown>;
 	saveFix(args: object, ctx: Scope): Promise<unknown>;
+	reopen(args: object, ctx: Scope): Promise<unknown>;
 };
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>
 	as(async (ctx) => fn(withTicks(await held(ctx), "write") as unknown as Write, ctx));

@@ -77,6 +77,10 @@ export const Task = obj({
 	/** Its pull request's stage as the sweep last told Command, and why a merged one's checkout was kept, as told. */
 	prStage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
 	kept: opt(str({ max: 200 })),
+	/** When it last got a follow-up or was reopened, until it reports done. */
+	resumed: opt(int({ min: 0 })),
+	/** The merged pull request it was reopened after: the sweep doesn't clean it up for that one again. */
+	reopenedAfter: opt(str({ max: 500 })),
 	/** The worktree it was launched in, and the default remote branch (with its commit) it was made from. */
 	worktree: opt(str({ max: 1000 })),
 	base: opt(str({ max: 200 })),

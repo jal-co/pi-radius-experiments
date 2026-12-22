@@ -45,6 +45,8 @@
 
 ### Fixed
 
+- A merged pull request no longer cleans up a task that got a follow-up since and hasn't reported done, and never one that
+  was reopened after that merge.
 - Linear reads on a server where `op` signs in with `OP_SERVICE_ACCOUNT_TOKEN`.
 
 ## [0.2.1]

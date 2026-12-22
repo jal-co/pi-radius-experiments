@@ -67,7 +67,7 @@ When a task reports
 - Stuck, or asking something only Justin can decide: say which session needs him. Don't answer for him.
 - A report is the task's own claim: don't present checks as passed unless it says it ran them.
 - "Task cleaned up" or "Task only stopped" comes after Justin confirmed it in that task: tell him the outcome and what its report leaves open, in one or two lines. Don't settle it again.
-- Lines from the Command board (a PR ready to merge, merged and cleaned up, merged but kept and why, closed) come from its sweep every few minutes. Tell Justin each once in one line; never merge. A kept one cleans up by itself once its reason goes; settle it only if he asks. Don't poll GitHub yourself: the sweep and the tasks' own PR watches do that.
+- Lines from the Command board (a PR ready to merge, merged and cleaned up, merged but kept and why, closed) come from its sweep every few minutes. Tell Justin each once in one line; never merge. A kept one cleans up by itself once its reason goes, and one you reopened after its merge stays until Justin ends it; settle it only if he asks. Don't poll GitHub yourself: the sweep and the tasks' own PR watches do that.
 
 Goals
 - Work that needs several PRs, or that Justin calls a goal, gets one: make it with jalco__command__board__goal, then add each fix in landing order with jalco__command__board__goal_fix, dependsOn naming what must land first. Show him the plan in a few lines. A single task needs no goal.

@@ -38,6 +38,7 @@ import {
 	type FollowUp,
 	type Goal,
 	type GoalFix,
+	type Pull,
 	isLaunched,
 	type LaunchArgs,
 	type Launched,
@@ -51,11 +52,12 @@ import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { PULL } from "./linear.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
+import { broughtBack, workLeft } from "./work-left.ts";
 
-/** Versions 2 to 9 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 10 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 9, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 10, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
@@ -410,7 +412,7 @@ export default defineFacet((host, facet) => {
 							tasks: now.tasks.map((each) => {
 								if (each.session !== session) return each;
 								const { closing: _was, ...kept } = each;
-								return { ...kept, done: false, blocked: false };
+								return { ...kept, done: false, blocked: false, resumed: Date.now() };
 							}),
 						}),
 						ctx,
@@ -452,10 +454,17 @@ export default defineFacet((host, facet) => {
 				throw invalid("args", `no active goal has a fix ${id}`);
 			};
 			/** Why a merged task's checkout can't settle by itself now; none when it can. */
-			const keptBecause = async (task: Task, safe: string | undefined, ctx: Ctx): Promise<string | undefined> => {
-				const state = await markOfSession(task.session, ctx);
-				if (state === "working" || state === "needs-you") return state === "working" ? "its agent is working" : "it waits on you";
-				if (boardNow().outbox?.some((each) => each.session === task.session)) return "a follow-up waits for it";
+			const keptBecause = async (task: Task, pull: Pull, ctx: Ctx): Promise<string | undefined> =>
+				// Its checkout takes a while to look at: work that came meanwhile keeps it too.
+				(await atWork(task.session, pull, ctx)) ?? (await unsafe(task, pull.head, ctx)) ?? (await atWork(task.session, pull, ctx));
+			/** Why the task isn't finished, though `pull` merged, as the board and its session have it now. */
+			const atWork = async (session: SessionId, pull: Pull, ctx: Ctx): Promise<string | undefined> => {
+				const state = await markOfSession(session, ctx);
+				const task = boardNow().tasks.find((each) => each.session === session);
+				return task && workLeft(boardNow(), task, state, pull);
+			};
+			/** What of the task's checkout would be lost. */
+			const unsafe = async (task: Task, safe: string | undefined, ctx: Ctx): Promise<string | undefined> => {
 				if (task.branch === undefined) return "it has no branch";
 				const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? "", safe ?? ""], 30_000, ctx);
 				if (!ran.ok) return ran.detail;
@@ -493,8 +502,10 @@ export default defineFacet((host, facet) => {
 							if (line !== undefined) await notify(line, `command-pr:${task.session}:${pull.stage}`, ctx);
 						}
 						if (pull.stage !== "merged") continue;
+						// Reopened since it merged: a person ends it from here.
+						if (boardNow().tasks.find((each) => each.session === task.session)?.reopenedAfter === pull.url) continue;
 						// Merged: it settles by itself once nothing would be lost; told once per reason it is kept.
-						const why = await keptBecause(task, pull.head, ctx);
+						const why = await keptBecause(task, pull, ctx);
 						if (why === undefined) {
 							const settled = await settleTask(task, false, false, ctx, { safe: pull.head });
 							const done = settled.archived && (settled.worktree === "removed" || settled.worktree === "none");
@@ -731,7 +742,8 @@ export default defineFacet((host, facet) => {
 				stash: async ({ session, title, stashed, place }, ctx) => {
 					await stored.update((board) => {
 						const { stashed: _was, ...task } = board.tasks.find((each) => each.session === session) ?? { session, title };
-						const next: Task = { title, ...task, place, ...(stashed ? { stashed: Date.now() } : {}) };
+						const known: Task = { title, ...task, place };
+						const next = stashed ? { ...known, stashed: Date.now() } : broughtBack(known, Date.now());
 						return { ...board, tasks: [...board.tasks.filter((each) => each.session !== session), next].slice(-500) };
 					}, ctx);
 					return null;
@@ -808,8 +820,8 @@ export default defineFacet((host, facet) => {
 					await stored.update((now) => {
 						const tasks = now.tasks.map((each) => {
 							if (each.session !== session) return each;
-							const { stashed: _s, cleaned: _c, settledAt: _a, closing: _g, ...kept } = each;
-							return { ...kept, done: false, blocked: false, ...(path === undefined ? {} : { worktree: path }) };
+							const { cleaned: _was, ...kept } = broughtBack(each, Date.now());
+							return { ...kept, ...(path === undefined ? {} : { worktree: path }) };
 						});
 						return { ...now, tasks };
 					}, ctx);
@@ -840,7 +852,11 @@ export default defineFacet((host, facet) => {
 					const next = { done: false, blocked: false, ...report, session };
 					let told: { readonly to: SessionId; readonly task: Task } | undefined;
 					await stored.update((board) => {
-						const tasks = merged(board.tasks, next);
+						const tasks = merged(board.tasks, next).map((each) => {
+							if (each.session !== session || !report.done) return each;
+							const { resumed: _was, ...finished } = each;
+							return finished;
+						});
 						const task = tasks.at(-1)!;
 						const to = board.coordinator;
 						told = to !== null && to !== session && isLaunched(task) ? { to, task } : undefined;
