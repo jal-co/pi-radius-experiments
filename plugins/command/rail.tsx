@@ -67,8 +67,8 @@ const DOTS: Record<Exclude<State, "idle">, string> = {
 /** What a task reported, in place of the Threads plugin's own word or time on its row (dbachelder.threads: the row's
  * second child). Not over "Needs you", nor on a snoozed or settled session. */
 function threadsWord(session: string, state: "stuck" | "done"): string {
-	const word = `:is([data-threads-group="inbox"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
-	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-secondary); }`;
+	const word = `:is([data-threads-group="inbox"], [data-threads-group="project"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
+	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-tertiary); }`;
 }
 
 /** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. */
