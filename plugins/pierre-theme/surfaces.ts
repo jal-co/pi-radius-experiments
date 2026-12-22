@@ -107,10 +107,26 @@ export function surfacesSheet(): string {
 [data-coding-rail] [data-command-menu-button] {
 	color: var(--semantic-color-text-secondary);
 }
+/* New and its More (⋯) are one row: the row takes the one highlight, its two buttons none of their own. */
+[data-coding-rail] [data-coding-rail-actions] > :has(> [data-coding-new]) {
+	border-radius: 10px;
+	transition: background-color 120ms ease-out;
+}
+[data-coding-rail] [data-coding-new],
+[data-coding-rail] [data-coding-new-more] {
+	background: transparent !important;
+	box-shadow: none !important;
+}
+[data-coding-rail] [data-coding-new-more] {
+	color: var(--semantic-color-text-secondary);
+}
 @media (hover: hover) {
-	[data-coding-rail] [data-coding-new]:hover,
+	[data-coding-rail] [data-coding-rail-actions] > :has(> [data-coding-new]):hover,
 	[data-coding-rail] [data-command-menu-button]:hover {
 		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+	[data-coding-rail] [data-coding-new-more]:hover {
+		color: var(--semantic-color-text-primary);
 	}
 }
 [data-coding-rail] [data-coding-item] > :first-child,
