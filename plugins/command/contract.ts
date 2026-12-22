@@ -25,7 +25,8 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
 
-export const CommandApp = commandPlugin.app("app");
+/** The board's view: the coding app hosts it in its main area, its sidebar beside it. */
+export const CommandView = commandPlugin.view("board");
 
 /** A Linear issue as its card shows it. */
 export const Issue = obj({

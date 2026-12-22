@@ -1,15 +1,18 @@
 // Command's row at the top of the coding app's sidebar, with how many requests wait on you.
 import { ButtonLink } from "@earendil-works/elanor-react";
 import { RequestInbox, type WorkspaceId } from "@earendil-works/pi-roam/v1";
-import { InboxIcon, useAction, useHeld, useLinks } from "@earendil-works/pi-roam/v1/web";
-import type { CodingRailSection } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { InboxIcon, useAction, useHeld, useLinks, useThings } from "@earendil-works/pi-roam/v1/web";
+import type { CodingRailRow, CodingRailSection, RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useState } from "react";
 import styles from "./app.module.css";
-import { CommandApp } from "./contract.ts";
+import { BoardKind } from "./contract.ts";
 import { commandPlugin } from "./plugin.ts";
 
-function CommandRow({ root }: { readonly root: WorkspaceId }) {
+function CommandRow({ root, model }: { readonly root: WorkspaceId; readonly model: RailModel }) {
 	const links = useLinks();
+	const boards = useThings(root, { kind: BoardKind });
+	const board = boards.kind === "ready" ? boards.rows[0]?.thing : undefined;
 	const hold = useHeld(RequestInbox, {}, ["revision"]);
 	const held = hold.kind === "ready" ? hold.held : undefined;
 	const revision = held?.data.revision;
@@ -26,13 +29,17 @@ function CommandRow({ root }: { readonly root: WorkspaceId }) {
 			live = false;
 		};
 	}, [held, revision, overlap]);
+	// Selection is told by the row's kind and ids alone (the rail's `isSelected`).
+	const shown = model.state.useSelected({ kind: "thing", workspace: root, thing: board ?? "" } as RailRow);
+	if (board === undefined) return null;
 	return (
 		<ButtonLink
+			aria-current={shown ? "page" : undefined}
 			className={styles.rail}
 			hierarchy="tertiary"
 			semantic="neutral"
 			iconStart={<InboxIcon />}
-			href={links.href({ kind: "workspace", workspace: root }, { kind: "app", app: CommandApp })}
+			href={links.href({ kind: "thing", workspace: root, thing: board }, { kind: "app", app: CodingApp })}
 		>
 			<span className={styles.railRow}>
 				Command
@@ -47,4 +54,10 @@ export const COMMAND_SECTION: CodingRailSection = {
 	part: commandPlugin.id("rail"),
 	order: 3,
 	component: CommandRow,
+};
+
+/** The board's own row, which the tree adds while the board shows: marked, and hidden (app.module.css). */
+export const BOARD_ROW: CodingRailRow = {
+	kind: BoardKind.name,
+	icon: () => <span className={styles.treeRow} />,
 };

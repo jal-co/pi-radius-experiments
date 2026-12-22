@@ -1,10 +1,8 @@
-// The Command app: Inbox (requests waiting on you, finished work to look at), Issues (Linear, with Launch) and Tasks
+// The Command view: Inbox (requests waiting on you, finished work to look at), Issues (Linear, with Launch) and Tasks
 // (every session with its state). Session states and requests are Pi Roam's, read live; the board adds issues and PRs.
 
 import { Button, ButtonLink, Heading, Input, Modal, Stack, Tabs, Text, TextArea } from "@earendil-works/elanor-react";
 import {
-	idOf,
-	PI_WORKSPACE,
 	RequestInbox,
 	type RequestInboxPage,
 	type SelectionRow,
@@ -33,7 +31,6 @@ function ErrorLine({ text }: { readonly text: string | undefined }) {
 }
 
 const NONE = [] as const;
-const INFO = ["info"] as const;
 const READ_BOARD = ["board"] as const;
 /** Sessions open in the coding app, not in this one. */
 const IN_CODING = { kind: "app", app: CodingApp } as const;
@@ -49,23 +46,9 @@ function useStartModel(place: WorkspaceId) {
 /** A message on its way into a session. */
 type Outgoing = { readonly id: string; readonly session: SessionId; readonly conversation: ConversationKey; readonly text: string };
 
-/** `PI_WORKSPACE` is an alias: lists and makes need the root's own id, which its info says. */
-export function CommandAppView() {
-	const hold = useWorkspace(PI_WORKSPACE, INFO);
-	if (hold.kind === "failed") return <Page><ErrorLine text={hold.error} /></Page>;
-	if (hold.kind === "unavailable") return <Page><Text>Command isn't available to you.</Text></Page>;
-	if (hold.kind !== "ready") return <Page><Text>Loading…</Text></Page>;
-	return <Boarded root={hold.held.data.info.workspace} />;
-}
-
-function Boarded({ root }: { readonly root: WorkspaceId }) {
-	const things = useThings(root, { kind: BoardKind });
-	const row = things.kind === "ready" ? things.rows[0] : undefined;
-	if (things.kind === "failed") return <Page><ErrorLine text={things.error} /></Page>;
-	if (things.kind === "loading") return <Page><Text>Loading…</Text></Page>;
-	if (row === undefined) return <Page><Text>The Command board isn't available to you.</Text></Page>;
-	const thing = idOf(BoardKind, row);
-	return thing === undefined ? null : <Center rootId={root} thing={thing} />;
+/** The board's view: `workspace` the root it lives in, by its own id. */
+export function Command({ workspace, thing }: { readonly workspace: WorkspaceId; readonly thing: BoardId }) {
+	return <Center rootId={workspace} thing={thing} />;
 }
 
 function Page({ children }: { readonly children: ReactNode }) {
@@ -104,7 +87,7 @@ function Center({ rootId, thing }: { readonly rootId: WorkspaceId; readonly thin
 	return (
 		<Page>
 			<header className={styles.head}>
-				<Heading level={1}>Command</Heading>
+				<Heading level={1} className={styles.heading}>Command</Heading>
 				<span className={styles.grow} />
 				{command === undefined ? (
 					<Button hierarchy="secondary" semantic="neutral" pending={action.pending} disabled={sessions.kind !== "ready" || model === undefined} onClick={makeCommand}>
@@ -120,7 +103,7 @@ function Center({ rootId, thing }: { readonly rootId: WorkspaceId; readonly thin
 			{rules && <Rules workspace={rules} onDone={() => setRules(undefined)} />}
 			{outgoing && <Sender key={outgoing.id} message={outgoing} onDone={() => setOutgoing(undefined)} />}
 			<Tabs.Root defaultValue="inbox">
-				<Tabs.List>
+				<Tabs.List className={styles.tabs}>
 					<Tabs.Tab value="inbox">Inbox</Tabs.Tab>
 					<Tabs.Tab value="issues">Issues</Tabs.Tab>
 					<Tabs.Tab value="tasks">Tasks</Tabs.Tab>
@@ -421,7 +404,7 @@ function Launch({
 			<Modal.Portal>
 				<Modal.Backdrop />
 				<Modal.Viewport>
-					<Modal.Popup>
+					<Modal.Popup className={styles.launch}>
 						<Modal.Title>Launch {issue.id}</Modal.Title>
 						<Modal.Body>
 							<Stack align="stretch" gap="medium">

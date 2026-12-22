@@ -1,6 +1,6 @@
 # Command
 
-A command center for Pi Roam, after `rex-linear`. Open it from **Command** in the coding app's sidebar.
+A command center for Pi Roam, after `rex-linear`. Open it from **Command** in the coding app's sidebar: it shows where a chat does, the sidebar beside it.
 
 - **Inbox**: requests waiting on you in any session, and sessions with an answer you haven't seen.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,

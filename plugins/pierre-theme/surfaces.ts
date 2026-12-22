@@ -165,14 +165,18 @@ export function surfacesSheet(): string {
 	border-block-start: 0 !important;
 }
 /* The main area: a raised panel inset from the window, as Rex's pane. */
-[data-coding-area] {
-	margin: 6px 6px 6px 0;
-	border-radius: 12px;
-	overflow: hidden;
-	/* Inside the panel the page's ground is the panel's: what paints the canvas (the transcript's edge, the dock) matches. */
-	--semantic-color-background-canvas: var(--semantic-color-background-surface);
-	background: var(--semantic-color-background-canvas);
-	box-shadow: var(--jalco-elev);
+/* From a tablet up; a phone's screen (one Duo screen too) has no room to inset: there it runs to the edges. */
+@media (width >= 48rem) {
+	[data-coding-area],
+	:has(> [data-coding-hosted]) {
+		margin: 6px 6px 6px 0;
+		border-radius: 12px;
+		overflow: hidden;
+		/* Inside the panel the page's ground is the panel's: what paints the canvas (the transcript's edge, the dock) matches. */
+		--semantic-color-background-canvas: var(--semantic-color-background-surface);
+		background: var(--semantic-color-background-canvas);
+		box-shadow: var(--jalco-elev);
+	}
 }
 [data-coding-area] [data-pane-tabs] {
 	background: transparent !important;
@@ -208,6 +212,14 @@ export function surfacesSheet(): string {
 	border-radius: 999px;
 	color: var(--semantic-color-text-primary);
 	background: ${RAISED};
+}
+/* On a phone the account is its initial, already in a circle: no chip around it. */
+@media (width < 48rem) {
+	[data-account] {
+		padding-inline: 0;
+		background: transparent;
+		box-shadow: none;
+	}
 }
 [data-account]:hover {
 	background: var(--semantic-color-background-fill-secondary-hover);
