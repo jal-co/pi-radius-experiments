@@ -63,13 +63,6 @@ export function surfacesSheet(): string {
 [data-transcript-activity]::before {
 	border-radius: 8px;
 }
-/* A settled line's ::before is its hammer, so its hover is a fill of its own. */
-@media (hover: hover) {
-	[data-transcript-activity][data-value="done"]:hover {
-		background: var(--semantic-color-background-fill-ghost-neutral-hover);
-		border-radius: 8px;
-	}
-}
 [data-transcript-activity][data-value="done"] {
 	padding-inline-start: 22px;
 }
