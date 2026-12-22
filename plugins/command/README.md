@@ -1,12 +1,13 @@
 # Command
 
-A command center for Pi Roam, after `rex-linear`. Open it from **Command** in the coding app's sidebar: it shows where a chat does, the sidebar beside it.
+A command center for Pi Roam, after `rex-linear`. In the coding app's sidebar, **Command** holds two: the **Board** (below) and
+the **Coordinator**, the chat that runs it ("the Command session" in the code and to agents).
 
 - **Inbox**: requests waiting on you in any session, and sessions with an answer you haven't seen.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,
-  makes the repository's project when there is none, then a session named after the issue, and sends it the brief.
-- **The sidebar**: sessions under their repository, each led by where it stands: working (yellow), stuck or failed (red),
-  ready for review (green), a new answer (blue), idle (a ring).
+  then makes a session named after the issue and sends it the brief.
+- **The sidebar's sessions** are the Threads copy's (`~/dev/pi-roam-threads`), by the repository they work in. Command adds a
+  task's "Stuck" and "Ready" to them.
 - **The Command session**: made from the app, with the coordinator's rules as instructions. It reads Linear (through a
   Linear MCP server) and writes the issues; Refresh asks it to.
 
