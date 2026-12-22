@@ -2,8 +2,8 @@
 
 import * as CLSX from 'clsx';
 import { cn } from 'cn';
-import { CheckIcon, ChevronRightIcon, CircleStopIcon, ClockIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Undo2Icon } from 'lucide-react';
-import { Checkbox as CheckboxPrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
+import { ArrowLeftIcon, CheckIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleStopIcon, ClockIcon, EyeIcon, EyeOffIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, KeyRoundIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, LockIcon, MessageSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, RefreshCwIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Undo2Icon, UserPlusIcon, XIcon } from 'lucide-react';
+import { Checkbox as CheckboxPrimitive, Collapsible as CollapsiblePrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, Popover as PopoverPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React$1 from 'react';
 
 type ClassValue = CLSX.ClassValue;
@@ -40,6 +40,9 @@ export declare function Button({ className, variant, size, asChild, ...props }: 
 	asChild?: boolean;
 }): React$1.JSX.Element;
 export declare function Checkbox({ className, ...props }: React$1.ComponentProps<typeof CheckboxPrimitive.Root>): React$1.JSX.Element;
+export declare function Collapsible({ ...props }: React$1.ComponentProps<typeof CollapsiblePrimitive.Root>): import("react").React$1.JSX.Element;
+export declare function CollapsibleTrigger({ ...props }: React$1.ComponentProps<typeof CollapsiblePrimitive.CollapsibleTrigger>): import("react").React$1.JSX.Element;
+export declare function CollapsibleContent({ ...props }: React$1.ComponentProps<typeof CollapsiblePrimitive.CollapsibleContent>): import("react").React$1.JSX.Element;
 export declare function Dialog({ ...props }: React$1.ComponentProps<typeof DialogPrimitive.Root>): React$1.JSX.Element;
 export declare function DialogTrigger({ ...props }: React$1.ComponentProps<typeof DialogPrimitive.Trigger>): React$1.JSX.Element;
 export declare function DialogPortal({ ...props }: React$1.ComponentProps<typeof DialogPrimitive.Portal>): React$1.JSX.Element;
@@ -149,6 +152,13 @@ export declare function ItemHeader({ className, ...props }: React$1.ComponentPro
 export declare function ItemFooter({ className, ...props }: React$1.ComponentProps<"div">): React$1.JSX.Element;
 export declare function Kbd({ className, ...props }: React$1.ComponentProps<"kbd">): import("react").React$1.JSX.Element;
 export declare function KbdGroup({ className, ...props }: React$1.ComponentProps<"div">): import("react").React$1.JSX.Element;
+export declare function Popover({ ...props }: React$1.ComponentProps<typeof PopoverPrimitive.Root>): React$1.JSX.Element;
+export declare function PopoverTrigger({ ...props }: React$1.ComponentProps<typeof PopoverPrimitive.Trigger>): React$1.JSX.Element;
+export declare function PopoverContent({ className, align, sideOffset, ...props }: React$1.ComponentProps<typeof PopoverPrimitive.Content>): React$1.JSX.Element;
+export declare function PopoverAnchor({ ...props }: React$1.ComponentProps<typeof PopoverPrimitive.Anchor>): React$1.JSX.Element;
+export declare function PopoverHeader({ className, ...props }: React$1.ComponentProps<"div">): React$1.JSX.Element;
+export declare function PopoverTitle({ className, ...props }: React$1.ComponentProps<"h2">): React$1.JSX.Element;
+export declare function PopoverDescription({ className, ...props }: React$1.ComponentProps<"p">): React$1.JSX.Element;
 export declare function RadioGroup({ className, ...props }: React$1.ComponentProps<typeof RadioGroupPrimitive.Root>): React$1.JSX.Element;
 export declare function RadioGroupItem({ className, ...props }: React$1.ComponentProps<typeof RadioGroupPrimitive.Item>): React$1.JSX.Element;
 export declare function TooltipProvider({ delayDuration, skipDelayDuration, ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Provider>): React$1.JSX.Element;
@@ -226,33 +236,47 @@ export declare function TabsList({ className, variant, ...props }: React$1.Compo
 export declare function TabsTrigger({ className, ...props }: React$1.ComponentProps<typeof TabsPrimitive.Trigger>): React$1.JSX.Element;
 export declare function TabsContent({ className, ...props }: React$1.ComponentProps<typeof TabsPrimitive.Content>): React$1.JSX.Element;
 export declare function Textarea({ className, ...props }: React$1.ComponentProps<"textarea">): React$1.JSX.Element;
+/** What went wrong, where it did; nothing without a text. */
+export declare function ErrorLine({ text }: {
+	readonly text: string | undefined;
+}): import("react").React$1.JSX.Element | null;
 export declare function portalRoot(): HTMLElement;
 
 export {
+	ArrowLeftIcon,
 	CheckIcon,
 	ChevronRightIcon,
+	CircleCheckIcon,
+	CircleDashedIcon,
 	CircleStopIcon,
 	ClockIcon,
+	EyeIcon,
+	EyeOffIcon,
 	FolderGit2Icon,
 	FolderIcon,
 	GitBranchIcon,
 	InboxIcon,
 	InfoIcon,
+	KeyRoundIcon,
 	LaptopIcon,
 	Layers2Icon,
 	LayersIcon,
 	LayoutListIcon,
+	LockIcon,
 	MessageSquareIcon,
 	MoreHorizontalIcon,
 	PanelLeftIcon,
 	PlusIcon,
 	RadioTowerIcon,
+	RefreshCwIcon,
 	SearchIcon,
 	ServerIcon,
 	SettingsIcon,
 	SquareIcon,
 	TextQuoteIcon,
 	Undo2Icon,
+	UserPlusIcon,
+	XIcon,
 	cn,
 };
 

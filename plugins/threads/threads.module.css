@@ -1,0 +1,56 @@
+/* What the kit has no part for: the rail in the app's scroller, and the two pieces Pi Roam draws inside it. */
+.rail {
+	display: flex;
+	flex: 1 0 auto;
+	flex-direction: column;
+}
+
+/* The rail is at least as tall as its scroller, so what is put away stands at its bottom. The sidebar's scroller holds
+ * the rail in a box of its own, the phone's drawer holds it directly. */
+:has(> .rail) {
+	display: flex;
+	flex-direction: column;
+}
+
+:has(> .rail):not([data-coding-rail-scroll]) {
+	min-block-size: 100%;
+}
+
+/* Search is the commands plugin's button: here as the menu buttons around it. */
+.header [data-command-menu-button][data-command-menu-button] {
+	display: flex;
+	justify-content: flex-start;
+	gap: 8px;
+	inline-size: 100%;
+	min-block-size: 32px;
+	block-size: 32px;
+	padding: 8px;
+	border-radius: calc(var(--radius) - 2px);
+	color: var(--sidebar-foreground);
+	font: 400 14px / 20px var(--semantic-font-family-ui);
+}
+
+.header [data-command-menu-button] :has(> svg) {
+	inline-size: 16px;
+	block-size: 16px;
+	margin: 0;
+}
+
+.header [data-command-menu-button] svg {
+	inline-size: 16px;
+	block-size: 16px;
+	color: inherit;
+}
+
+@media (hover: hover) {
+	.header [data-command-menu-button][data-command-menu-button]:hover {
+		background: var(--sidebar-accent);
+		color: var(--foreground);
+	}
+}
+
+@media (pointer: coarse) {
+	.header [data-command-menu-button][data-command-menu-button] {
+		block-size: 40px;
+	}
+}

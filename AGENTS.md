@@ -19,7 +19,9 @@ Plugins for Pi Roam: one folder each under `plugins/`, and the UI kit they share
 - **`package.json`.** Leave out `peerDependencies` and `dependencies`: a changed one puts a folder plugin in "needs install".
 - **The kit.** `ui/src/components/ui` is shadcn's code: add with `npx shadcn@latest add <name>`, export it from
   `ui/src/index.ts`, and run `npm run build` in `ui/`. Commit the built `kit/` folders. Give overlays
-  `container={portalRoot()}`. Every element drawn with it sits inside `[data-ui="<plugin>"]`; its styles reach nothing else.
+  `container={portalRoot()}`. Every element drawn with it sits inside `[data-ui="<plugin>"]`; its styles reach nothing else. What another plugin draws in there (a request's form) goes in an element with `data-guest-of="<plugin>"`. The build gives each plugin only the components it imports from `./kit/kit.js`, so rebuild after a new import too.
+- **Nothing of Pi's own look** (`@earendil-works/elanor-react`, `ErrorLine`, `RowSheet`…) in what we draw: use the kit. Exceptions: rows inside Pi's Settings lists, Pi's Share sheet, and the sidebar's collapse trigger.
+- **Changed copies** (threads, github, roam-secrets, autocompact) keep their `name`, `LICENSE` and credit. Never push to their originals.
 - **Colours** are Pi Roam's `--semantic-*` tokens, or the kit's names for them. No fixed colours outside the palette.
 - **Screens.** Check a change at 1280, 962×676 (a foldable) and 390 wide. What hover shows needs another way in by touch.
 - **Secrets.** Keep keys in memory on the server, never in a file, a log, an error or the page. Pass values to a shell as

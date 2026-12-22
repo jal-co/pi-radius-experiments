@@ -1,0 +1,41 @@
+{
+	"name": "@dbachelder/pi-roam-threads",
+	"version": "0.6.0",
+	"description": "The sidebar as one list: your sessions by the repository they work in, with where each stands, its pull requests, and Snooze and Settle for what can wait.",
+	"keywords": [
+		"pi-roam",
+		"pi-roam-plugin",
+		"pi",
+		"sidebar",
+		"inbox"
+	],
+	"author": "Dan Bachelder",
+	"license": "MIT",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/dbachelder/pi-roam-threads.git"
+	},
+	"homepage": "https://github.com/dbachelder/pi-roam-threads#readme",
+	"bugs": "https://github.com/dbachelder/pi-roam-threads/issues",
+	"type": "module",
+	"files": [
+		"*.ts",
+		"*.tsx",
+		"*.css",
+		"plugin.json",
+		"CHANGELOG.md"
+	],
+	"exports": {
+		"./contract": "./contract.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"scripts": {
+		"format": "biome check --write .",
+		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
+		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"test/*.test.ts\"",
+		"test:page": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/page --test --test-timeout=120000 --test-force-exit \"test/*.test.tsx\""
+	},
+	"private": true
+}

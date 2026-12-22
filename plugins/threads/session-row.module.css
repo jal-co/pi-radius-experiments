@@ -1,0 +1,245 @@
+/* A session's two-line row over the coding app's one-line `RailRowView` (`.main`). That view's class names are private,
+ * so its parts are found by its data attributes and order: its line is `.main`'s child, its link `[data-coding-row]`,
+ * and its end (time, status, ⋯) the line's last span. */
+.row {
+	position: relative;
+}
+
+/* The ring is the whole row's, where its link has the focus. */
+.row:has([data-coding-row]:focus-visible) {
+	outline: 2px solid var(--ring);
+}
+
+/* The fill and the ring are the whole row's, not the first line's. */
+.main {
+	min-inline-size: 0;
+	--rail-row-start: 0px;
+	--rail-row-end: 0px;
+	--semantic-color-background-fill-ghost-neutral-hover: transparent;
+	--semantic-color-background-fill-ghost-neutral-active: transparent;
+}
+
+.main:has([data-coding-row]:focus-visible) {
+	--semantic-color-focus-halo: transparent;
+}
+
+/* The link covers its nearest positioned box: the row, once its line is none. */
+.main > div {
+	position: static;
+	min-block-size: 0;
+	font: inherit;
+}
+
+.main :is(a, [data-coding-row-name]) {
+	color: inherit;
+	font: inherit;
+}
+
+.main > div > span:last-child {
+	position: absolute;
+	inset-block: 0;
+	inset-inline-end: 4px;
+	visibility: hidden;
+}
+
+/* A session's things aren't listed here, so it has no fold. */
+.main [data-coding-fold] {
+	display: none;
+}
+
+/* Nor the column the app's row keeps for it: the name has the line (the end cell is out of its flow). */
+.main > div {
+	grid-template-columns: minmax(0, 1fr) !important;
+}
+
+.status,
+.quick {
+	grid-area: 1 / 2;
+	display: inline-flex;
+	align-items: center;
+	justify-content: flex-end;
+}
+
+.word {
+	display: inline-flex;
+	align-items: center;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	color: var(--tone, var(--semantic-color-text-secondary));
+	font: var(--semantic-typography-ui-tertiary);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.time {
+	font-family: var(--semantic-font-family-code);
+	font-size: 11px;
+}
+
+.word[data-tone="positive"] {
+	--tone: var(--semantic-color-text-positive);
+}
+
+.word[data-tone="negative"] {
+	--tone: var(--semantic-color-text-negative);
+}
+
+.word[data-tone="information"] {
+	--tone: var(--semantic-color-text-information);
+}
+
+.word[data-tone="warning"] {
+	--tone: var(--semantic-color-text-on-secondary-fill-warning);
+}
+
+:is(.word, .machine, .pull, .pullLine) svg {
+	flex: none;
+	inline-size: 0.95rem;
+	block-size: 0.95rem;
+}
+
+.quick {
+	display: none;
+	gap: 2px;
+	z-index: 1;
+}
+
+.about {
+	grid-column: 1 / -1;
+	display: flex;
+	align-items: center;
+	gap: 0.4rem;
+	min-inline-size: 0;
+	min-block-size: var(--semantic-dimension-size-icon);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 400;
+}
+
+.machine,
+.emoji {
+	display: inline-flex;
+	flex: none;
+	line-height: 1;
+}
+
+.machine {
+	color: var(--semantic-color-icon-secondary);
+}
+
+.place {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.pull {
+	display: inline-flex;
+	align-items: center;
+	gap: 0.25em;
+	text-decoration: none;
+}
+
+/* Above the row's link. */
+.pull {
+	position: relative;
+	z-index: 1;
+	flex: none;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--state);
+	font: inherit;
+	font-variant-numeric: tabular-nums;
+	cursor: pointer;
+}
+
+.pull:hover {
+	text-decoration: underline;
+}
+
+.pull:focus-visible {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}
+
+/* GitHub's colours: what a pull request's state looks like everywhere else. */
+.pull[data-state-of="open"], .pullLine[data-state-of="open"] {
+	--state: light-dark(#1a7f37, #3fb950);
+}
+
+.pull[data-state-of="draft"], .pullLine[data-state-of="draft"] {
+	--state: var(--semantic-color-text-secondary);
+}
+
+.pull[data-state-of="merged"], .pullLine[data-state-of="merged"] {
+	--state: light-dark(#8250df, #ab9df2);
+}
+
+.pull[data-state-of="closed"], .pullLine[data-state-of="closed"] {
+	--state: light-dark(#cf222e, #f85149);
+}
+
+.pullLine svg {
+	color: var(--state);
+}
+
+.number {
+	color: var(--semantic-color-text-primary);
+	font-variant-numeric: tabular-nums;
+}
+
+.pullTitle {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+/* With a pointer: the buttons in the status's place, also for the keyboard's focus and while their menu is open. */
+@media (hover: hover) and (width >= 48rem) {
+	/* Unseen, not `display: none`: while Tab moves from the row's link to a button, neither has the focus, and a button
+	 * undrawn at that moment can't take it. */
+	.quick {
+		position: absolute;
+		inset-inline-end: 4px;
+		display: inline-flex;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	.row:is(:hover, :has(:focus-visible), :has([aria-expanded="true"][aria-haspopup])):not(:has([data-coding-row][hidden])) {
+		& > .quick {
+			position: static;
+			opacity: 1;
+			pointer-events: auto;
+		}
+
+		& > .status {
+			display: none;
+		}
+	}
+}
+
+/* Without one there is no right click either: ⋯ stays, at the end of both lines. */
+@media (hover: none) or (width < 48rem) {
+	.row {
+		/* Over the kit's own padding: the ⋯ stands in it. */
+		padding-inline-end: 40px !important;
+	}
+
+	.main > div > span:last-child {
+		inset-inline-end: 0;
+	}
+
+	.main [data-coding-more] {
+		visibility: visible;
+		z-index: 1;
+	}
+}
+
+/* One line where there is nothing more to say. */
+.about:empty {
+	display: none;
+}
