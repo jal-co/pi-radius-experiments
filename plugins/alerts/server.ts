@@ -33,6 +33,7 @@ import { AlertsDesk, Clicked, Ended, SessionEnds } from "./contract.ts";
 import { openHelper, type Outlet } from "./helper.ts";
 import { Looking } from "./looking.ts";
 import { alertsPlugin } from "./plugin.ts";
+import { hostsNamed, openRemote, openSocket, type Remote } from "./remote.ts";
 import { plainLine } from "./text.ts";
 
 const SERVER = { kind: "server" } as const;
@@ -52,8 +53,11 @@ const Notifier = alertsPlugin.local("notifier", {
 	},
 });
 
+/** Starts what shows the alerts, its files in `folder`; `clicked` hears the session of each one clicked. */
+type Opens = (folder: string, clicked: (session: string) => void, failed: (what: string, error: unknown) => void) => Outlet;
+
 /** Serves the alerts on `host`; `open` starts what shows them. */
-export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: (cacheDir: string, clicked: (session: string) => void, failed: (what: string, error: unknown) => void) => Outlet): void {
+export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: Opens): void {
 	host.serve(Notifier, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
 		const things = self.get(Things, {});
@@ -183,6 +187,27 @@ export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: (cacheDir: s
 }
 
 export default defineFacet((host) => {
-	// Notifications are this Mac's: a server elsewhere has no screen of the owner's.
-	serveAlerts(host, process.platform === "darwin" ? openHelper : () => ({ send: () => {}, close: () => {} }));
+	serveAlerts(host, process.platform === "darwin" ? openMac : openSocket);
 });
+
+/** This Mac's app, for the alerts of the Pis on the owner's other machines too. */
+const openMac: Opens = (folder, clicked, failed) => {
+	const remotes = new Map<string, Remote>();
+	const helper = openHelper(
+		folder,
+		(session) => {
+			const at = session.lastIndexOf(":");
+			if (at < 0) clicked(session);
+			else remotes.get(session.slice(0, at))?.click(session.slice(at + 1));
+		},
+		failed,
+	);
+	for (const name of hostsNamed()) remotes.set(name, openRemote(name, helper.send));
+	return {
+		send: helper.send,
+		close: () => {
+			for (const remote of remotes.values()) remote.close();
+			helper.close();
+		},
+	};
+};

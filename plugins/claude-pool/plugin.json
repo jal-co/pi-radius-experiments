@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.claude-pool",
+	"version": "0.1.0",
+	"title": "Claude (pool)",
+	"description": "A model provider over several Claude subscriptions: each runs through the claude command on this machine with its own token from 1Password. Sessions take turns and stay on their account; one whose limit is reached hands the request to the next.",
+	"icon": "terminal",
+	"requires": ["pi.providers", "pi.shell-env"]
+}

@@ -1,7 +1,7 @@
 // Which chats the owner's pages have in front of them. A page says so again every `BEAT`: one that vanished is
 // forgotten after `STALE`.
-export const BEAT = 30_000;
-const STALE = 75_000;
+export const BEAT = 8_000;
+const STALE = 20_000;
 
 export class Looking {
 	readonly #pages = new Map<string, { readonly session: string; readonly at: number }>();

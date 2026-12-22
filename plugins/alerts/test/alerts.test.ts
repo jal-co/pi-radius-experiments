@@ -23,6 +23,8 @@ let pi: WorkspaceId;
 beforeEach(async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "alerts-")));
 	await fakeHelper(folder);
+	// No machine of this Mac's owner.
+	process.env.JALCO_ALERTS_SSH = "/usr/bin/false";
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	pi = await t.host.root(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx), context);

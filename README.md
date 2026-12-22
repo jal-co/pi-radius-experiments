@@ -23,6 +23,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [GitHub](plugins/github) | A session's pull request beside its chat: checks, reviews, open threads. Watch it and the agent hears of changes | [Pepijn Senders](https://github.com/PepijnSenders/pi-roam-plugins) |
 | [Roam Secrets](plugins/roam-secrets) | An agent asks for a password or token and uses it without seeing it | [haytham](https://github.com/haytham818/pi-roam-plugins) |
 | [Autocompact](plugins/autocompact) | Summarizes long chats in the background, earlier than Pi does | [andornaut](https://github.com/andornaut/pi-roam-context-autocompact) |
+| [Claude (pool)](plugins/claude-pool) | Several Claude subscriptions as one model provider: sessions take turns, and one whose limit is reached hands the request to the next | [Daniel Griesser](https://github.com/HazAT/pi-roam-plugins) |
 
 [`ui/`](ui) is the shadcn/ui kit they are all drawn with.
 
@@ -36,11 +37,24 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
-# and any of: alerts, threads, github, roam-secrets, autocompact
+# and any of: alerts, threads, github, roam-secrets, autocompact, claude-pool
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach
 everything in your Pi: read it first. `pi-roam plugin remove <folder>` takes one out again.
+
+### Update
+
+```sh
+bin/roam update   # Pi Roam and these plugins, on this machine and those in ~/.config/roam/hosts
+bin/roam status   # what runs, and what is newer
+bin/roam open box # box's Pi Roam in your browser, signed in, over ssh
+```
+
+On Linux, `bin/roam setup` installs Pi Roam as a service of yours that starts with the machine (it needs
+[mise](https://mise.jdx.dev)). An update there keeps a copy of your Pi's data and goes back to the version before if the
+new one doesn't start. On a Mac the Pi Roam app updates itself. `~/.config/roam/hosts` has an ssh name a line, with the
+checkout's folder there if it isn't `~/dev/pi-roam-stuff`.
 
 ### Command
 

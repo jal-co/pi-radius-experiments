@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# Starts or stops the Pi Roam that `roam setup` installed: what its service runs.
+set -euo pipefail
+export PATH="$HOME/.local/bin:$PATH"
+exec "$(mise where node@26)/bin/node" "$HOME/.local/share/pi-roam-host/current/node_modules/@earendil-works/pi-roam/dist/pi-roam.js" "$@"

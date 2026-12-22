@@ -1,6 +1,6 @@
 # Desktop alerts
 
-macOS notifications from Pi Roam, on the Mac its server runs on.
+macOS notifications from Pi Roam.
 
 | Alert | When |
 | --- | --- |
@@ -17,11 +17,17 @@ anywhere, removes its alerts. They go to the owner of the Pi.
 Install the plugin, then allow **Pi Alerts** when macOS asks. Sound, banners and Focus are in System Settings,
 Notifications, Pi Alerts. It needs macOS 13 and Xcode's command line tools (`xcode-select --install`).
 
+## A Pi on another machine
+
+Its alerts show on your Mac too. Install the plugin on both, put the machine's ssh name in `~/.config/roam/hosts` on the
+Mac, and apply the plugin there. The Mac reads them over ssh, so it needs a key that signs in by itself, and Pi Roam
+running on the Mac. While the Mac sleeps they wait: it gets the newest 20 once it is back.
+
 ## How it works
 
 macOS shows notifications only for an app, so the server builds a small one with your own Swift compiler
 (`helper-source.ts`, about 100 lines) into Pi Roam's cache folder, and runs it while it runs (`helper.ts`). Nothing
-leaves the Mac.
+leaves your machines.
 
 `worker.ts` says how each run ended. `server.ts` follows the owner's request inbox and decides. `web.tsx` says which
 chat has the focus and opens the one clicked.
