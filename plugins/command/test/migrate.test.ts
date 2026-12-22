@@ -1,12 +1,12 @@
 // A board stored by the first version reads as this one's, nothing lost.
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { checkValue } from "@earendil-works/pi-roam/v1";
+import { checkValue, type JsonValue } from "@earendil-works/pi-roam/v1";
 import { Board } from "../contract.ts";
 import { migrate } from "../server.ts";
 
 it("keeps a version 1 board", () => {
-	const old = {
+	const old: JsonValue = {
 		issues: [{ id: "ENG-1", title: "T", url: "https://linear.app/x", state: "Todo" }],
 		refreshedAt: 5,
 		tasks: [{ session: "s1", folder: "/dev/repo", note: "Going", done: true }, { session: "s2", note: "Hi" }],

@@ -40,8 +40,11 @@ node --import @earendil-works/pi-roam/v1/testing/register --test "test/*.test.ts
 ```
 
 Set `REX_LINEAR_CONFIG=/nonexistent` so no test reads a real Linear account; browser tests also need
-`PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Types: `tsc -p .`, with Pi Roam's `tsconfig.plugin.json`. After an apply, check
-that each plugin says `loaded`, and look at the page.
+`PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`. After an apply, check that each plugin says `loaded`, and look at the page.
+
+The tests run without checking types, so check those too before every commit and push: `tsc -p .` in the plugin, with Pi
+Roam's `tsconfig.plugin.json`. It must print nothing. An error that was on main already gets fixed or reported, never
+filtered out.
 
 ## Commits
 
