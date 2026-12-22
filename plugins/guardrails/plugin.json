@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.guardrails",
+	"version": "0.1.0",
+	"title": "Guardrails",
+	"description": "A small model checks risky commands (commits, pushes, merges, recursive deletes, sudo) against what you asked for. What you didn't ask for waits for your yes.",
+	"icon": "lock",
+	"requires": ["pi.harness"]
+}

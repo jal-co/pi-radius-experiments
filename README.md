@@ -15,6 +15,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [Agent messages](plugins/agent-messages) | What agents write to each other, as one line each in the chat: a report, a request, a reply. What needs you stands out |
 | [Pierre Dark](plugins/pierre-theme) | A near-black theme with Geist, its own composer controls and model picker, and Share on the tab row |
 | [Desktop alerts](plugins/alerts) | macOS notifications when an agent needs you, fails or finishes. Click one to open the chat |
+| [Guardrails](plugins/guardrails) | A small model checks commits, pushes, deletes and the like against what you asked for. What you didn't ask for waits for your yes |
 | [Hide secrets](plugins/hide-secrets) | API keys, tokens and passwords are hidden before a chat stores them or a model reads them |
 
 **Changed copies of other people's**, for Pi Roam 1.10 and in the same look
@@ -39,7 +40,7 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
-# and any of: agent-messages, alerts, hide-secrets, threads, github, roam-secrets, autocompact, claude-pool
+# and any of: agent-messages, alerts, guardrails, hide-secrets, threads, github, roam-secrets, autocompact, claude-pool
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach
