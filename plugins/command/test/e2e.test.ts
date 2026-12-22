@@ -478,6 +478,95 @@ echo '{"title":"A PR","state":"'$state'","isDraft":false,"mergedAt":null,"headRe
 	}
 });
 
+it("tears a task down once a person confirms it there, keeps work that isn't safe, and remembers it", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
+	for (const name of ["clean", "dirty", "later"]) sh(`cd repo && git worktree add -q ../${name} -b jal/${name}`);
+	sh("echo mine > dirty/new.txt");
+	const machine = await as(async (ctx) => {
+		const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+		return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+	});
+	const ask = (name: string) => calling("teardown", { report: `The ${name} work is done.` });
+	const clean = await session("Clean task", [ask("clean"), "Staying.", ask("clean"), "Bye."]);
+	const dirty = await session("Dirty task", [ask("dirty"), "Bye."]);
+	const later = await session("Later task", [ask("later"), "Bye.", "More done."]);
+	const stranger = await session("Stranger", [ask("other"), "Tried."]);
+	const command = await session("Command", [
+		"Heard.",
+		calling("follow_up", { session: later, message: "He said: one more thing" }),
+		"Sent.",
+		calling("history", { query: "clean WORK" }),
+		"Found.",
+		"Heard.",
+		"Heard.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		for (const [session, name] of [[clean, "clean"], [dirty, "dirty"], [later, "later"]] as const)
+			await board.launched({ session, title: `${name} task`, folder: join(folder, "repo"), branch: `jal/${name}`, machine, worktree: join(folder, name) }, ctx);
+	});
+	const there = (path: string) => stat(path).then(() => true, () => false);
+	const archived = (session: SessionId) =>
+		as(async (ctx) => ctx.get(Workspace, { workspace: session as string as WorkspaceId }).then((held) => (held.release(), false), () => true));
+	const deliver = () => onBoard((board, ctx) => board.deliver({}, ctx));
+	const settle = async (how: "answer" | "decline") => {
+		const request = await asked();
+		await as(async (ctx) => {
+			const held = await ctx.get(Request, { request });
+			await (how === "answer" ? held.answer!({ answer: {} }, ctx) : held.decline!({}, ctx));
+		});
+	};
+
+	await say(stranger, "Clean up");
+	await heard(stranger, "isn't a task launched from Command");
+
+	// Not confirmed: nothing happens.
+	await say(clean, "Clean up?");
+	await settle("decline");
+	await heard(clean, "Not confirmed: nothing was stopped or removed");
+	await heard(clean, "Staying.");
+	await deliver();
+	assert.equal(await there(join(folder, "clean")), true);
+
+	await say(clean, "Clean up");
+	await settle("answer");
+	await heard(clean, "Bye.");
+	await deliver();
+	await heard(command, "Task cleaned up, as Justin confirmed in it: clean task");
+	await heard(command, "The clean work is done.");
+	assert.equal(await there(join(folder, "clean")), false);
+	assert.equal(await archived(clean), true);
+	assert.match(sh("cd repo && git branch --list jal/clean"), /jal\/clean/, "its branch stays");
+
+	// A follow-up after the yes: it goes on with that instead.
+	await say(later, "Clean up");
+	await settle("answer");
+	await heard(later, "Bye.");
+	await say(command, "One more thing");
+	await heard(command, "Sent.");
+	await heard(later, "More done.");
+	await deliver();
+	assert.equal(await there(join(folder, "later")), true);
+	assert.equal(await archived(later), false);
+
+	await say(command, "What was done?");
+	await heard(command, "Found.");
+	const said = await words(command);
+	assert.match(said, /\\"state\\":\\"settled\\",\\"title\\":\\"clean task\\"/);
+	assert.doesNotMatch(said, /\\"title\\":\\"later task\\"/);
+
+	await say(dirty, "Clean up");
+	await settle("answer");
+	await heard(dirty, "Bye.");
+	await deliver();
+	await heard(command, "Task only stopped");
+	assert.equal(await there(join(folder, "dirty", "new.txt")), true);
+	assert.equal(await archived(dirty), false);
+	assert.equal((await board()).tasks.find((each) => each.session === dirty)?.closing, undefined);
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;

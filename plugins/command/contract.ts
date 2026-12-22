@@ -68,6 +68,12 @@ export const Task = obj({
 	place: opt(str({ max: 100 })),
 	/** Its checkout was removed. */
 	cleaned: opt(bool()),
+	/** When it was settled last: its chat archived. */
+	settledAt: opt(int({ min: 0 })),
+	/** A person confirmed its teardown then: it goes once its agent is idle. */
+	closing: opt(int({ min: 0 })),
+	/** Its final report, as it asked to be torn down. */
+	report: opt(str({ max: 2000 })),
 	/** Its pull request's stage as the sweep last told Command, and why a merged one's checkout was kept, as told. */
 	prStage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
 	kept: opt(str({ max: 200 })),
@@ -290,6 +296,38 @@ const Call = str({ min: 1, max: 200 });
 export const isLaunched = (task: Task): boolean => task.folder !== undefined;
 
 /** Launch this? Raised by the Command session; the answer is the session the person launched. */
+/** A task in the history. `state`: here (its chat is), closing, stashed or settled. */
+export const Record = obj({
+	session: SessionId,
+	state: oneOf("here", "closing", "stashed", "settled"),
+	title: opt(str()),
+	issue: opt(str()),
+	branch: opt(str()),
+	machine: opt(str()),
+	folder: opt(str()),
+	pr: opt(str()),
+	prStage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
+	goal: opt(str()),
+	note: opt(str()),
+	report: opt(str()),
+	settledAt: opt(int({ min: 0 })),
+});
+export type Record = Static<typeof Record>;
+
+/** A task asks to be torn down: a person's yes, which its parked call waits for. */
+export const Teardown = commandPlugin.request("teardown", {
+	version: 1,
+	input: obj({ title: str({ min: 1, max: 200 }), report: str({ min: 1, max: 2000 }) }),
+	answer: obj({}),
+	answeredBy: { atLeast: editor },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("teardown"),
+	describe: ({ title }) => `Clean up: ${title}`,
+	waiting: "Waiting for a person to confirm the cleanup",
+});
+
 export const Dispatch = commandPlugin.request("dispatch", {
 	version: 1,
 	input: obj({
@@ -391,6 +429,8 @@ export const BoardKind = commandPlugin.thing("board", {
 			obj({ kind: oneOf("ask", "wait", "status"), to: opt(str({ max: 300 })), request: opt(str({ min: 1, max: 4000 })), pr: opt(str({ max: 500 })), call: Call }),
 			obj({ text: str() }),
 		),
+		/** A task's teardown, confirmed: its report kept, itself settled once its turn is over. */
+		teardown: method(obj({ report: str({ min: 1, max: 2000 }) }), nul()),
 		/** Takes a waiting follow-up back (its `id` in the board's outbox). */
 		dropFollowUp: method(obj({ id: str({ max: 300 }) }), obj({ dropped: bool() })),
 		/** Delivers the waiting follow-ups whose tasks are free. Run every few seconds by the server. */
@@ -411,7 +451,7 @@ export const BoardKind = commandPlugin.thing("board", {
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "settle", "reopen", "probe", "stashTask", "launch"],
+			gives: ["read", "setIssues", "report", "followUp", "dropFollowUp", "saveGoal", "saveFix", "sibling", "teardown", "settle", "reopen", "probe", "stashTask", "launch"],
 			atLeast: viewer,
 		},
 	},

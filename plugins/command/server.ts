@@ -32,6 +32,7 @@ import {
 	type Checkout,
 	type Cleaned,
 	Dispatch,
+	Teardown,
 	EMPTY,
 	type Followed,
 	type FollowUp,
@@ -51,10 +52,10 @@ import { commandPlugin } from "./plugin.ts";
 import { PULL } from "./linear.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 
-/** Versions 2 to 8 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 9 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 8, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 9, schema: Board, empty: EMPTY, migrate });
 
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
@@ -121,6 +122,8 @@ let launching: Promise<unknown> = Promise.resolve();
 /** One sweep at a time, whoever asks. */
 let sweeping: Promise<void> | undefined;
 /** Deliveries one after another, whoever asks, so none is sent twice. */
+/** The tasks being torn down now: a tick may find one still under way. */
+const closingNow = new Set<SessionId>();
 let delivering: Promise<unknown> = Promise.resolve();
 
 async function readLinear(): Promise<void> {
@@ -135,7 +138,7 @@ async function readLinear(): Promise<void> {
 }
 
 export default defineFacet((host, facet) => {
-	serveRequestTypes(facet, [Dispatch]);
+	serveRequestTypes(facet, [Dispatch, Teardown]);
 	serveSelections(host, [AllSessions]);
 	// The pull requests' sweep and the follow-ups' delivery, while the server runs, as the server.
 	contribute(host, commandPlugin.id("sweeper"), (self) => {
@@ -292,10 +295,10 @@ export default defineFacet((host, facet) => {
 				await stored.update((now) => {
 					const tasks = now.tasks.map((each) => {
 						if (each.session !== session) return each;
-						const { stashed: _was, ...kept } = each;
+						const { stashed: _was, closing: _closing, ...kept } = each;
 						return kept;
 					});
-					return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
+					return { ...now, tasks: merged(tasks, { session, settledAt: Date.now(), ...(place === undefined ? {} : { place }) }) };
 				}, ctx);
 				return { ...worktree, stopped, archived: true };
 			};
@@ -311,6 +314,47 @@ export default defineFacet((host, facet) => {
 						),
 					ctx,
 				);
+			};
+			/** Tears `task` down as a person confirmed, once its turn is over; Command gets its report and how it went. */
+			const tearDown = async (task: Task, ctx: Ctx): Promise<void> => {
+				if (closingNow.has(task.session)) return;
+				closingNow.add(task.session);
+				try {
+					const name = `${task.title ?? "A task"} (session ${task.session})`;
+					const open = () =>
+						stored.update((now) => ({
+							...now,
+							tasks: now.tasks.map((each) => {
+								if (each.session !== task.session) return each;
+								const { closing: _was, ...kept } = each;
+								return kept;
+							}),
+						}), ctx);
+					const report = `\n\nIts final report:\n${task.report ?? "none"}`;
+					// New work since: that goes first, and it isn't torn down under it.
+					if (boardNow().outbox?.some((each) => each.session === task.session)) {
+						await open();
+						return await notify(`Task not cleaned up: ${name}. A follow-up came after Justin confirmed, so it goes on with that.${report}`, `command-teardown:${task.session}:${task.closing}`, ctx);
+					}
+					const state = await markOfSession(task.session, ctx);
+					if (state === "working" || state === "needs-you") return;
+					const [pull] = task.pr === undefined ? [] : await readPulls([task.pr]);
+					const settled = await settleTask(task, false, false, ctx, pull?.stage === "merged" ? { safe: pull.head } : {});
+					if (!settled.archived) await open();
+					const why = settled.detail === undefined ? "" : `: ${settled.detail}`;
+					const how = {
+						removed: "Its worktree is removed and its chat archived; the branch stays.",
+						none: "It had no worktree; its chat is archived.",
+						main: "It worked in the main checkout, which stays; its chat is archived.",
+						kept: "Its worktree is kept; its chat is archived.",
+						dirty: `Its worktree has uncommitted work${why}. It was stopped; its worktree and chat stay.`,
+						unpushed: `Its worktree has commits on no remote${why}. It was stopped; its worktree and chat stay.`,
+						failed: `Its worktree couldn't be removed${why}. It was stopped; its worktree and chat stay.`,
+					}[settled.worktree];
+					await notify(`${settled.archived ? "Task cleaned up" : "Task only stopped"}, as Justin confirmed in it: ${name}. ${how}${report}`, `command-teardown:${task.session}:${task.closing}`, ctx);
+				} finally {
+					closingNow.delete(task.session);
+				}
 			};
 			/** Keeps `text` for `session` in the outbox, once by `id`. */
 			const post = (session: SessionId, text: string, id: string, ctx: Ctx) =>
@@ -362,7 +406,12 @@ export default defineFacet((host, facet) => {
 						(now) => ({
 							...now,
 							outbox: (now.outbox ?? []).filter((each) => !ids.has(each.id)),
-							tasks: now.tasks.some((each) => each.session === session) ? merged(now.tasks, { session, done: false, blocked: false }) : now.tasks,
+							// Worked on again: a teardown confirmed before this is off.
+							tasks: now.tasks.map((each) => {
+								if (each.session !== session) return each;
+								const { closing: _was, ...kept } = each;
+								return { ...kept, done: false, blocked: false };
+							}),
 						}),
 						ctx,
 					);
@@ -759,7 +808,7 @@ export default defineFacet((host, facet) => {
 					await stored.update((now) => {
 						const tasks = now.tasks.map((each) => {
 							if (each.session !== session) return each;
-							const { stashed: _s, cleaned: _c, ...kept } = each;
+							const { stashed: _s, cleaned: _c, settledAt: _a, closing: _g, ...kept } = each;
 							return { ...kept, done: false, blocked: false, ...(path === undefined ? {} : { worktree: path }) };
 						});
 						return { ...now, tasks };
@@ -875,6 +924,13 @@ export default defineFacet((host, facet) => {
 					if (changes.state !== undefined) await organizeGoals(ctx);
 					return boardNow().goals!.find((goal) => goal.id === at)!;
 				},
+				teardown: async ({ report }, ctx) => {
+					if (caller.kind !== "agent") throw forbidden("command: a task's own agent asks for its teardown");
+					const task = boardNow().tasks.find((each) => each.session === caller.session);
+					if (task === undefined || !isLaunched(task) || task.session === boardNow().coordinator) throw invalid("args", "this session isn't a task launched from Command");
+					await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, report, closing: Date.now() }) }), ctx);
+					return null;
+				},
 				sibling: async ({ kind, to, request, pr, call }, ctx) => {
 					if (caller.kind !== "agent") throw forbidden("command: a session's agents reach their own goal's tasks");
 					const mine = (boardNow().goals ?? []).filter((goal) => goal.state === "active" && goal.fixes.some((fix) => fix.session === caller.session));
@@ -929,6 +985,7 @@ export default defineFacet((host, facet) => {
 					return { dropped };
 				},
 				deliver: async (_args, ctx) => {
+					for (const task of boardNow().tasks.filter((each) => each.closing !== undefined)) await tearDown(task, ctx).catch(() => {});
 					// One task's trouble doesn't keep the others' waiting.
 					for (const session of new Set((boardNow().outbox ?? []).map((each) => each.session))) await deliverTo(session, ctx).catch(() => {});
 					return null;

@@ -2,6 +2,9 @@
 
 ### Added
 
+- A task cleans itself up when you ask it to, after the Rex coordinator's teardown: you confirm on a card in its chat,
+  Command gets its final report, and work that isn't committed and pushed keeps the worktree and the chat.
+- Command's `history` finds past tasks by title, issue, branch, PR, goal, note or final report.
 - Goals, after the Rex coordinator's: an effort of several PRs as fixes in landing order, some waiting on others. The
   board links each fix to its task and PR, marks it done when it merges, tells Command what became unblocked or got
   stuck, and finishes the goal. Tasks of one goal ask each other for mechanical things and wait for a PR with `sibling`.

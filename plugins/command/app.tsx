@@ -234,7 +234,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: DOTS[state],
 			title: row.name,
 			end: [repoOf(task?.folder), task?.issue],
-			facts: [known ? undefined : LABELS[state], state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
+			facts: [known ? undefined : LABELS[state], task?.closing ? "Cleans up once idle" : undefined, state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
 			open: { label: "open", href: to(row.row) },
 			reply: (text) => send(row, text),
 			acts: [
@@ -268,7 +268,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: "dim",
 			title: task.title ?? "",
 			end: [repoOf(task.folder), task.issue],
-			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.note, waitingFact(task.session), prFact(pr)],
+			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.settledAt && !task.stashed ? ago(task.settledAt) : undefined, task.note, waitingFact(task.session), prFact(pr)],
 			open: { label: "resume", button: "Resume", run: () => bringBack(task) },
 			acts: [
 				{ key: "u", label: "Resume", run: () => bringBack(task) },

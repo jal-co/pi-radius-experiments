@@ -58,6 +58,12 @@ worktree as above (or keeps it, `archiveOnly`) and archives its chat through its
 place on the task. Uncommitted work stops it before the chat is archived, unless `preserve`. Command's tool for it is
 `settle`, which its rules allow only when Justin asks.
 
+**Teardown and history.** A task you tell to clean itself up calls `teardown` with its final report. The call waits for
+your yes on a card in that chat; then the board keeps the report on the task and, once its turn is over (looked at every
+ten seconds), settles it as Command would: uncommitted or unpushed work keeps the worktree and the chat. A follow-up that
+comes first calls it off. Command gets the outcome and the report. `history` (`history.ts`) searches the board's last
+500 tasks, settled ones too; `reopen` brings one back.
+
 Who may write the board (`server.ts`): a session's agents only a report on their own session; the issues, follow-ups to
 tasks launched from Command and settling a task on the board, only the Command session (people settle too); `launch` people and the Command session; the choice of the Command session only people with Editor at Global.
 

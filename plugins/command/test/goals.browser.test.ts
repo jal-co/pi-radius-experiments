@@ -58,7 +58,7 @@ it("shows a goal's plan among the tasks", { skip: BROWSER_SKIP }, async () => {
 		if (SHOTS) {
 			for (const [name, size] of [["desktop", DESKTOP], ["foldable", { ...DESKTOP, width: 962, height: 676 }], ["phone", PHONE]] as const) {
 				await browser.size(size);
-				await browser.settled('section[aria-label="Queued fixes"]');
+				await browser.settled('section[aria-label="Faster checkout"]');
 				await browser.screenshot(join(SHOTS, `goals-${name}.png`));
 			}
 			await browser.size(DESKTOP);
