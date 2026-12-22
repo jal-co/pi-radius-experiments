@@ -1,13 +1,9 @@
 // A session's Share at the end of its tab row, in place of the coding app's chip above the composer: who else is here,
 // a lock while it is private, and the invitation; its press opens Pi Roam's own Share sheet. Where the page is narrow the
 // row has no end to spare, and it stays above the composer.
-import { Button, Tooltip } from "@earendil-works/elanor-react";
 import type { PersonId, SessionId } from "@earendil-works/pi-roam/v1";
 import { SessionHere as Here, SessionPresence } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	ErrorLine,
-	LockIcon,
-	PersonAddIcon,
 	Share,
 	SheetFrame,
 	useHeld,
@@ -19,6 +15,7 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { Button, ErrorLine, LockIcon, Tooltip, TooltipContent, TooltipProvider, TooltipTrigger, UserPlusIcon } from "./kit/kit.js";
 import styles from "./share.module.css";
 
 const PRESENCE = ["count", "first"] as const;
@@ -55,22 +52,27 @@ export function SessionShare({ session }: { readonly session: SessionId }) {
 		.filter(Boolean)
 		.join(" · ");
 	const button = (
-		<Tooltip.Root>
-			<Tooltip.Trigger
-				render={
-					<Button aria-label={label} className={styles.share} data-coding-here={String(others)} density="compact" hierarchy="tertiary" onClick={() => sheet.open(SHEET)}>
-						{isPrivate ? <LockIcon /> : null}
-						{others > 0 ? <span className={styles.names}>{others > 2 ? `${names[0]} +${others - 1}` : names.slice(0, 2).join(", ")}</span> : granted > 0 ? <span>{granted}</span> : null}
-						<PersonAddIcon />
-					</Button>
-				}
-			/>
-			<Tooltip.Portal>
-				<Tooltip.Positioner side="bottom">
-					<Tooltip.Popup>{label}</Tooltip.Popup>
-				</Tooltip.Positioner>
-			</Tooltip.Portal>
-		</Tooltip.Root>
+		<span className="contents" data-ui="pierre">
+			<TooltipProvider>
+				<Tooltip>
+					<TooltipTrigger asChild>
+						<Button
+							aria-label={label}
+							className="gap-1.5 px-2 font-sans font-normal text-muted-foreground"
+							data-coding-here={String(others)}
+							onClick={() => sheet.open(SHEET)}
+							size="sm"
+							variant="ghost"
+						>
+							{isPrivate ? <LockIcon /> : null}
+							{others > 0 ? <span className="max-w-40 truncate">{others > 2 ? `${names[0]} +${others - 1}` : names.slice(0, 2).join(", ")}</span> : granted > 0 ? <span className="tabular-nums">{granted}</span> : null}
+							<UserPlusIcon />
+						</Button>
+					</TooltipTrigger>
+					<TooltipContent side="bottom">{label}</TooltipContent>
+				</Tooltip>
+			</TooltipProvider>
+		</span>
 	);
 	return (
 		<>
@@ -99,7 +101,9 @@ function ShareWithHere({ session, reader }: { readonly session: SessionId; reado
 	const here = useMemo(() => new Set<PersonId>([...(reader === undefined ? [] : [reader]), ...(rows ?? []).map((row) => row.person)]), [rows, reader]);
 	return (
 		<>
-			<ErrorLine text={hold.kind === "failed" ? hold.error : undefined} />
+			<div data-ui="pierre">
+				<ErrorLine text={hold.kind === "failed" ? hold.error : undefined} />
+			</div>
 			<Share here={here} inSheet workspace={session} />
 		</>
 	);
@@ -117,12 +121,18 @@ function useSpot(anchor: { readonly current: Element | null }, wide: boolean): S
 			const box = area.getBoundingClientRect();
 			const account = document.querySelector("[data-account]")?.getBoundingClientRect();
 			const covered = account !== undefined && account.bottom > box.top + 4 && account.left < box.right;
-			const end = covered ? Math.round(box.right - account.left) + 6 : 8;
+			// A pane open beside the chat has a menu of its own at the row's end.
+			const menus = [...area.querySelectorAll("[data-pane-group-menu]")].map((each) => each.getBoundingClientRect()).filter((each) => each.width > 0 && each.top < box.top + 40);
+			const taken = Math.min(box.right, ...menus.map((each) => each.left));
+			const end = Math.round(Math.max(covered ? box.right - account.left + 6 : 8, box.right - taken + 4));
 			setSpot((before) => (before?.area === area && before.end === end ? before : { area, end }));
 		};
 		place();
 		const watch = new ResizeObserver(place);
 		watch.observe(area);
+		// The chat's own pane narrows as one opens beside it.
+		const chat = area.querySelector("[data-pane-tabs]");
+		if (chat) watch.observe(chat);
 		return () => watch.disconnect();
 	}, [anchor, wide]);
 	return spot;

@@ -1,3 +1,7 @@
+## [0.2.0]
+
+- Share is drawn with the kit, and keeps clear of the menu of a pane open beside the chat.
+
 ## [0.1.0]
 
 ### Added
