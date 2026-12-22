@@ -1,0 +1,13 @@
+{
+	"name": "jalco-hide-secrets",
+	"version": "0.1.0",
+	"type": "module",
+	"license": "MIT",
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"scripts": {
+		"scan": "node scan.ts"
+	},
+	"private": true
+}
