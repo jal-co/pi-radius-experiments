@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.hide-secrets",
+	"version": "0.1.0",
+	"title": "Hide secrets",
+	"description": "Hides API keys, tokens and passwords before a chat stores them or a model reads them. The agent sees which secret it was, never its value.",
+	"icon": "key",
+	"requires": ["pi.harness"]
+}
