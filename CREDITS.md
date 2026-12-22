@@ -14,8 +14,8 @@
 
 ## Ideas followed
 
-- **Ask** ports the idea and the tool's shape of [rpiv-ask-user-question](https://github.com/juicesharp/rpiv-ask-user-question)
-  by juicesharp, and Pi's own `ctx.ui` prompts.
+- **Ask** ports the idea and the tool's shape of [rpiv-ask-user-question](https://github.com/juicesharp/rpiv-mono/tree/main/packages/rpiv-ask-user-question)
+  by juicesharp (MIT; no code of it is here), and Pi's own `ctx.ui` prompts.
 - **The composer and transcript** follow [T3 Code](https://t3.codes); the palette is the Pierre Dark one of my Rex terminal.
 - **Motion, hover and surfaces** follow [Emil Kowalski](https://emilkowal.ski)'s design engineering skills.
 - **Command** is my own `rex-linear` terminal command center, for Pi Roam.
