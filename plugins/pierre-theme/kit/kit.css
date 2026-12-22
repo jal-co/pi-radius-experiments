@@ -374,8 +374,8 @@
   .max-h-72 {
     max-height: calc(var(--spacing) * 72);
   }
-  .max-h-\[min\(22rem\,var\(--radix-popover-content-available-height\)-4rem\)\] {
-    max-height: min(22rem, var(--radix-popover-content-available-height) - 4rem);
+  .max-h-\[min\(22rem\,var\(--radix-popover-content-available-height\,30rem\)-4rem\)\] {
+    max-height: min(22rem, var(--radix-popover-content-available-height,30rem) - 4rem);
   }
   .min-h-7\! {
     min-height: calc(var(--spacing) * 7) !important;

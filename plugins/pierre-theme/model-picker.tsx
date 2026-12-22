@@ -208,6 +208,9 @@ function Models({
 				collisionPadding={12}
 				data-providers-models=""
 				onOpenAutoFocus={(event: Event) => {
+					// The model in use, in the middle of the list (cmdk scrolls it just into view).
+					const picked = list.current?.querySelector<HTMLElement>("[data-checked=true]");
+					if (list.current && picked) list.current.scrollTop += picked.getBoundingClientRect().top - list.current.getBoundingClientRect().top - (list.current.clientHeight - picked.offsetHeight) / 2;
 					// A finger's keyboard stays down until the search is tapped.
 					if (!touched()) return;
 					event.preventDefault();
@@ -246,7 +249,7 @@ function Models({
 							placeholder="Search models"
 							value={query}
 						/>
-						<CommandList className="max-h-[min(22rem,var(--radix-popover-content-available-height)-4rem)] pt-1" ref={list}>
+						<CommandList className="max-h-[min(22rem,var(--radix-popover-content-available-height,30rem)-4rem)] pt-1" ref={list}>
 							<CommandEmpty>No models match “{query}”.</CommandEmpty>
 							{onNone === undefined || found ? null : (
 								<CommandGroup>
