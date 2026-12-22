@@ -1,12 +1,12 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "jalco.ask",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Ask",
-	"description": "The primitives for agents to ask people things and wait for the answer: a multi-question form (single or multi-select, option descriptions, previews, notes, Other), confirm, select and input. A port of rpiv-ask-user-question and pi's ctx.ui prompts to Pi Roam.",
+	"description": "Agents stop and ask you: several questions in one form, a yes or no, a pick from a list, or a written answer. Also Add to chat: quote any words of a conversation with Cmd+L.",
+	"icon": "forum",
 	"requires": [
 		"pi.harness",
 		"pi.things"
-	],
-	"icon": "forum"
+	]
 }

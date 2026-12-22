@@ -66,7 +66,7 @@ export function QuestionsForm(props: Props) {
 				</span>
 				{createPortal(
 					<section className={styles.docked} aria-label={t("questionsTitle")} data-ui="ask">
-						<QuestionsBody {...props} compact={false} />
+						<QuestionsBody {...props} compact={false} docked />
 					</section>,
 					slot,
 				)}
@@ -82,7 +82,8 @@ export function QuestionsForm(props: Props) {
 	);
 }
 
-function QuestionsBody(props: Props) {
+/** `docked`: with no request's words above it, which elsewhere say its title, its reason or its only question. */
+function QuestionsBody(props: Props & { readonly docked?: true }) {
 	const { request, input, why, compact, status, mine, canAnswer, refreshing, setDraft, answer, decline, pending, failed } =
 		props;
 	const draft = props.draft ?? KEPT.get(request)?.draft;
@@ -119,10 +120,10 @@ function QuestionsBody(props: Props) {
 
 	return (
 		<div className={cn("flex min-w-0 flex-col font-sans text-sm text-foreground", compact ? "gap-3" : "gap-4")}>
-			{(input.title || (why && !compact)) && (
+			{props.docked && (input.title || why) && (
 				<div className="flex flex-col gap-1">
 					{input.title && <p className="font-medium">{input.title}</p>}
-					{why && !compact && <p className="whitespace-pre-wrap text-muted-foreground">{why}</p>}
+					{why && <p className="whitespace-pre-wrap text-muted-foreground">{why}</p>}
 				</div>
 			)}
 			{many ? (
@@ -160,6 +161,7 @@ function QuestionsBody(props: Props) {
 					onChange={(next) => change(0, next)}
 					disabled={disabled}
 					compact={compact}
+					asked={props.docked !== true && input.title === undefined}
 				/>
 			)}
 			{failed && <FieldError>{t("failed")}</FieldError>}
@@ -189,12 +191,15 @@ function QuestionPanel({
 	onChange,
 	disabled,
 	compact,
+	asked = false,
 }: {
 	readonly question: QuestionSpecValue;
 	readonly answer: QuestionAnswerValue;
 	readonly onChange: (next: QuestionAnswerValue) => void;
 	readonly disabled: boolean;
 	readonly compact: boolean;
+	/** Its words are said above the form already. */
+	readonly asked?: boolean;
 }) {
 	const { t } = useMessages(messages);
 	const options = q.options;
@@ -279,7 +284,7 @@ function QuestionPanel({
 	return (
 		<div className="@container flex flex-col gap-3">
 			<div className="flex flex-col gap-1">
-				<p id={`${id}-question`} className="font-medium text-pretty wrap-anywhere">{q.question}</p>
+				<p id={`${id}-question`} className={cn("font-medium text-pretty wrap-anywhere", asked && "sr-only")}>{q.question}</p>
 				{options !== undefined && <p className="text-xs text-muted-foreground">{q.multiSelect ? t("pickMany") : t("pickOne")}</p>}
 			</div>
 			<div className={cn("grid items-start gap-3", hasPreviews && !compact && "@xl:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]")}>

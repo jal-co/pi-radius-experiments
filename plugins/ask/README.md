@@ -1,7 +1,11 @@
 # Ask
 
-The primitives for agents to ask people things and wait for the answer, ported from your pi setup
-([`rpiv-ask-user-question`](https://github.com/juicesharp/rpiv-mono/tree/main/packages/rpiv-ask-user-question) and pi's `ctx.ui` prompts) to Pi Roam.
+Agents stop and ask you, and wait for the answer: several questions in one form, a yes or no, a pick, a written answer.
+
+**Add to chat**: select words in a conversation and press Cmd+L (Ctrl+L) to quote them in your next message.
+
+After [`rpiv-ask-user-question`](https://github.com/juicesharp/rpiv-mono/tree/main/packages/rpiv-ask-user-question) and
+Pi's own `ctx.ui` prompts.
 
 Tools (namespace `jalco__ask__tools`, switchable per place under Settings → Agent tools → Ask):
 

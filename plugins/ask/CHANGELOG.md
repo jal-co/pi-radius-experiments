@@ -1,3 +1,8 @@
+## [0.2.0]
+
+- A yes or no has a form of its own, with its question above it.
+- A question isn't said twice in the Inbox, and a quote's chip is the kit's.
+
 ## [0.1.0]
 
 ### Added

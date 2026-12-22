@@ -1,7 +1,7 @@
 // The ask plugin on the page: its tools kind's Settings (a switch per tool), the Questions form, the Confirm form (a yes
-// or no, the default form for an answer of one boolean), and its texts.
+// or no), and its texts.
 
-import { defineFacet, type Static, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, Translations } from "@earendil-works/pi-roam/v1";
 import { CheckRow, command, Components, componentOf, ForumIcon, requestForm, TaskAltIcon } from "@earendil-works/pi-roam/v1/web";
 import { TranscriptDock } from "@earendil-works/pi-roam/v1/web/transcript";
 import { switchesPage } from "@earendil-works/pi-roam/v1/web/harness";
@@ -9,6 +9,7 @@ import { ASK_SWITCHES, AskToolsKind, Confirm, Questions } from "./contract.ts";
 import "./kit/kit.css";
 import { messages } from "./messages.ts";
 import { AddSelection } from "./add-to-chat.tsx";
+import { ConfirmDescription, ConfirmForm } from "./confirm-form.tsx";
 import { AskDock } from "./dock.tsx";
 import { selectionMention } from "./selection-web.tsx";
 import { QuestionsForm } from "./questions-form.tsx";
@@ -38,14 +39,10 @@ export default defineFacet((_host, self) => {
 		icon: ForumIcon,
 		keepDraft: true,
 	});
-	requestForm(self, Confirm, undefined, {
+	requestForm(self, Confirm, ConfirmForm, {
 		title: messages.message("confirmTitle"),
 		icon: TaskAltIcon,
 		description: ConfirmDescription,
 	});
 });
 
-/** A Confirm's details under its question, where the agent gave some. */
-function ConfirmDescription({ input }: { readonly input: Static<typeof Confirm.input> }) {
-	return input.message ? <span style={{ whiteSpace: "pre-wrap" }}>{input.message}</span> : null;
-}

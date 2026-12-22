@@ -24,6 +24,8 @@ export const messages = askPlugin.messages({
 		review: "Review",
 		submit: "Submit",
 		submitting: "Submitting…",
+		yes: "Yes",
+		no: "No",
 		skip: "Skip",
 		skipHint: "Skip and reply in the chat instead",
 		unanswered: "Not answered yet",
