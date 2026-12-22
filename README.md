@@ -6,13 +6,24 @@ it all day.
 
 They are built for one person's setup and change often. Take what is useful; expect rough edges.
 
-| Plugin | Folder | What it does |
-| --- | --- | --- |
-| Command | [`plugins/command`](plugins/command) | A board of what waits on you, today, your Linear issues and your agents' tasks: launch, message, stash, stop and clean up from the keyboard. A coordinator session dispatches work and hears the reports |
-| Ask | [`plugins/ask`](plugins/ask) | Lets agents ask you things and wait: several questions in one form, yes or no, a pick, a written answer. Also **Add to chat**: select words in a conversation and press ⌘L |
-| Pierre Dark | [`plugins/pierre-theme`](plugins/pierre-theme) | A near-black theme with Geist, a redone composer, makers' logos in the model picker, and Share on the tab row |
+**Made here**
 
-[`ui/`](ui) is the shadcn/ui kit Command and Ask are drawn with.
+| Plugin | What it does |
+| --- | --- |
+| [Command](plugins/command) | One board for what waits on you: questions to answer in place, pull requests to merge, your Linear issues and every agent task. A coordinator chat dispatches work and hears the reports |
+| [Ask](plugins/ask) | Agents stop and ask you: several questions in one form, a yes or no, a pick, a written answer. Also **Add to chat**: select words and press Cmd+L |
+| [Pierre Dark](plugins/pierre-theme) | A near-black theme with Geist, a quieter composer, makers' logos in the model picker, and Share on the tab row |
+
+**Changed copies of other people's**, for Pi Roam 1.10 and in the same look
+
+| Plugin | What it does | Original |
+| --- | --- | --- |
+| [Threads](plugins/threads) | The sidebar as one list: sessions by repository, where each stands, its pull requests, Snooze and Settle | [Dan Bachelder](https://github.com/dbachelder/pi-roam-threads) |
+| [GitHub](plugins/github) | A session's pull request beside its chat: checks, reviews, open threads. Watch it and the agent hears of changes | [Pepijn Senders](https://github.com/PepijnSenders/pi-roam-plugins) |
+| [Roam Secrets](plugins/roam-secrets) | An agent asks for a password or token and uses it without seeing it | [haytham](https://github.com/haytham818/pi-roam-plugins) |
+| [Autocompact](plugins/autocompact) | Summarizes long chats in the background, earlier than Pi does | [andornaut](https://github.com/andornaut/pi-roam-context-autocompact) |
+
+[`ui/`](ui) is the shadcn/ui kit they are all drawn with.
 
 ## Setup
 
@@ -24,6 +35,7 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
+# and any of: threads, github, roam-secrets, autocompact
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach

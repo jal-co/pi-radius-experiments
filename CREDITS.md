@@ -4,6 +4,10 @@
 
 | What | Where | From | License |
 | --- | --- | --- | --- |
+| Threads | `plugins/threads` | [dbachelder/pi-roam-threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder, changed | MIT (`LICENSE` in the folder) |
+| GitHub | `plugins/github` | [PepijnSenders/pi-roam-plugins](https://github.com/PepijnSenders/pi-roam-plugins) by Pepijn Senders, changed | MIT (`LICENSE` in the folder) |
+| Roam Secrets | `plugins/roam-secrets` | [haytham818/pi-roam-plugins](https://github.com/haytham818/pi-roam-plugins) by haytham, changed | MIT (`LICENSE` in the folder) |
+| Autocompact | `plugins/autocompact` | [andornaut/pi-roam-context-autocompact](https://github.com/andornaut/pi-roam-context-autocompact) by andornaut, changed | MIT (`LICENSE` in the folder) |
 | Components | `ui/src/components/ui`, built into each `kit/` | [shadcn/ui](https://ui.shadcn.com) | MIT |
 | Their behaviour | bundled in `kit/kit.js` | [Radix Primitives](https://www.radix-ui.com/primitives), © WorkOS | MIT |
 | Icons | bundled in `kit/kit.js` | [Lucide](https://lucide.dev) | ISC |
@@ -22,16 +26,8 @@
 
 ## Beside these
 
-My sidebar is a changed copy of [Threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder (MIT). It isn't in
-this repository; Command adds "Stuck" and "Ready" to its rows where it is installed.
-
-I also run these, none of them in this repository:
-
-- [Device Link](https://github.com/rolandkakonyi/pi-roam-device-link) and
-  [Inline images](https://github.com/rolandkakonyi/pi-roam-inline-image) by Roland Kakonyi, as they are.
-- [Context autocompact](https://github.com/andornaut/pi-roam-context-autocompact) by andornaut (MIT), a copy set to run on
-  Pi Roam 1.10 and compact earlier.
-- [Roam Secrets](https://github.com/haytham818/pi-roam-plugins) by haytham (MIT), a copy with a shorter form that tells
-  agents to try 1Password first.
+I also run [Device Link](https://github.com/rolandkakonyi/pi-roam-device-link) and
+[Inline images](https://github.com/rolandkakonyi/pi-roam-inline-image) by Roland Kakonyi, as they are. Neither is in this
+repository.
 
 Pi Roam is [Earendil](https://earendil.com)'s. This isn't an official project of theirs, nor of anyone named here.
