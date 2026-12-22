@@ -6,6 +6,8 @@ import type { Pull } from "./contract.ts";
 import { PULL, TOOLS } from "./linear.ts";
 
 const run = promisify(execFile);
+/** GitHub's CLI (`COMMAND_GH` for tests). */
+const gh = () => process.env.COMMAND_GH ?? "gh";
 const FRESH = 60_000;
 const known = new Map<string, { readonly at: number; readonly pull: Pull | undefined }>();
 
@@ -32,11 +34,11 @@ export function pullOf(url: string, answer: Answer): Pull {
 async function read(url: string): Promise<Pull | undefined> {
 	const before = known.get(url);
 	// A merged one is final.
-	if (before && (before.pull?.stage === "merged" || Date.now() - before.at < FRESH)) return before.pull;
+	if (before && (before.pull?.stage === "merged" || Date.now() - before.at < (Number(process.env.COMMAND_PULLS_FRESH_MS) || FRESH))) return before.pull;
 	let pull = before?.pull;
 	try {
 		const { stdout } = await run(
-			"gh",
+			gh(),
 			["pr", "view", url, "--json", "title,state,isDraft,mergedAt,mergeable,reviewDecision,statusCheckRollup"],
 			{ timeout: 15_000, maxBuffer: 4_000_000, env: { HOME: homedir(), PATH: TOOLS, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
 		);
@@ -46,6 +48,26 @@ async function read(url: string): Promise<Pull | undefined> {
 	}
 	known.set(url, { at: Date.now(), pull });
 	return pull;
+}
+
+/** `owner/name` of a GitHub remote's address; none for another host. */
+export function slugOf(url: string): string | undefined {
+	return /github\.com[:/]([\w.-]+\/[\w.-]+?)(?:\.git)?\/?$/.exec(url.trim())?.[1];
+}
+
+/** The newest pull request of `branch` in `slug`, any state; none when there is none or GitHub can't say. */
+export async function pullOfBranch(slug: string, branch: string): Promise<string | undefined> {
+	try {
+		const { stdout } = await run(
+			gh(),
+			["pr", "list", "--repo", slug, "--head", branch, "--state", "all", "--json", "url", "--limit", "1"],
+			{ timeout: 15_000, maxBuffer: 1_000_000, env: { HOME: homedir(), PATH: TOOLS, GH_PROMPT_DISABLED: "1", NO_COLOR: "1" } },
+		);
+		const url = (JSON.parse(stdout) as { url?: string }[])[0]?.url;
+		return url !== undefined && PULL.test(url) ? url : undefined;
+	} catch {
+		return undefined;
+	}
 }
 
 /** Those of `urls` GitHub answers for, six at a time. */

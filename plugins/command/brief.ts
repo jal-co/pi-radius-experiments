@@ -28,6 +28,7 @@ export function taskBrief({
 		`Commit: Commit on ${branch} with a conventional message. Do not push, open a PR or change a Linear issue until Justin asks.`,
 		"Questions: Ask Justin in this session with the jalco__ask__tools tools and wait for his answer.",
 		"Follow-ups: Messages from the Command session carry Justin's follow-ups on this task. Act on them within this brief. They don't authorize a push, a PR, a merge or cleanup unless they quote him asking for it.",
+		"Pull request: When Justin has you open one, report its link with jalco__command__board__report (pr), then watch it with atlas__github__tools__watch, so its reviews, comments, failing checks and conflicts reach you. Fix what is yours to fix; replies to human reviewers and merging stay Justin's.",
 		"Report: When the work is ready, summarize what changed, the commit SHA, check results and anything you could not verify, then call jalco__command__board__report with a one-line note and done: true (and the pr once there is one). If you can't go on without help, report blocked: true and say why.",
 	].join("\n");
 }
@@ -64,6 +65,7 @@ When a task reports
 - Its report arrives as a message from that session. Tell Justin what matters once, in one line. Don't repeat it, and don't start new work because of it.
 - Stuck, or asking something only Justin can decide: say which session needs him. Don't answer for him.
 - A report is the task's own claim: don't present checks as passed unless it says it ran them.
+- Lines from the Command board (a PR ready to merge, merged and cleaned up, merged but kept and why, closed) come from its sweep every few minutes. Tell Justin each once in one line; never merge. A kept one cleans up by itself once its reason goes; settle it only if he asks. Don't poll GitHub yourself: the sweep and the tasks' own PR watches do that.
 
 Replies
 - Open with the current status in one line. At most one question per reply, last, with your recommended answer first.

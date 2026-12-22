@@ -1,11 +1,16 @@
 // The board on the server: one stored value, its writes merged in the store's commit.
 import {
+	BACKGROUND_CONTEXT,
 	type Context,
+	contribute,
 	defineFacet,
+	idOf,
+	ThingsList,
 	forbidden,
 	invalid,
 	type JsonValue,
 	type SessionId,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -36,12 +41,20 @@ import {
 } from "./contract.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
-import { readPulls } from "./pulls.ts";
+import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 
-/** Versions 2 to 5 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 6 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 5, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 6, schema: Board, empty: EMPTY, migrate });
+
+/** How often the server sweeps the tasks' pull requests. */
+const SWEEP_EVERY = 5 * 60_000;
+
+/** The origin of the repository at `$1` on its machine. */
+const ORIGIN = `case "$1" in "~/"*) r="$HOME/\${1#??}";; *) r=$1;; esac
+PATH="$PATH:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin"
+git -C "$r" remote get-url origin 2>/dev/null; exit 0`;
 
 const run = promisify(execFile);
 
@@ -108,6 +121,35 @@ async function readLinear(): Promise<void> {
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [Dispatch]);
 	serveSelections(host, [AllSessions]);
+	// The pull requests' sweep, every few minutes while the server runs, as the server.
+	contribute(host, commandPlugin.id("sweeper"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		const sweep = () =>
+			void runtime.value.host
+				.root(async (root) => {
+					const pi = await (await root.get(Things, {})).pi({}, root);
+					const list = await root.get(ThingsList, { workspace: pi, kind: BoardKind.name, from: "" });
+					let thing;
+					try {
+						const row = (await until(list.list, () => true, root)).rows[0];
+						thing = row && idOf(BoardKind, row);
+					} finally {
+						list.release();
+					}
+					if (thing === undefined) return;
+					const board = await root.get(BoardKind.contract, { workspace: pi, thing });
+					try {
+						await withTicks(board, "write")?.sweep({}, root);
+					} finally {
+						board.release();
+					}
+				}, BACKGROUND_CONTEXT)
+				.catch(() => {});
+		self.open(
+			async () => setInterval(sweep, Number(process.env.COMMAND_SWEEP_MS) || SWEEP_EVERY),
+			(timer) => clearInterval(timer),
+		);
+	});
 	thingServer(host, BoardKind, {
 		values: [Stored],
 		implement: ({ thing, workspace, self, caller }) => {
@@ -211,6 +253,109 @@ export default defineFacet((host, facet) => {
 				const [facts] = await things.factsOf({ rows: [at] }, ctx);
 				return facts === undefined ? "unknown" : facts.attention === "none" ? "idle" : facts.attention;
 			};
+			/** Settles `task` as Clean up does: stop it, then its worktree, then its chat (not while work would be lost). */
+			const settleTask = async (task: Task, preserve: boolean, archiveOnly: boolean, ctx: Ctx): Promise<Settled> => {
+				const session = task.session;
+				// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
+				const stopped = await stopSession(session, ctx);
+				const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
+					? { kind: "kept" }
+					: isLaunched(task)
+						? await removeCheckout(task, preserve, ctx)
+						: { kind: "none" };
+				const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
+				if (cleaned.kind === "dirty" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
+				const { place } = await archiveSession(session, true, task.place, ctx);
+				// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
+				await stored.update((now) => {
+					const tasks = now.tasks.map((each) => {
+						if (each.session !== session) return each;
+						const { stashed: _was, ...kept } = each;
+						return kept;
+					});
+					return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
+				}, ctx);
+				return { ...worktree, stopped, archived: true };
+			};
+			/** Tells the Command session `text` as the plugin, once by `id`. */
+			const notify = async (text: string, id: string, ctx: Ctx) => {
+				const to = boardNow().coordinator;
+				if (to === null) return;
+				await runtime.value.host.root(
+					async (root) =>
+						(await root.get(SessionControl, { session: to })).send(
+							{ text, author: { kind: "plugin", plugin: commandPlugin.name, name: "Command board" }, requestId: id, whenBusy: "followUp" },
+							root,
+						),
+					ctx,
+				);
+			};
+			/** Why a merged task's checkout can't settle by itself now; none when it can. */
+			const keptBecause = async (task: Task, ctx: Ctx): Promise<string | undefined> => {
+				const state = await markOfSession(task.session, ctx);
+				if (state === "working" || state === "needs-you") return state === "working" ? "its agent is working" : "it waits on you";
+				if (task.branch === undefined) return "it has no branch";
+				const ran = await onMachine(task, PROBE, [task.folder ?? "", task.branch, task.worktree ?? ""], 30_000, ctx);
+				if (!ran.ok) return ran.detail;
+				const seen = checkoutProbeOf(ran.out);
+				if (!seen.worktree) return undefined;
+				if ((seen.dirty ?? 0) > 0) return `${seen.dirty} uncommitted ${seen.dirty === 1 ? "file" : "files"}`;
+				if ((seen.unpushed ?? 0) > 0) return `${seen.unpushed} ${seen.unpushed === 1 ? "commit" : "commits"} on no remote`;
+				return undefined;
+			};
+			/** One sweep at a time. */
+			let sweeping: Promise<void> | undefined;
+			const sweepPulls = (ctx: Ctx): Promise<void> =>
+				(sweeping ??= (async () => {
+					const live = boardNow().tasks.filter((task) => isLaunched(task) && task.cleaned !== true && task.session !== boardNow().coordinator);
+					// A task without a pull request: the newest of its branch, found from its repository's origin.
+					for (const task of live.filter((each) => each.pr === undefined && each.branch !== undefined).slice(0, 20)) {
+						const origin = await onMachine(task, ORIGIN, [task.folder ?? ""], 15_000, ctx).catch(() => undefined);
+						const slug = origin?.ok ? slugOf(origin.out) : undefined;
+						const pr = slug === undefined ? undefined : await pullOfBranch(slug, task.branch!);
+						if (pr !== undefined) await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, pr }) }), ctx);
+					}
+					const tasks = boardNow().tasks.filter((task) => isLaunched(task) && task.cleaned !== true && task.pr !== undefined);
+					const pulls = new Map((await readPulls(tasks.map((task) => task.pr!))).map((pull) => [pull.url, pull]));
+					for (const task of tasks) {
+						const pull = pulls.get(task.pr!);
+						if (pull === undefined) continue;
+						const name = task.title ?? task.issue ?? "A task";
+						if (pull.stage !== task.prStage) {
+							await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, prStage: pull.stage }) }), ctx);
+							const line =
+								pull.stage === "merge"
+									? `PR ready to merge: ${name} (session ${task.session}), ${pull.url}. Approved, mergeable and green; merging is Justin's.`
+									: pull.stage === "closed"
+										? `PR closed without merging: ${name} (session ${task.session}), ${pull.url}.`
+										: undefined;
+							if (line !== undefined) await notify(line, `command-pr:${task.session}:${pull.stage}`, ctx);
+						}
+						if (pull.stage !== "merged") continue;
+						// Merged: it settles by itself once nothing would be lost; told once per reason it is kept.
+						const why = await keptBecause(task, ctx);
+						if (why === undefined) {
+							const settled = await settleTask(task, false, false, ctx);
+							const done = settled.archived && (settled.worktree === "removed" || settled.worktree === "none");
+							const line = done
+								? `PR merged: ${name} (session ${task.session}), ${pull.url}. Cleaned up: ${settled.worktree === "removed" ? "its worktree removed, " : ""}its chat archived; the branch stays.`
+								: `PR merged: ${name} (session ${task.session}), ${pull.url}. Not cleaned up: ${settled.detail ?? settled.worktree}.`;
+							if (done || task.kept !== line) {
+								await notify(line, `command-merged:${task.session}:${done ? "done" : settled.worktree}`, ctx);
+								if (!done) await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, kept: line.slice(0, 200) }) }), ctx);
+							}
+						} else if (task.kept !== why) {
+							await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, kept: why.slice(0, 200) }) }), ctx);
+							await notify(
+								`PR merged: ${name} (session ${task.session}), ${pull.url}. Kept for now: ${why}. It cleans up by itself once that changes; settle it only if Justin asks.`,
+								`command-kept:${task.session}:${why}`,
+								ctx,
+							);
+						}
+					}
+				})().finally(() => {
+					sweeping = undefined;
+				}));
 			/** Clean up's worktree step for `task`, on its machine. */
 			const removeCheckout = async (task: Task, preserve: boolean, ctx: Parameters<typeof stored.update>[1]): Promise<Cleaned> => {
 				const session = task.session;
@@ -302,28 +447,11 @@ export default defineFacet((host, facet) => {
 					if (task === undefined || !isLaunched(task)) throw invalid("args", "only a task launched from the board has a checkout to clean up");
 					return removeCheckout(task, preserve, ctx);
 				},
-				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> => {
-					const task = asCommand(session, "settle tasks");
-					// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
-					const stopped = await stopSession(session, ctx);
-					const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
-						? { kind: "kept" }
-						: isLaunched(task)
-							? await removeCheckout(task, preserve, ctx)
-							: { kind: "none" };
-					const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
-					if (cleaned.kind === "dirty" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
-					const { place } = await archiveSession(session, true, task.place, ctx);
-					// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
-					await stored.update((now) => {
-						const tasks = now.tasks.map((each) => {
-							if (each.session !== session) return each;
-							const { stashed: _was, ...kept } = each;
-							return kept;
-						});
-						return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
-					}, ctx);
-					return { ...worktree, stopped, archived: true };
+				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> =>
+					settleTask(asCommand(session, "settle tasks"), preserve, archiveOnly, ctx),
+				sweep: async (_args, ctx) => {
+					await sweepPulls(ctx);
+					return null;
 				},
 				stashTask: async ({ session }, ctx): Promise<Settled> => {
 					const task = asCommand(session, "stash tasks");

@@ -2,6 +2,10 @@
 
 ### Added
 
+- A pull request sweep every five minutes, after the Rex coordinator's PR watcher: it finds a task's PR by its branch,
+  tells the Command session once when one is ready to merge, merged or closed, and settles a merged task by itself once
+  its agent is idle and its checkout clean and on a remote, saying once why it waits otherwise. The brief tells task
+  agents to watch their own PR with the GitHub plugin.
 - Command's `reopen`, `probe` and `stash` tools, after the Rex coordinator's resume, probe and stash: `reopen` restores
   a settled or stashed task's chat, makes its worktree again on its branch where it was, and sends it a message;
   `probe` reads a task's state and its checkout (uncommitted, unpushed, ahead, behind) on its machine; `stash` stops it

@@ -68,6 +68,9 @@ export const Task = obj({
 	place: opt(str({ max: 100 })),
 	/** Its checkout was removed. */
 	cleaned: opt(bool()),
+	/** Its pull request's stage as the sweep last told Command, and why a merged one's checkout was kept, as told. */
+	prStage: opt(oneOf("draft", "review", "merge", "merged", "closed")),
+	kept: opt(str({ max: 200 })),
 	/** The worktree it was launched in, and the default remote branch (with its commit) it was made from. */
 	worktree: opt(str({ max: 1000 })),
 	base: opt(str({ max: 200 })),
@@ -250,6 +253,12 @@ export const BoardKind = commandPlugin.thing("board", {
 		 * it is gone, and sends it `message` (as Command). People, and the Command session's agents.
 		 */
 		reopen: method(obj({ session: SessionId, message: opt(str({ min: 1, max: 20_000 })), call: Call }), Reopened),
+		/**
+		 * Looks at every launched task's pull request (found by its branch when it has none): tells the Command session
+		 * once when one is ready to merge, merged or closed, and settles a merged one whose agent is idle and whose
+		 * checkout is clean and on a remote. Run every few minutes by the server.
+		 */
+		sweep: method(obj({})),
 		/** A task as it is now, its checkout read on its machine; changes nothing. */
 		probe: method(obj({ session: SessionId }), Probed),
 		/** Puts a task away as the board's Stash does: stops it, archives its chat, keeps its worktree and branch. */
@@ -270,7 +279,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep",
 			],
 			atLeast: editor,
 		},

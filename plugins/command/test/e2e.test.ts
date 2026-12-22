@@ -3,7 +3,7 @@
 // And who may not: another session can't dispatch, follow up or write issues, and Command only reaches launched tasks.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
+import { mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -245,6 +245,66 @@ it("probes, stashes and reopens a task, its worktree made again where it was", a
 	assert.equal(typeof tasks.find((each) => each.session === away)?.stashed, "number");
 });
 
+it("sweeps pull requests: tells ready and merged once, cleans up a merged task only when nothing is lost", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	const id = "-c user.name=a -c user.email=a@b";
+	sh(`git init -q -b main repo && cd repo && git ${id} commit -q --allow-empty -m one && git init -q --bare ../origin.git && git remote add origin ../origin.git && git push -q origin main`);
+	for (const b of ["a", "b", "c", "d"]) sh(`cd repo && git worktree add -q ../${b} -b jal/${b} && cd ../${b} && git ${id} commit -q --allow-empty -m ${b} && git push -q -u origin jal/${b}`);
+	sh("cd repo && git remote set-url origin https://github.com/acme/repo.git && echo mine > ../b/new.txt");
+	// GitHub as a script: each pull request's state, and the branch d's.
+	const pr = (n: number) => `https://github.com/acme/repo/pull/${n}`;
+	const view = (state: string, extra = "") =>
+		`{"title":"T","state":"${state}","isDraft":false,"mergedAt":null,"mergeable":"MERGEABLE","reviewDecision":"${extra}","statusCheckRollup":[]}`;
+	await writeFile(
+		join(folder, "gh"),
+		`#!/bin/sh
+case "$1 $2" in
+"pr view") case "$3" in
+	*/1) echo '${view("MERGED")}';; */2) echo '${view("MERGED")}';; */3) echo '${view("OPEN", "APPROVED")}';; *) echo '${view("OPEN")}';;
+	esac;;
+"pr list") [ "$6" = jal/d ] && echo '[{"url":"${pr(4)}"}]' || echo '[]';;
+esac
+`,
+		{ mode: 0o755 },
+	);
+	process.env.COMMAND_GH = join(folder, "gh");
+	process.env.COMMAND_PULLS_FRESH_MS = "1";
+	try {
+		const repo = join(folder, "repo");
+		const machine = await as(async (ctx) => {
+			const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+			return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+		});
+		const [a, b, c, d] = await Promise.all(["A", "B", "C", "D"].map((name) => session(`Task ${name}`, [])));
+		const command = await session("Command", ["Noted.", "Noted.", "Noted.", "Noted.", "Noted.", "Noted."]);
+		await onBoard(async (board, ctx) => {
+			await board.setCoordinator({ session: command }, ctx);
+			for (const [session, n, x] of [[a, 1, "a"], [b, 2, "b"], [c, 3, "c"], [d, 0, "d"]] as const)
+				await board.launched({ session, title: `Task ${x}`, folder: repo, branch: `jal/${x}`, machine, worktree: join(folder, x), ...(n ? { pr: pr(n) } : {}) }, ctx);
+		});
+		const sweep = () => onBoard((board, ctx) => board.sweep({}, ctx));
+		await sweep();
+		await sweep();
+		await heard(command, "Cleaned up: its worktree removed, its chat archived");
+		await heard(command, "Kept for now: 1 uncommitted file");
+		await heard(command, "PR ready to merge: Task c");
+		const said = await words(command);
+		assert.equal(said.split("Kept for now").length - 1, 1, "kept is told once");
+		assert.equal(said.split("PR ready to merge").length - 1, 1, "ready is told once");
+		const there = (path: string) => stat(path).then(() => true, () => false);
+		assert.equal(await there(join(folder, "a")), false);
+		assert.equal(await there(join(folder, "b", "new.txt")), true);
+		const tasks = (await board()).tasks;
+		assert.equal(tasks.find((each) => each.session === a)?.cleaned, true);
+		assert.equal(tasks.find((each) => each.session === b)?.cleaned, undefined);
+		assert.equal(tasks.find((each) => each.session === d)?.pr, pr(4));
+		assert.equal(tasks.find((each) => each.session === c)?.prStage, "merge");
+	} finally {
+		delete process.env.COMMAND_GH;
+		delete process.env.COMMAND_PULLS_FRESH_MS;
+	}
+});
+
 /** A session in the project whose model says `script`, an answer a turn. */
 async function session(name: string, script: Parameters<typeof testModelProvider>[1]["script"]): Promise<SessionId> {
 	const by = { kind: "person", person: owner.person } as const;
@@ -268,7 +328,11 @@ async function held(ctx: Scope) {
 	return ctx.get(BoardKind.contract, { workspace: pi, thing: idOf(BoardKind, rows[0]!)! });
 }
 
-type Write = { launched(task: object, ctx: Scope): Promise<unknown>; setCoordinator(args: object, ctx: Scope): Promise<unknown> };
+type Write = {
+	launched(task: object, ctx: Scope): Promise<unknown>;
+	setCoordinator(args: object, ctx: Scope): Promise<unknown>;
+	sweep(args: object, ctx: Scope): Promise<unknown>;
+};
 const onBoard = (fn: (board: Write, ctx: Scope) => Promise<unknown>) =>
 	as(async (ctx) => fn(withTicks(await held(ctx), "write") as unknown as Write, ctx));
 const board = (): Promise<Board> =>

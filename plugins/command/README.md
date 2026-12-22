@@ -38,7 +38,9 @@ when you launch or decline. For work a task already owns it sends a `follow_up` 
 
 **Coordinating** (after the Rex coordinator, `~/rex-coord/AGENTS.md`). Command's tools besides dispatch and follow-up:
 `probe` (a task's state as the World holds it, and its checkout on its machine, `probe.ts`), `stash`, `reopen` (its chat
-restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board.
+restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
+merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle and nothing is
+uncommitted or on no remote.
 
 **Settling.** `settle` (`server.ts`) is Clean up for the board and for Command alike: it stops the task, removes its
 worktree as above (or keeps it, `archiveOnly`) and archives its chat through its place, as the server, and records the
