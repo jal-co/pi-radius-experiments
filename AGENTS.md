@@ -1,0 +1,46 @@
+# For agents working here
+
+Plugins for Pi Roam: one folder each under `plugins/`, and the UI kit they share in `ui/`. This repository is public.
+`CLAUDE.md` is this file.
+
+## Before you change anything
+
+- Read Pi Roam's own docs instead of guessing: the `pi__docs__tools` tools (start with `pi:pi-roam`, `pi:plugins`), or
+  `docs/` in the installed package.
+- Import only what plugins may: `@earendil-works/pi-roam/v1…` and the host packages. Never the base's `src/`, another
+  plugin's folder, or `@base-ui/react/*` parts the build refuses.
+- Prefer Pi Roam's extension points (registries, component tokens, commands, mention types) over CSS on its private class
+  names. Where the theme must style its pages, use its `data-*` attributes.
+
+## Rules
+
+- **Stored data.** A change to a stored schema, even an optional field, needs its version bumped and `migrate` to take the
+  old one, or the plugin won't load. Check this again right before an apply.
+- **`package.json`.** Leave out `peerDependencies` and `dependencies`: a changed one puts a folder plugin in "needs install".
+- **The kit.** `ui/src/components/ui` is shadcn's code: add with `npx shadcn@latest add <name>`, export it from
+  `ui/src/index.ts`, and run `npm run build` in `ui/`. Commit the built `kit/` folders. Give overlays
+  `container={portalRoot()}`. Every element drawn with it sits inside `[data-ui="<plugin>"]`; its styles reach nothing else.
+- **Colours** are Pi Roam's `--semantic-*` tokens, or the kit's names for them. No fixed colours outside the palette.
+- **Screens.** Check a change at 1280, 962×676 (a foldable) and 390 wide. What hover shows needs another way in by touch.
+- **Secrets.** Keep keys in memory on the server, never in a file, a log, an error or the page. Pass values to a shell as
+  arguments, never inside its script.
+- **People decide.** Agents may propose a launch; a person's press starts it. Nothing here pushes, merges, forces or
+  removes work without one.
+- **Nothing private.** No real issue ids, names of customers, hosts or home folders, in code, tests or screenshots.
+
+## Checking
+
+Link the running Pi's packages as `node_modules` in the plugin (ignored by git), run its tests, then remove the link:
+
+```sh
+node --import @earendil-works/pi-roam/v1/testing/register --test "test/*.test.ts"
+```
+
+Set `REX_LINEAR_CONFIG=/nonexistent` so no test reads a real Linear account; browser tests also need
+`PI_ROAM_BROWSER_TESTS=1` and `CHROMIUM_BIN`. Types: `tsc -p .`, with Pi Roam's `tsconfig.plugin.json`. After an apply, check
+that each plugin says `loaded`, and look at the page.
+
+## Commits
+
+Conventional Commits, one change each, with the plugin's `CHANGELOG.md` updated. No mention of AI tools as authors. Credit
+code and ideas from elsewhere in `CREDITS.md`, with their license; don't copy from a repository that has none.

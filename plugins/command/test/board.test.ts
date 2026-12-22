@@ -10,8 +10,8 @@ import { issueOf, referenceIn } from "../linear.ts";
 import { type Answer, pullOf } from "../pulls.ts";
 
 it("finds an issue's id alone or in its link, not in words", () => {
-	assert.equal(referenceIn("pltfrm-4625"), "PLTFRM-4625");
-	assert.equal(referenceIn("https://linear.app/x/issue/PLTFRM-4625/refuse-tokens"), "PLTFRM-4625");
+	assert.equal(referenceIn("eng-412"), "ENG-412");
+	assert.equal(referenceIn("https://linear.app/x/issue/ENG-412/fix-the-header"), "ENG-412");
 	assert.equal(referenceIn("env vars don't save"), undefined);
 });
 

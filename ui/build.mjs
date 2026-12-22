@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { build } from "esbuild";
 
 const here = new URL("./", import.meta.url);
-/** Each plugin by its scope's name: the folder the kit is written into. Threads is a checkout beside this repository. */
+/** Each plugin by its scope's name: the folder the kit is written into. Threads is a changed copy beside this repository, left out where it is missing. */
 const PLUGINS = { ask: "../plugins/ask/", command: "../plugins/command/", threads: "../../pi-roam-threads/" };
 const run = (bin, ...args) => execFileSync(`node_modules/.bin/${bin}`, args, { cwd: here, stdio: ["ignore", "ignore", "inherit"] });
 

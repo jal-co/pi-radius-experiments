@@ -1,7 +1,7 @@
 # Ask
 
 The primitives for agents to ask people things and wait for the answer, ported from your pi setup
-(`rpiv-ask-user-question` and pi's `ctx.ui` prompts) to Pi Roam.
+([`rpiv-ask-user-question`](https://github.com/juicesharp/rpiv-ask-user-question) and pi's `ctx.ui` prompts) to Pi Roam.
 
 Tools (namespace `jalco__ask__tools`, switchable per place under Settings → Agent tools → Ask):
 
