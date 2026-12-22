@@ -6,6 +6,9 @@
 /** A hammer, for the settled run lines ("Ran 3 scripts · 7 steps"): T3's "Used 2 tools". */
 const HAMMER = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="black" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m15 12-8.4 8.4a2.1 2.1 0 0 1-3-3L12 9"/><path d="M17.6 15 22 10.6"/><path d="m20.9 11.7-1.3-1.3c-.4-.4-.6-.9-.6-1.4V7.9L16.7 5.6A6 6 0 0 0 12.5 4H9l.9.8A6.2 6.2 0 0 1 12 9.4v1.4l2 2h1.2c.5 0 1 .2 1.4.6l1.3 1.3"/></svg>`;
 
+/** The Pi mark in its tile, as Rex's session rows lead with it. */
+const PI_TILE = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges"><rect width="16" height="16" rx="4" fill="#e6e6e6"/><g fill="#0a0a0a"><rect x="4" y="4" width="6" height="2"/><rect x="8" y="6" width="2" height="2"/><rect x="4" y="6" width="2" height="6"/><rect x="6" y="8" width="2" height="2"/><rect x="10" y="8" width="2" height="4"/></g></svg>`;
+
 const mask = (svg: string) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
 
 /** The surface of raised things (the composer's, the cards'). */
@@ -82,29 +85,81 @@ export function surfacesSheet(): string {
 	mask: ${mask(HAMMER)} center / contain no-repeat;
 }
 
-/* ---- The sidebar: rounder rows, a filled New, quieter times. ---- */
-/* Room above New, so it never sits against the window's top edge or the desktop app's bar. */
-[data-coding-rail] [data-coding-rail-actions] {
-	padding-block-start: 6px;
+/* ---- The sidebar, as Rex's: every row one shape (icon, then label on one keyline), New and Search plain rows,
+   sessions led by the Pi mark in its tile, the shown one a soft pill; no divider, the main area a raised panel. ---- */
+[data-coding-sidebar] {
+	border-inline-end: 0;
 }
-[data-coding-rail] [data-coding-new] {
-	box-shadow: var(--jalco-elev);
+[data-coding-splitter] {
+	background: transparent !important;
+}
+[data-coding-rail] [data-coding-rail-actions] {
+	gap: 2px;
+	padding-block: 8px 10px;
+}
+[data-coding-rail] [data-coding-new],
+[data-coding-rail] [data-command-menu-button] {
 	border-radius: 10px;
-	background: ${RAISED};
+	background: transparent;
+	box-shadow: none;
+	color: var(--semantic-color-text-primary);
+}
+[data-coding-rail] [data-command-menu-button] {
+	color: var(--semantic-color-text-secondary);
 }
 @media (hover: hover) {
-	[data-coding-rail] [data-coding-new]:hover {
-		background: var(--semantic-color-background-fill-secondary-hover);
+	[data-coding-rail] [data-coding-new]:hover,
+	[data-coding-rail] [data-command-menu-button]:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
 	}
 }
 [data-coding-rail] [data-coding-item] > :first-child,
-[data-coding-rail] [data-coding-row] {
+[data-coding-rail] [data-coding-archive] > :first-child {
 	border-radius: 10px;
+	transition: background-color 120ms ease-out;
+}
+/* The shown session: a soft pill with a hairline, as Rex's selection. */
+[data-coding-rail] [data-coding-item]:has([aria-current="page"]) > :first-child {
+	background: var(--semantic-color-background-fill-secondary-hover);
+	box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--semantic-color-text-primary) 6%, transparent);
+}
+/* Sessions lead with the Pi mark in its tile, so their names stand where New's, Search's and Archive's do. */
+[data-coding-rail] [data-coding-item-of="session"] [data-coding-row] {
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+	min-inline-size: 0;
+}
+[data-coding-rail] [data-coding-item-of="session"] [data-coding-row]::before {
+	content: "";
+	flex: none;
+	inline-size: 20px;
+	block-size: 16px;
+	background: center / 16px 16px no-repeat url("data:image/svg+xml,${encodeURIComponent(PI_TILE)}");
+}
+[data-coding-rail] [data-coding-item-of="session"] [data-coding-row]:not([aria-current="page"])::before {
+	opacity: 0.75;
 }
 [data-coding-rail] [data-coding-session-time] {
 	color: var(--semantic-color-text-secondary);
 	opacity: 0.7;
 	font-variant-numeric: tabular-nums;
+}
+[data-coding-rail-foot] {
+	border-block-start: 0 !important;
+}
+/* The main area: a raised panel inset from the window, as Rex's pane. */
+[data-coding-area] {
+	margin: 6px 6px 6px 0;
+	border-radius: 12px;
+	overflow: hidden;
+	/* Inside the panel the page's ground is the panel's: what paints the canvas (the transcript's edge, the dock) matches. */
+	--semantic-color-background-canvas: var(--semantic-color-background-surface);
+	background: var(--semantic-color-background-canvas);
+	box-shadow: var(--jalco-elev);
+}
+[data-coding-area] [data-pane-tabs] {
+	background: transparent !important;
 }
 
 /* ---- The title bar and tabs: one ground, a pill for the shown tab, your name as a quiet chip. ---- */
