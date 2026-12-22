@@ -3,7 +3,6 @@
 // board, and the brief sent. All as the person who pressed Launch. Every step is one try whose refusal shows, and a
 // dispatch launched halfway (the page closed) is finished, never launched twice.
 
-import { Button, ButtonLink, Input, Modal, Stack, Text, TextArea } from "@earendil-works/elanor-react";
 import {
 	idOf,
 	PI_WORKSPACE,
@@ -18,7 +17,6 @@ import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
-	ErrorLine as BaseErrorLine,
 	type RequestFormProps,
 	useAction,
 	useHeld,
@@ -29,9 +27,12 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { firstOffered, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
-import { useEffect, useRef, useState } from "react";
-import styles from "./app.module.css";
+import { useEffect, useId, useRef, useState } from "react";
 import { branchOf, issueBrief } from "./brief.ts";
+import {
+	Alert, AlertDescription, Button, Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Field, FieldGroup, FieldLabel, FieldTitle,
+	Input, RadioGroup, RadioGroupItem, Spinner, Textarea,
+} from "./kit/kit.js";
 import { AllProjects, type Board, type BoardId, BoardKind, type Dispatch, type Issue, type Task } from "./contract.ts";
 
 const NONE = [] as const;
@@ -41,7 +42,16 @@ export const IN_CODING = { kind: "app", app: CodingApp } as const;
 
 /** A refusal's words; nothing while there are none. */
 export function ErrorLine({ text }: { readonly text: string | undefined }) {
-	return text ? <BaseErrorLine text={text} /> : null;
+	return text ? (
+		<Alert variant="destructive">
+			<AlertDescription>{text}</AlertDescription>
+		</Alert>
+	) : null;
+}
+
+/** A button's spinner while its press runs. */
+export function Busy() {
+	return <Spinner data-icon="inline-start" />;
 }
 
 /** The model a session made at `place` starts with, as the start screen picks it; `undefined` until known or with none. */
@@ -69,7 +79,7 @@ export function Sender({ message, onDone }: { readonly message: Outgoing; readon
 			.then((result) => result.kind === "done" && onDone());
 	}, [sender, action, message, onDone]);
 	const error = action.error ?? (hold.kind === "failed" ? hold.error : undefined);
-	return error ? <ErrorLine text={`Not sent: ${error}`} /> : <Text className={styles.meta}>Sending…</Text>;
+	return error ? <ErrorLine text={`Not sent: ${error}`} /> : <p className="text-xs text-muted-foreground">Sending…</p>;
 }
 
 /** What to launch. */
@@ -113,6 +123,7 @@ function LaunchForm({
 	const projects = useSelection(AllProjects, { workspace: rootId });
 	const root = useWorkspace(rootId, NONE);
 	const action = useAction();
+	const id = useId();
 	const [edits, setEdits] = useState<Edits>(() => EDITS.get(draft.request ?? "") ?? {});
 	const edit = (next: Edits) => {
 		const all = { ...edits, ...next };
@@ -177,33 +188,40 @@ function LaunchForm({
 
 	if (before && !started)
 		return (
-			<Stack align="stretch" gap="small">
-				<Text>Its session was made, but the launch didn't finish.</Text>
-				{sending ?? (
-					<div className={styles.foot}>
-						<Button onClick={() => send(before.session)}>Finish launching</Button>
-					</div>
-				)}
-			</Stack>
+			<div className="flex flex-col gap-2">
+				<p>Its session was made, but the launch didn't finish.</p>
+				{sending ?? <Button className="self-end" onClick={() => send(before.session)}>Finish launching</Button>}
+			</div>
 		);
 	return (
-		<Stack align="stretch" gap="medium">
-			<div className={styles.machines} role="radiogroup" aria-label="Machine">
-				{known.map((row) => (
-					<label key={row.thing} className={styles.machine} data-on={machine === row.thing || undefined}>
-						<input type="radio" name={`machine-${draft.request ?? "issue"}`} checked={machine === row.thing} disabled={started} onChange={() => edit({ machine: row.thing })} />
-						{row.name}
-					</label>
-				))}
-			</div>
-			<label className={styles.field}>
-				Repository folder on that machine
-				<Input value={folder} onValueChange={(next) => edit({ folder: next })} placeholder="/home/justin/dev/platform" disabled={started} />
-			</label>
-			<label className={styles.field}>
-				Brief · branch {draft.branch}
-				<TextArea rows={rows} value={brief} onValueChange={(next) => edit({ brief: next })} disabled={started} />
-			</label>
+		<FieldGroup className="gap-4">
+			<Field>
+				<FieldTitle id={`${id}-machine`}>Machine</FieldTitle>
+				<RadioGroup
+					aria-labelledby={`${id}-machine`}
+					className="grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]"
+					value={machine ?? ""}
+					disabled={started}
+					onValueChange={(next: string) => edit({ machine: next })}
+				>
+					{known.map((row) => (
+						<FieldLabel key={row.thing} htmlFor={`${id}-${row.thing}`}>
+							<Field orientation="horizontal">
+								<FieldTitle>{row.name}</FieldTitle>
+								<RadioGroupItem id={`${id}-${row.thing}`} value={row.thing} />
+							</Field>
+						</FieldLabel>
+					))}
+				</RadioGroup>
+			</Field>
+			<Field>
+				<FieldLabel htmlFor={`${id}-folder`}>Repository folder on that machine</FieldLabel>
+				<Input id={`${id}-folder`} value={folder} onChange={(event) => edit({ folder: event.target.value })} placeholder="/home/justin/dev/platform" disabled={started} />
+			</Field>
+			<Field>
+				<FieldLabel htmlFor={`${id}-brief`}>Brief <span className="font-normal text-muted-foreground">branch {draft.branch}</span></FieldLabel>
+				<Textarea id={`${id}-brief`} className="field-sizing-fixed resize-y" rows={rows} value={brief} onChange={(event) => edit({ brief: event.target.value })} disabled={started} />
+			</Field>
 			<ErrorLine text={action.error ?? (hold.kind === "failed" ? hold.error : undefined)} />
 			{project && made === undefined && machine && (
 				<MakeSession
@@ -216,15 +234,18 @@ function LaunchForm({
 				/>
 			)}
 			{sending}
-			<div className={styles.foot}>
-				<Button hierarchy="tertiary" semantic="neutral" disabled={started && action.error === undefined} onClick={onCancel}>{cancel}</Button>
+			<div className="flex justify-end gap-2">
+				<Button variant="ghost" disabled={started && action.error === undefined} onClick={onCancel}>{cancel}</Button>
 				{made && !message && action.error ? (
 					<Button onClick={() => record(made)}>Try again</Button>
 				) : (
-					<Button disabled={!ready || started} pending={action.pending || started} onClick={launch}>Launch</Button>
+					<Button disabled={!ready || started || action.pending} onClick={launch}>
+						{(action.pending || started) && <Busy />}
+						Launch
+					</Button>
 				)}
 			</div>
-		</Stack>
+		</FieldGroup>
 	);
 }
 
@@ -249,33 +270,26 @@ export function LaunchModal({
 		...(issue.team === undefined ? {} : { team: issue.team }),
 	}));
 	return (
-		<Modal.Root open onOpenChange={(open) => !open && onClose()}>
-			<Modal.Portal>
-				<Modal.Backdrop />
-				<Modal.Viewport>
-					<Modal.Popup className={styles.launch}>
-						<Modal.Title>Launch {issue.id}</Modal.Title>
-						<Modal.Body>
-							<Stack align="stretch" gap="medium">
-								<Text>{issue.title}</Text>
-								<LaunchForm
-									rootId={rootId}
-									thing={thing}
-									draft={draft}
-									rows={10}
-									cancel="Cancel"
-									onCancel={onClose}
-									onLaunched={(session) => {
-										onClose();
-										links.open({ kind: "workspace", workspace: session }, IN_CODING);
-									}}
-								/>
-							</Stack>
-						</Modal.Body>
-					</Modal.Popup>
-				</Modal.Viewport>
-			</Modal.Portal>
-		</Modal.Root>
+		<Dialog open onOpenChange={(open: boolean) => !open && onClose()}>
+			<DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain font-sans sm:max-w-xl">
+				<DialogHeader>
+					<DialogTitle>Launch {issue.id}</DialogTitle>
+					<DialogDescription>{issue.title}</DialogDescription>
+				</DialogHeader>
+				<LaunchForm
+					rootId={rootId}
+					thing={thing}
+					draft={draft}
+					rows={10}
+					cancel="Cancel"
+					onCancel={onClose}
+					onLaunched={(session) => {
+						onClose();
+						links.open({ kind: "workspace", workspace: session }, IN_CODING);
+					}}
+				/>
+			</DialogContent>
+		</Dialog>
 	);
 }
 
@@ -289,16 +303,17 @@ export function DispatchForm(props: DispatchProps) {
 	const root = pi.kind === "ready" ? pi.held.data.info.workspace : undefined;
 	if (!refreshing && status === "resolved" && mine)
 		return (
-			<div>
-				<ButtonLink density="compact" hierarchy="secondary" href={links.href({ kind: "workspace", workspace: mine.session }, IN_CODING)}>
-					Open the session
-				</ButtonLink>
+			<div data-ui="">
+				<Button asChild size="sm" variant="outline">
+					<a href={links.href({ kind: "workspace", workspace: mine.session }, IN_CODING)}>Open the session</a>
+				</Button>
 			</div>
 		);
 	// Launching makes a project and a session, which refreshes the request: the form stays through it, its launch with it.
 	if (!(canAnswer || refreshing) || root === undefined) return null;
 	return (
-		<>
+		<div data-ui="" style={{ display: "contents" }}>
+			<div className="flex w-full flex-col gap-3 font-sans text-sm text-foreground">
 			<ErrorLine text={failed ? "Launched, but Command wasn't told. Press Finish launching." : undefined} />
 			<OnBoard
 				root={root}
@@ -307,7 +322,8 @@ export function DispatchForm(props: DispatchProps) {
 				onCancel={() => void decline()}
 				onLaunched={(session) => void answer({ session })}
 			/>
-		</>
+			</div>
+		</div>
 	);
 }
 
@@ -354,9 +370,9 @@ function MakeSession({
 	}, [make, model, action, name, machine, folder, onMade]);
 	const error = action.error ?? (hold.kind === "failed" ? hold.error : undefined);
 	return error ? (
-		<Stack align="start" gap="small">
+		<div className="flex flex-col items-start gap-2">
 			<ErrorLine text={error} />
-			<Button density="compact" hierarchy="secondary" onClick={onRetry}>Change it</Button>
-		</Stack>
+			<Button size="sm" variant="outline" onClick={onRetry}>Change it</Button>
+		</div>
 	) : null;
 }

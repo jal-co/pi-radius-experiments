@@ -24,3 +24,10 @@ Tests, with Pi Roam's own `node_modules` linked here: `test/e2e.test.ts` (the lo
 a scripted model) and `test/launch.browser.test.ts` (both Launch buttons in a browser).
 
 Not here yet: goals across repositories, Today, stash and resume, worktree ownership and cleanup, PR watching.
+
+## Its look
+
+Command is made of [shadcn/ui](https://ui.shadcn.com) components (Radix, "nova"), from the project in `ui/` at the top of
+this repository. `kit/` is its build: the components, their types, and the Tailwind classes this plugin uses. After
+changing a component, or a class here, run `npm run build` in `ui/`. Add one with `npx shadcn@latest add <name>` there and
+export it from `ui/src/index.ts`. Colours come from Pi Roam's theme; the styles reach only what is inside `[data-ui]`.

@@ -15,3 +15,7 @@ pi-roam plugin install ~/dev/pi-radius-experiments/plugins/<folder>
 ```
 
 Edit, then Apply on the Plugins page (or `pi-roam apply`) and reload.
+
+## `ui/`
+
+The shadcn/ui kit the plugins share. `npm install && npm run build` there writes each plugin its `kit/`.

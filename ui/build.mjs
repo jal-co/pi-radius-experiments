@@ -1,0 +1,37 @@
+// Builds the kit into each plugin that uses it: `kit/kit.js` (the components with Radix in them; React stays the
+// page's), `kit/kit.d.ts`, and `kit/kit.css`, holding the utilities that plugin's files use. Run it after changing a
+// component or a plugin's classes: `npm run build`.
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { build } from "esbuild";
+
+const PLUGINS = ["command"];
+const here = new URL("./", import.meta.url);
+const run = (bin, ...args) => execFileSync(`node_modules/.bin/${bin}`, args, { cwd: here, stdio: ["ignore", "ignore", "inherit"] });
+
+run("dts-bundle-generator", "--no-check", "--project", "tsconfig.json", "--external-inlines", "class-variance-authority", "-o", "node_modules/.kit.d.ts", "src/index.ts");
+for (const name of PLUGINS) {
+	const out = new URL(`../plugins/${name}/kit/`, here);
+	mkdirSync(out, { recursive: true });
+	await build({
+		absWorkingDir: new URL(here).pathname,
+		entryPoints: ["src/index.ts"],
+		outfile: new URL("kit.js", out).pathname,
+		bundle: true,
+		format: "esm",
+		target: "es2023",
+		jsx: "automatic",
+		minify: true,
+		legalComments: "eof",
+		external: ["react", "react-dom", "react/jsx-runtime"],
+		define: { "process.env.NODE_ENV": '"production"' },
+		logLevel: "warning",
+	});
+	writeFileSync(new URL("kit.d.ts", out), readFileSync(new URL("node_modules/.kit.d.ts", here)));
+	const input = new URL("src/.build.css", here);
+	writeFileSync(input, `@import "./theme.css";\n@source "./components";\n@source "../../plugins/${name}/*.tsx";\n`);
+	run("tailwindcss", "-i", "src/.build.css", "-o", new URL("kit.css", out).pathname);
+	rmSync(input);
+	const css = readFileSync(new URL("kit.css", out), "utf8").replace(/:root,\s*:host/g, "[data-ui]");
+	writeFileSync(new URL("kit.css", out), css);
+}

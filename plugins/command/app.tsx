@@ -3,7 +3,6 @@
 // dot, its title, its repository and id at the end, and a dim line of facts; keys act on the selected row, and the
 // legend at the foot says which. Session states and requests are Pi Roam's, read live; the board adds issues, notes, PRs.
 
-import { Button, ButtonLink, Input, Tabs } from "@earendil-works/elanor-react";
 import {
 	idOf,
 	RequestInbox,
@@ -20,11 +19,11 @@ import { type InstructionsId, InstructionsKind } from "@earendil-works/pi-roam/v
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { useAction, useHeld, useLinks, useSelection, useThings, useWorkspace } from "@earendil-works/pi-roam/v1/web";
 import { reasonOf } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type RefObject, useEffect, useRef, useState } from "react";
-import styles from "./app.module.css";
+import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
 import { COORDINATOR_RULES, REFRESH } from "./brief.ts";
 import { AllProjects, AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Issue, type Task } from "./contract.ts";
-import { ErrorLine, IN_CODING, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
+import { Alert, AlertAction, AlertDescription, Badge, Button, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
+import { Busy, ErrorLine, IN_CODING, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { ago, List, type Row, type Section } from "./list.tsx";
 import { type State, stateOf } from "./state.ts";
 
@@ -154,15 +153,17 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const error = action.error ?? inbox.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 
 	return (
-		<div className={styles.page}>
-			<div className={styles.column}>
-				<h1 className={styles.hidden}>Command</h1>
+		<div data-ui="" style={{ display: "contents" }}>
+			<div className="flex min-h-full">
+			<div className="@container mx-auto flex w-full max-w-5xl flex-col gap-3 font-sans text-sm text-foreground">
+				<h1 className="sr-only">Command</h1>
 				{command ? (
 					<Talk field={talk} href={to(command.row)} onSend={(text) => send(command, text)} />
 				) : (
-					<div className={styles.talk}>
-						<span className={styles.dim}>No Command session yet</span>
-						<Button density="compact" pending={action.pending} disabled={sessions.kind !== "ready" || model === undefined} onClick={makeCommand}>
+					<div className="flex min-h-10 items-center gap-3">
+						<span className="flex-1 text-muted-foreground">No Command session yet</span>
+						<Button disabled={action.pending || sessions.kind !== "ready" || model === undefined} onClick={makeCommand}>
+							{action.pending && <Busy />}
 							Make the Command session
 						</Button>
 					</div>
@@ -172,21 +173,20 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 				{rules && <Rules workspace={rules} onDone={() => setRules(undefined)} />}
 				{!rules && board.coordinator && <RulesCheck workspace={board.coordinator} />}
 				<ErrorLine text={error} />
-				<Tabs.Root value={tab} onValueChange={(next) => setTab(next as Tab)}>
-					<div className={styles.bar}>
-						<Tabs.List className={styles.tabs}>
-							<Tabs.Tab value="inbox">Inbox<Count of={needsYou} /></Tabs.Tab>
-							<Tabs.Tab value="issues">Issues<Count of={board.issues.length} /></Tabs.Tab>
-							<Tabs.Indicator />
-						</Tabs.List>
+				<Tabs value={tab} onValueChange={(next: string) => setTab(next as Tab)} className="flex-1">
+					<div className="flex flex-wrap items-center justify-between gap-2">
+						<TabsList>
+							<TabsTrigger value="inbox" className="px-3">Inbox<Count of={needsYou} /></TabsTrigger>
+							<TabsTrigger value="issues" className="px-3">Issues<Count of={board.issues.length} /></TabsTrigger>
+						</TabsList>
 						{tab === "issues" && refresh && (
-							<span className={styles.fresh}>
+							<span className="flex w-full items-center justify-between gap-2 text-xs text-muted-foreground @xl:w-auto">
 								{board.refreshedAt > 0 && <span>Read {ago(board.refreshedAt)}</span>}
-								<Button density="compact" hierarchy="tertiary" semantic="neutral" disabled={outgoing !== undefined} onClick={refresh}>Refresh</Button>
+								<Button size="sm" variant="ghost" disabled={outgoing !== undefined} onClick={refresh}>Refresh</Button>
 							</span>
 						)}
 					</div>
-					<Tabs.Panel value={tab} className={styles.panel}>
+					<TabsContent value={tab} className="flex flex-col">
 						<List
 							key={tab}
 							sections={sections}
@@ -206,13 +206,14 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 							]}
 						>
 							{tab === "issues" && later.length > 0 && (
-								<Button density="compact" hierarchy="tertiary" semantic="neutral" onClick={() => setBacklog(!backlog)}>
+								<Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setBacklog(!backlog)}>
 									{backlog ? "Hide the backlog" : `Show ${later.length} in the backlog`}
 								</Button>
 							)}
 						</List>
-					</Tabs.Panel>
-				</Tabs.Root>
+					</TabsContent>
+				</Tabs>
+			</div>
 			</div>
 			{launching && <LaunchModal rootId={rootId} thing={thing} issue={launching} onClose={() => setLaunching(undefined)} />}
 		</div>
@@ -238,7 +239,7 @@ const mainOf = (row: SelectionRow): ConversationKey =>
 	typeof row.summary?.main === "string" ? (row.summary.main as ConversationKey) : ROOT_MAIN;
 
 function Count({ of }: { readonly of: number }) {
-	return of > 0 ? <span className={styles.number}>{of}</span> : null;
+	return of > 0 ? <Badge variant="secondary" className="tabular-nums">{of}</Badge> : null;
 }
 
 /** The line to Command: Enter sends, Escape gives the list its keys back. */
@@ -246,7 +247,7 @@ function Talk({ field, href, onSend }: { readonly field: RefObject<HTMLInputElem
 	const [text, setText] = useState("");
 	return (
 		<form
-			className={styles.talk}
+			className={CLEAR_CORNER}
 			onSubmit={(event) => {
 				event.preventDefault();
 				if (text.trim() === "") return;
@@ -254,22 +255,30 @@ function Talk({ field, href, onSend }: { readonly field: RefObject<HTMLInputElem
 				setText("");
 			}}
 		>
-			<Input
-				ref={field}
-				aria-label="Tell Command"
-				placeholder="Tell Command what you need…"
-				value={text}
-				onValueChange={setText}
-				onKeyDown={(event) => event.key === "Escape" && event.currentTarget.blur()}
-			/>
-			{text.trim() === "" ? (
-				<ButtonLink hierarchy="tertiary" semantic="neutral" href={href}>Open chat</ButtonLink>
-			) : (
-				<Button type="submit">Send</Button>
-			)}
+			<InputGroup className="h-10">
+				<InputGroupInput
+					ref={field}
+					aria-label="Tell Command"
+					placeholder="Tell Command what you need…"
+					value={text}
+					onChange={(event) => setText(event.target.value)}
+					onKeyDown={(event) => event.key === "Escape" && event.currentTarget.blur()}
+				/>
+				<InputGroupAddon align="inline-end">
+					{text.trim() === "" ? (
+						<Button asChild size="sm" variant="ghost"><a href={href}>Open chat</a></Button>
+					) : (
+						<InputGroupButton type="submit" size="sm" variant="default">Send<Kbd className="bg-primary-foreground/20 text-primary-foreground">⏎</Kbd></InputGroupButton>
+					)}
+				</InputGroupAddon>
+			</InputGroup>
 		</form>
 	);
 }
+
+/** A foldable's status cluster (clock, battery) hangs from the top corner past the title bar, whose area ends before it:
+ * the row under the bar keeps that same gap. By touch only: a desktop's window buttons stay in the bar. */
+const CLEAR_CORNER = "pointer-coarse:me-[max(0px,calc(100vw-var(--titlebar-area-x,0px)-var(--titlebar-area-width,100vw)-8px))]";
 
 type Waiting = Static<typeof RequestInboxPage>["rows"];
 
@@ -340,10 +349,9 @@ function RulesMissing({ workspace }: { readonly workspace: WorkspaceId }) {
 	return making ? (
 		<Rules workspace={workspace} onDone={() => setMaking(false)} />
 	) : (
-		<div className={styles.notice}>
-			<span>Command has no rules yet.</span>
-			<Button density="compact" hierarchy="secondary" onClick={() => setMaking(true)}>Add rules</Button>
-		</div>
+		<Notice text="Command has no rules yet.">
+			<Button size="xs" variant="outline" onClick={() => setMaking(true)}>Add rules</Button>
+		</Notice>
 	);
 }
 
@@ -353,12 +361,23 @@ function RulesText({ workspace, thing }: { readonly workspace: WorkspaceId; read
 	if (hold.kind !== "ready" || hold.held.data.text === COORDINATOR_RULES) return null;
 	const edit = hold.held.can.edit;
 	return (
-		<div className={styles.notice}>
-			<span>New rules let Command launch tasks and follow them up. They replace the ones it has.</span>
-			<Button density="compact" hierarchy="secondary" pending={action.pending} disabled={edit === undefined} onClick={() => edit && action.run((ctx) => edit.set({ text: COORDINATOR_RULES }, ctx))}>
-				Update rules
-			</Button>
+		<>
+			<Notice text="New rules let Command launch tasks and follow them up. They replace the ones it has.">
+				<Button size="xs" variant="outline" disabled={action.pending || edit === undefined} onClick={() => edit && action.run((ctx) => edit.set({ text: COORDINATOR_RULES }, ctx))}>
+					{action.pending && <Busy />}
+					Update rules
+				</Button>
+			</Notice>
 			<ErrorLine text={action.error} />
-		</div>
+		</>
+	);
+}
+
+function Notice({ text, children }: { readonly text: string; readonly children: ReactNode }) {
+	return (
+		<Alert className="flex flex-wrap items-center justify-between gap-2 has-data-[slot=alert-action]:pr-2.5">
+			<AlertDescription className="min-w-0 flex-1 basis-60">{text}</AlertDescription>
+			<AlertAction className="static">{children}</AlertAction>
+		</Alert>
 	);
 }

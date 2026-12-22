@@ -2,10 +2,11 @@
 // and keys on the selected row. The pointer selects as it moves, a press opens. A finger gets the row's buttons at once,
 // a mouse on the selected row.
 
-import { Button, IconButton, Input } from "@earendil-works/elanor-react";
-import { ChatBubbleIcon, StopCircleIcon } from "@earendil-works/pi-roam/v1/web";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import styles from "./app.module.css";
+import {
+	Button, CircleStopIcon, cn, Empty, EmptyDescription, EmptyHeader, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Item,
+	ItemActions, ItemContent, ItemDescription, ItemMedia, ItemTitle, Kbd, KbdGroup, MessageSquareIcon,
+} from "./kit/kit.js";
 
 export type Row = {
 	readonly key: string;
@@ -83,7 +84,7 @@ export function List({
 		const down = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
 			const focused = document.activeElement;
-			if (focused !== null && focused !== document.body && !root.current?.contains(focused)) return;
+			if (focused !== null && focused !== document.body && !root.current?.closest("[data-ui]")?.contains(focused)) return;
 			if (focused?.matches("input, textarea, [contenteditable]")) return;
 			// A focused button or link takes its own Enter.
 			if (event.key === "Enter" && focused?.matches("a, button")) return;
@@ -103,12 +104,18 @@ export function List({
 		...keys,
 	];
 	return (
-		<div ref={root} className={styles.list}>
-			{rows.length === 0 && empty && <p className={styles.empty}>{empty}</p>}
+		<div ref={root} className="flex flex-1 flex-col">
+			{rows.length === 0 && empty && (
+				<Empty>
+					<EmptyHeader>
+						<EmptyDescription>{empty}</EmptyDescription>
+					</EmptyHeader>
+				</Empty>
+			)}
 			{shown.map((section) => (
-				<section key={section.title} aria-label={section.title}>
-					<h2 className={styles.section}>
-						{section.title} <span>{section.rows.length}</span>
+				<section key={section.title} aria-label={section.title} className="mt-4 first:mt-2">
+					<h2 className="flex items-center gap-2 px-2.5 pb-1 text-xs font-medium text-muted-foreground">
+						{section.title} <span className="font-normal tabular-nums opacity-70">{section.rows.length}</span>
 					</h2>
 					<ul>
 						{section.rows.map((row) => (
@@ -124,17 +131,29 @@ export function List({
 					</ul>
 				</section>
 			))}
-			{children && <div className={styles.after}>{children}</div>}
-			<div className={styles.legend} aria-hidden>
+			{children && <div className="py-2">{children}</div>}
+			<div className="sticky bottom-0 mt-auto hidden flex-wrap items-center gap-x-4 gap-y-2 bg-background px-2.5 py-3 text-xs text-muted-foreground md:pointer-fine:flex" aria-hidden>
 				{legend.map(([key, label]) => (
-					<span key={key}>
-						<kbd>{key}</kbd> {label}
+					<span key={key} className="inline-flex items-center gap-1.5">
+						<KbdGroup>
+							{key.split(" ").map((each) => <Kbd key={each}>{each}</Kbd>)}
+						</KbdGroup>
+						{label}
 					</span>
 				))}
 			</div>
 		</div>
 	);
 }
+
+/** Each state's dot; `dim` is a ring. */
+const DOTS: Record<Row["dot"], string> = {
+	red: "bg-destructive",
+	live: "animate-pulse bg-warning",
+	green: "bg-success",
+	blue: "bg-info",
+	dim: "border-[1.5px] border-muted-foreground/60",
+};
 
 function ListRow({
 	row,
@@ -152,46 +171,67 @@ function ListRow({
 	const [text, setText] = useState("");
 	const facts = row.facts.filter(Boolean);
 	return (
-		<li className={styles.row} data-row={row.key} data-on={on || undefined} onPointerMove={on ? undefined : onSelect} onFocus={onSelect}>
-			<span className={styles.dot} data-tone={row.dot} aria-hidden />
-			<div className={styles.words}>
-				{"href" in row.open ? (
-					<a data-open="" className={styles.name} href={row.open.href}>{row.title}</a>
-				) : (
-					<button data-open="" type="button" className={styles.name} onClick={row.open.run}>{row.title}</button>
+		<Item
+			asChild
+			size="xs"
+			className={cn("relative grid grid-cols-[auto_minmax(0,1fr)_auto] gap-x-3 gap-y-0 @xl:grid-cols-[auto_minmax(0,1fr)_auto_auto]", on && "pointer-fine:bg-muted/60")}
+			data-row={row.key}
+			onPointerMove={on ? undefined : onSelect}
+			onFocus={onSelect}
+		>
+			<li>
+				<ItemMedia>
+					<span aria-hidden className={cn("mt-1 size-2 rounded-full", DOTS[row.dot])} />
+				</ItemMedia>
+				<ItemContent className="min-w-0">
+					{/* The title's press covers the row. */}
+					<ItemTitle className="block w-full truncate">
+						{"href" in row.open ? (
+							<a data-open="" className={OPEN} href={row.open.href}>{row.title}</a>
+						) : (
+							<button data-open="" type="button" className={OPEN} onClick={row.open.run}>{row.title}</button>
+						)}
+					</ItemTitle>
+					{facts.length > 0 && <ItemDescription className="line-clamp-1 tabular-nums">{facts.join(" · ")}</ItemDescription>}
+				</ItemContent>
+				<div className="col-start-2 row-start-2 flex min-w-0 gap-3 text-xs text-muted-foreground tabular-nums @xl:col-start-3 @xl:row-start-1 @xl:max-w-64">
+					{row.end.filter(Boolean).map((each) => <span key={each} className="truncate last:shrink-0">{each}</span>)}
+				</div>
+				{/* One width, so what stands before it lines up from row to row. */}
+				<ItemActions className={cn("relative z-10 col-start-3 row-span-2 row-start-1 justify-end gap-1 @xl:col-start-4 @xl:row-span-1 @xl:min-w-18", !on && "pointer-fine:opacity-0")}>
+					{"run" in row.open && <Button size="sm" variant="outline" onClick={row.open.run}>Launch</Button>}
+					{row.stop && <Button size="icon-sm" variant="ghost" aria-label={`Stop ${row.title}`} onClick={row.stop}><CircleStopIcon /></Button>}
+					{row.reply && <Button size="icon-sm" variant="ghost" aria-label={`Message ${row.title}`} onClick={() => onReply(!replying)}><MessageSquareIcon /></Button>}
+				</ItemActions>
+				{replying && row.reply && (
+					<form
+						className="relative z-10 col-span-full col-start-2 pt-2 pb-1"
+						onSubmit={(event) => {
+							event.preventDefault();
+							if (text.trim() === "") return;
+							row.reply?.(text.trim());
+							setText("");
+							onReply(false);
+						}}
+					>
+						<InputGroup>
+							<InputGroupInput
+								autoFocus
+								aria-label={`Message ${row.title}`}
+								placeholder="Message…"
+								value={text}
+								onChange={(event) => setText(event.target.value)}
+								onKeyDown={(event) => event.key === "Escape" && onReply(false)}
+							/>
+							<InputGroupAddon align="inline-end">
+								<InputGroupButton type="submit" variant="default" disabled={text.trim() === ""}>Send</InputGroupButton>
+							</InputGroupAddon>
+						</InputGroup>
+					</form>
 				)}
-				{facts.length > 0 && <p className={styles.facts}>{facts.join(" · ")}</p>}
-			</div>
-			<div className={styles.end}>
-				{row.end.filter(Boolean).map((each) => <span key={each}>{each}</span>)}
-			</div>
-			<div className={styles.actions}>
-				{"run" in row.open && <Button density="compact" hierarchy="secondary" semantic="neutral" onClick={row.open.run}>Launch</Button>}
-				{row.stop && <IconButton density="compact" hierarchy="tertiary" semantic="neutral" aria-label={`Stop ${row.title}`} onClick={row.stop}><StopCircleIcon /></IconButton>}
-				{row.reply && <IconButton density="compact" hierarchy="tertiary" semantic="neutral" aria-label={`Message ${row.title}`} onClick={() => onReply(!replying)}><ChatBubbleIcon /></IconButton>}
-			</div>
-			{replying && row.reply && (
-				<form
-					className={styles.reply}
-					onSubmit={(event) => {
-						event.preventDefault();
-						if (text.trim() === "") return;
-						row.reply?.(text.trim());
-						setText("");
-						onReply(false);
-					}}
-				>
-					<Input
-						autoFocus
-						aria-label={`Message ${row.title}`}
-						placeholder="Message…"
-						value={text}
-						onValueChange={setText}
-						onKeyDown={(event) => event.key === "Escape" && onReply(false)}
-					/>
-					<Button type="submit" disabled={text.trim() === ""}>Send</Button>
-				</form>
-			)}
-		</li>
+			</li>
+		</Item>
 	);
 }
+
+const OPEN = "block w-full truncate text-left outline-none after:absolute after:inset-0 after:rounded-lg focus-visible:after:ring-2 focus-visible:after:ring-ring";

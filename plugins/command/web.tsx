@@ -5,6 +5,7 @@ import { CodingRailRows, CodingRailSections } from "@earendil-works/pi-roam/v1/w
 import { Command } from "./app.tsx";
 import { BoardKind, CommandView, Dispatch } from "./contract.ts";
 import { DispatchForm } from "./launch.tsx";
+import "./kit/kit.css";
 import { messages } from "./messages.ts";
 import { BOARD_ROW, COMMAND_SECTION } from "./rail.tsx";
 

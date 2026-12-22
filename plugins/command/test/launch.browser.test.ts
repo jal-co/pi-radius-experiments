@@ -72,7 +72,7 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 			await browser.evaluate(`${launch}.scrollIntoView({ block: "end" })`);
 			await browser.screenshot(join(SHOTS, "dispatch-card-phone.png"));
 		}
-		await browser.evaluate(`document.querySelector('[role=radiogroup] input[type=radio]').click()`);
+		await browser.evaluate(`document.querySelector('[role=radiogroup] [role=radio]').click()`);
 		await browser.wait(`${launch} && !${launch}.disabled`);
 		await browser.evaluate(`${launch}.click()`);
 		await browser.wait(`[...document.querySelectorAll("a")].some((a) => a.textContent.includes("Open the session"))`);
@@ -100,13 +100,13 @@ it("launches from the card", { skip: BROWSER_SKIP }, async () => {
 		await page.open(`/w/${pi}/t/${thing}?app=pi.coding.app`);
 		const tab = `[...document.querySelectorAll("[role=tab]")].find((each) => each.textContent.startsWith("Issues"))`;
 		await browser.wait(`${tab} !== undefined`);
-		await browser.evaluate(`${tab}.click()`);
+		await browser.evaluate(`${tab}.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }))`);
 		await browser.wait(`${launch} !== undefined`);
 		await browser.evaluate(`${launch}.click()`);
 		const dialog = `document.querySelector("[role=radiogroup]")?.closest("[role=dialog]")`;
-		await browser.wait(`${dialog}?.querySelector("[role=radiogroup] input") != null`);
-		await browser.evaluate(`${dialog}.querySelector("[role=radiogroup] input").click()`);
-		await browser.type("[role=radiogroup] + label input", folder);
+		await browser.wait(`${dialog}?.querySelector("[role=radiogroup] [role=radio]") != null`);
+		await browser.evaluate(`${dialog}.querySelector("[role=radiogroup] [role=radio]").click()`);
+		await browser.type("[role=dialog] input[id$=folder]", folder);
 		const press = `[...${dialog}.querySelectorAll("button")].find((b) => b.textContent.trim() === "Launch")`;
 		await browser.wait(`!${press}.disabled`);
 		await browser.evaluate(`${press}.click()`);

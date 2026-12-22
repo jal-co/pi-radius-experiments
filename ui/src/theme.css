@@ -1,0 +1,77 @@
+/* shadcn's tokens, read from the page's theme (Pierre Dark, or any other a person picks). Everything is scoped to
+   `[data-ui]`: `build.mjs` moves Tailwind's own variables there, so nothing reaches Pi Roam's pages. */
+@import "tailwindcss/theme.css";
+@import "shadcn/tailwind.css";
+@import "tw-animate-css";
+
+@custom-variant dark (&:is([data-color-scheme="dark"] *));
+
+@theme inline {
+	--font-sans: var(--semantic-font-family-ui);
+	--font-mono: var(--semantic-font-family-code);
+	--color-background: var(--background);
+	--color-foreground: var(--foreground);
+	--color-card: var(--popover);
+	--color-card-foreground: var(--foreground);
+	--color-popover: var(--popover);
+	--color-popover-foreground: var(--foreground);
+	--color-primary: var(--primary);
+	--color-primary-foreground: var(--primary-foreground);
+	--color-secondary: var(--secondary);
+	--color-secondary-foreground: var(--foreground);
+	--color-muted: var(--muted);
+	--color-muted-foreground: var(--muted-foreground);
+	--color-accent: var(--muted);
+	--color-accent-foreground: var(--foreground);
+	--color-destructive: var(--destructive);
+	--color-success: var(--success);
+	--color-warning: var(--warning);
+	--color-info: var(--info);
+	--color-border: var(--border);
+	--color-input: var(--input);
+	--color-ring: var(--ring);
+	--radius-sm: calc(var(--radius) - 4px);
+	--radius-md: calc(var(--radius) - 2px);
+	--radius-lg: var(--radius);
+	--radius-xl: calc(var(--radius) + 4px);
+	--radius-4xl: 26px;
+}
+
+[data-ui] {
+	--radius: 0.625rem;
+	--background: var(--semantic-color-background-surface);
+	--foreground: var(--semantic-color-text-primary);
+	--popover: var(--semantic-color-background-surface);
+	--primary: var(--semantic-color-background-fill-primary);
+	--primary-foreground: var(--semantic-color-text-on-primary-fill);
+	--secondary: var(--semantic-color-background-fill-secondary-hover);
+	--muted: color-mix(in srgb, var(--semantic-color-text-primary) 8%, var(--semantic-color-background-surface));
+	--muted-foreground: var(--semantic-color-text-secondary);
+	--destructive: var(--semantic-color-text-negative);
+	--success: var(--semantic-color-text-positive);
+	--warning: var(--semantic-color-text-warning);
+	--info: var(--semantic-color-text-information);
+	--border: color-mix(in srgb, var(--semantic-color-text-primary) 9%, transparent);
+	--input: color-mix(in srgb, var(--semantic-color-text-primary) 15%, transparent);
+	--ring: var(--semantic-color-focus-ring);
+
+	/* Tailwind's preflight, for these components alone, and weaker than any utility. */
+	:where(&, & *, & *::before, & *::after) { box-sizing: border-box; border: 0 solid var(--border); }
+	:where(& *) { margin: 0; padding: 0; }
+	:where(& a) { color: inherit; text-decoration: inherit; }
+	:where(& :is(button, input, textarea)) { background: transparent; color: inherit; font: inherit; letter-spacing: inherit; border-radius: 0; }
+	:where(& :is(ul, ol)) { list-style: none; }
+	:where(& button) { cursor: pointer; }
+
+	@tailwind utilities source(none);
+
+	/* Fingers: 44px targets, and 16px fields (iOS zooms into smaller ones). */
+	@media (pointer: coarse) {
+		& :is([data-slot="button"], [data-slot="tabs-trigger"]) { min-height: 44px; }
+		& [data-slot="button"][data-size^="icon"] { min-width: 44px; }
+		& [data-slot="tabs-list"] { height: auto; }
+		& :is([data-slot="input-group"], [data-slot="input"]) { min-height: 44px; }
+		& :is(input, textarea) { font-size: 16px; }
+	}
+	@media (prefers-reduced-motion: reduce) { & * { animation: none !important; transition: none !important; } }
+}
