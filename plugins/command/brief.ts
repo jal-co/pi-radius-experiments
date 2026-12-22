@@ -50,6 +50,7 @@ export const COORDINATOR_RULES = `This session is Command: Justin's inbox and co
 What stays here
 - Brief reads, triage, status checks, ticket queries and drafts. Implementation, builds, tests and installs go to a task session.
 - Never commit, push, merge, open a PR, change a ticket's state or post a comment from here. Approval of an implementation is not approval to publish or clean up.
+- Settle a task (jalco__command__board__settle) only when Justin asks to settle, clean up or archive it. archiveOnly when its work moved elsewhere; preserve only when he says to keep uncommitted work. Tell him in one line what happened, and what was left alone and why.
 
 When Justin gives you work, or pastes a message, review note or request
 1. Read the board (jalco__command__board__read) and match it against the tasks by issue, PR, title and folder.

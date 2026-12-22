@@ -2,6 +2,7 @@
 // tell (server.ts): these tools only say who they are for.
 import {
 	arr,
+	bool,
 	defineFacet,
 	idOf,
 	invalid,
@@ -22,7 +23,7 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { taskBrief } from "./brief.ts";
-import { Board, BoardKind, Dispatch, Issue, Report } from "./contract.ts";
+import { Board, BoardKind, Dispatch, Issue, Report, Settled } from "./contract.ts";
 
 /** A tool call's scope, as `chord` gives it. */
 type Scope = Parameters<Parameters<typeof chord>[0]>[0];
@@ -97,6 +98,20 @@ export default defineFacet((_host, self) => {
 					);
 					return answered({});
 				},
+			}),
+			defineTool({
+				name: "settle",
+				description:
+					"Command session only: settles a task on the board (`session` from read's tasks) as the board's Clean up " +
+					"does: stops it, removes its worktree (never the main checkout, never by force) and archives its chat. " +
+					"`archiveOnly` keeps the worktree and archives the chat alone, for work that moved elsewhere. `preserve` " +
+					"commits uncommitted work first; only when Justin says so. Uncommitted work without it leaves the worktree " +
+					"and the chat as they are. Answers `worktree` (removed, none, dirty, main, failed, kept), `detail`, " +
+					"`stopped` and `archived`. Only when Justin asks for it.",
+				parameters: obj({ session: SessionId, archiveOnly: opt(bool()), preserve: opt(bool()) }),
+				structuredOutputSchema: Settled,
+				execute: async (args, _api, context) =>
+					answered(await chord(async (ctx) => (await opened(here, "use", ctx)).board.settle(args, ctx), context)),
 			}),
 			defineTool({
 				name: "set-issues",

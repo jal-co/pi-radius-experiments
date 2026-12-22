@@ -147,18 +147,14 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			await write?.stash({ session: task.session, title: task.title ?? "", stashed: false, place: task.place ?? rootId }, ctx);
 			return `${task.title} is back.`;
 		});
+	// The server's settle, as the Command session's tool: stop, worktree, chat.
 	const cleanUp = async (task: Task, preserve: boolean, ctx: Call): Promise<string> => {
 		if (write === undefined) throw new Error("You need Editor at Global.");
-		const { kind, detail } = await write.cleanUp({ session: task.session, preserve }, ctx);
+		const { worktree, detail } = await write.settle({ session: task.session, preserve }, ctx);
 		const name = task.title ?? "The task";
-		if (kind === "dirty") return `${name} has uncommitted work, so nothing was removed. Clean it up again and commit it first.`;
-		if (kind === "failed") return `${name} wasn't cleaned up: ${detail ?? "git refused"}.`;
-		const row = all.find((each) => each.row === task.session);
-		if (row) {
-			await write.stash({ session: task.session, title: name, stashed: false, place: row.parent }, ctx);
-			archive(row.row, row.parent, true);
-		}
-		return kind === "removed" ? `${name} is cleaned up. Its branch and commits stay.` : `${name} had no worktree to remove; its chat is archived.`;
+		if (worktree === "dirty") return `${name} has uncommitted work, so nothing was removed. Clean it up again and commit it first.`;
+		if (worktree === "failed") return `${name} wasn't cleaned up: ${detail ?? "git refused"}.`;
+		return worktree === "removed" ? `${name} is cleaned up. Its branch and commits stay.` : `${name} had no worktree to remove; its chat is archived.`;
 	};
 	const askCleanUp = (row: SelectionRow | undefined, task: Task) => {
 		const go = (preserve: boolean) => () => {

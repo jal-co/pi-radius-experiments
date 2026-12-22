@@ -1,7 +1,17 @@
 // The board on the server: one stored value, its writes merged in the store's commit.
-import { type Context, defineFacet, forbidden, invalid, type JsonValue, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	defineFacet,
+	forbidden,
+	invalid,
+	type JsonValue,
+	type SessionId,
+	Workspace,
+	type WorkspaceId,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
 import { ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
-import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentConversation, ROOT_MAIN, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import type { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { execFile } from "node:child_process";
@@ -9,7 +19,7 @@ import { homedir } from "node:os";
 import { promisify } from "node:util";
 import { CHECKOUT, checkoutOf, WORKTREES } from "./checkout.ts";
 import { CLEAN_UP, cleanedOf } from "./clean-up.ts";
-import { AllSessions, Board, BoardKind, type Checkout, Dispatch, EMPTY, isLaunched, type Task } from "./contract.ts";
+import { AllSessions, Board, BoardKind, type Checkout, type Cleaned, Dispatch, EMPTY, isLaunched, type Settled, type Task } from "./contract.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { readPulls } from "./pulls.ts";
@@ -104,6 +114,32 @@ export default defineFacet((host, facet) => {
 						),
 					ctx,
 				);
+			/** Clean up's worktree step for `task`, on its machine. */
+			const removeCheckout = async (task: Task, preserve: boolean, ctx: Parameters<typeof stored.update>[1]): Promise<Cleaned> => {
+				const session = task.session;
+				if (task.machine === undefined || task.branch === undefined) return { kind: "none" };
+				const machine = task.machine as MachineId;
+				// An archived session's place may give nothing any more: then as the Pi reaches the machine.
+				const on =
+					(await reachMachine(things, machines.value, session as string as WorkspaceId, machine, ctx)) ??
+					(await reachMachine(things, machines.value, workspace, machine, ctx));
+				if (on === undefined) return { kind: "failed", detail: "its machine can't be reached" };
+				let out = "";
+				const ran = await on.env.exec(
+					["sh", "-c", CLEAN_UP, "sh", task.folder ?? "", task.branch, preserve ? "1" : "0"],
+					{
+						timeout: 60_000,
+						onOutput: (text, _context, info) => {
+							if (info.stream !== "stderr") out += text;
+						},
+					},
+					ctx,
+				);
+				const cleaned = ran.ok && ran.value.exitCode === 0 ? cleanedOf(out) : ({ kind: "failed", detail: "the command failed" } as const);
+				if (cleaned.kind === "removed")
+					await stored.update((board) => ({ ...board, tasks: merged(board.tasks, { session, cleaned: true }) }), ctx);
+				return cleaned;
+			};
 			return {
 				board: () => stored.value,
 				setIssues: async ({ issues }, ctx) => {
@@ -167,28 +203,60 @@ export default defineFacet((host, facet) => {
 				cleanUp: async ({ session, preserve }, ctx) => {
 					const task = boardNow().tasks.find((each) => each.session === session);
 					if (task === undefined || !isLaunched(task)) throw invalid("args", "only a task launched from the board has a checkout to clean up");
-					if (task.machine === undefined || task.branch === undefined) return { kind: "none" };
-					const machine = task.machine as MachineId;
-					// An archived session's place may give nothing any more: then as the Pi reaches the machine.
-					const on =
-						(await reachMachine(things, machines.value, session as string as WorkspaceId, machine, ctx)) ??
-						(await reachMachine(things, machines.value, workspace, machine, ctx));
-					if (on === undefined) return { kind: "failed", detail: "its machine can't be reached" };
-					let out = "";
-					const ran = await on.env.exec(
-						["sh", "-c", CLEAN_UP, "sh", task.folder ?? "", task.branch, preserve ? "1" : "0"],
-						{
-							timeout: 60_000,
-							onOutput: (text, _context, info) => {
-								if (info.stream !== "stderr") out += text;
-							},
-						},
-						ctx,
-					);
-					const cleaned = ran.ok && ran.value.exitCode === 0 ? cleanedOf(out) : ({ kind: "failed", detail: "the command failed" } as const);
-					if (cleaned.kind === "removed")
-						await stored.update((board) => ({ ...board, tasks: merged(board.tasks, { session, cleaned: true }) }), ctx);
-					return cleaned;
+					return removeCheckout(task, preserve, ctx);
+				},
+				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> => {
+					const board = boardNow();
+					if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
+						throw forbidden("command: only people and the Command session settle tasks");
+					if (session === board.coordinator) throw invalid("args", "the Command session doesn't settle itself");
+					const task = board.tasks.find((each) => each.session === session);
+					if (task === undefined) throw invalid("args", `no task on the board works in session ${session}`);
+					// As Clean up on the board: stop it, then its worktree, then its chat (not while work would be lost).
+					const stopped = await runtime.value.host.root(async (root) => {
+						const conversation = withTicks(await root.get(AgentConversation, { session, conversation: ROOT_MAIN }), "stop");
+						if (conversation === undefined) return false;
+						await conversation.abort(root);
+						return true;
+					}, ctx);
+					const cleaned: Cleaned | { readonly kind: "kept" } = archiveOnly
+						? { kind: "kept" }
+						: isLaunched(task)
+							? await removeCheckout(task, preserve, ctx)
+							: { kind: "none" };
+					const worktree = { worktree: cleaned.kind, ...("detail" in cleaned && cleaned.detail ? { detail: cleaned.detail } : {}) };
+					if (cleaned.kind === "dirty" || cleaned.kind === "failed") return { ...worktree, stopped, archived: false };
+					// An archived session gives nothing any more: archived already, in the place the board has for it.
+					const place = await runtime.value.host.root(async (root) => {
+						const own = await root.get(Workspace, { workspace: session as string as WorkspaceId }).catch((error: unknown) => {
+							if ((error as { code?: string }).code === "forbidden") return undefined;
+							throw error;
+						});
+						if (own === undefined) return task.place;
+						try {
+							const { parent } = own.info.value;
+							if (parent === null) throw invalid("args", `session ${session} has no place to archive it in`);
+							const above = await root.get(Workspace, { workspace: parent });
+							try {
+								await withTicks(above, "move")!.archiveWorkspace({ workspace: session as string as WorkspaceId, archived: true }, root);
+							} finally {
+								above.release();
+							}
+							return parent;
+						} finally {
+							own.release();
+						}
+					}, ctx);
+					// Its place, which brings it back; not stashed, so it shows as stopped or cleaned up.
+					await stored.update((now) => {
+						const tasks = now.tasks.map((each) => {
+							if (each.session !== session) return each;
+							const { stashed: _was, ...kept } = each;
+							return kept;
+						});
+						return { ...now, tasks: merged(tasks, { session, ...(place === undefined ? {} : { place }) }) };
+					}, ctx);
+					return { ...worktree, stopped, archived: true };
 				},
 				checkout: async ({ machine, folder, branch, step, team }, ctx): Promise<Checkout> => {
 					if (!/^(\/|~(\/|$))/.test(folder)) throw invalid("args", "the repository's folder is a full path, or one in ~");

@@ -36,8 +36,13 @@ folder and the brief, all yours to change. Launch makes the session as you, so C
 when you launch or decline. For work a task already owns it sends a `follow_up` there instead. A task's `report` with
 `done` or `blocked` wakes Command, which tells you in a line.
 
-Who may write the board (`server.ts`): a session's agents only a report on their own session; the issues, and follow-ups to
-tasks launched from Command, only the Command session; launches and the choice of the Command session only people with Editor at Global.
+**Settling.** `settle` (`server.ts`) is Clean up for the board and for Command alike: it stops the task, removes its
+worktree as above (or keeps it, `archiveOnly`) and archives its chat through its place, as the server, and records the
+place on the task. Uncommitted work stops it before the chat is archived, unless `preserve`. Command's tool for it is
+`settle`, which its rules allow only when Justin asks.
+
+Who may write the board (`server.ts`): a session's agents only a report on their own session; the issues, follow-ups to
+tasks launched from Command and settling a task on the board, only the Command session (people settle too); launches and the choice of the Command session only people with Editor at Global.
 
 Tests, with Pi Roam's own `node_modules` linked here: `test/checkout.test.ts` (worktrees made, reused, found, cloned and cleaned up, in real git repositories), `test/e2e.test.ts` (the loop and the refusals, on a real server with
 a scripted model) and `test/launch.browser.test.ts` (both Launch buttons in a browser).

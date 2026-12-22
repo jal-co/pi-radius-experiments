@@ -135,6 +135,18 @@ export type Checkout = Static<typeof Checkout>;
 export const CheckoutStep = oneOf("find", "fetch", "add", "clone");
 export type CheckoutStep = Static<typeof CheckoutStep>;
 
+/**
+ * A task settled: what became of its worktree (as Clean up says, or `kept` when only its chat was to be archived),
+ * whether it was told to stop, and whether its chat is archived now (never while its worktree has uncommitted work).
+ */
+export const Settled = obj({
+	worktree: oneOf("removed", "none", "dirty", "main", "failed", "kept"),
+	detail: opt(str()),
+	stopped: bool(),
+	archived: bool(),
+});
+export type Settled = Static<typeof Settled>;
+
 /** What a session says of its own work. */
 export const Report = obj({
 	pr: opt(str({ max: 500 })),
@@ -193,6 +205,12 @@ export const BoardKind = commandPlugin.thing("board", {
 		stash: method(obj({ session: SessionId, title: str({ max: 200 }), stashed: bool(), place: str({ max: 100 }) })),
 		/** Removes a launched task's worktree, never by force; `preserve` commits uncommitted work first. */
 		cleanUp: method(obj({ session: SessionId, preserve: bool() }), Cleaned),
+		/**
+		 * Settles a task on the board, as Clean up does: stops it, removes its worktree (`archiveOnly`: keeps it, for work
+		 * that moved elsewhere; `preserve`: commits uncommitted work first), then archives its chat. People, and the
+		 * Command session's agents.
+		 */
+		settle: method(obj({ session: SessionId, preserve: opt(bool()), archiveOnly: opt(bool()) }), Settled),
 		/** One step towards the worktree for `branch` of the repository at `folder` on `machine` (a machine's thing). */
 		checkout: method(
 			obj({ machine: str({ max: 200 }), folder: str({ min: 1, max: 1000 }), branch: str({ min: 1, max: 200 }), step: CheckoutStep, team: opt(str({ max: 40 })) }),
@@ -209,15 +227,15 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle",
 			],
 			atLeast: editor,
 		},
-		/** Every session's agents: a report on their own work; the issues and follow-ups only as the Command session (server.ts). */
+		/** Every session's agents: a report on their own work; the issues, follow-ups and settling only as the Command session (server.ts). */
 		use: {
 			label: messages.message("tickUse"),
 			for: "agents",
-			gives: ["read", "setIssues", "report", "followUp"],
+			gives: ["read", "setIssues", "report", "followUp", "settle"],
 			atLeast: viewer,
 		},
 	},

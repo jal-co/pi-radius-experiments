@@ -2,7 +2,8 @@
 // Command dispatches and the owner launches; the task's report wakes Command; Command's follow-up reaches the task.
 // And who may not: another session can't dispatch, follow up or write issues, and Command only reaches launched tasks.
 import assert from "node:assert/strict";
-import { mkdtemp, rm } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, it } from "node:test";
@@ -18,10 +19,12 @@ import {
 	ThingsList,
 	until,
 	uuidv7,
+	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import {
@@ -46,7 +49,7 @@ let pi: WorkspaceId;
 let home: WorkspaceId;
 
 beforeEach(async () => {
-	folder = await mkdtemp(join(tmpdir(), "command-e2e-"));
+	folder = await realpath(await mkdtemp(join(tmpdir(), "command-e2e-")));
 	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	await t.host.root(async (ctx) => {
@@ -138,6 +141,56 @@ it("refuses a session that isn't Command", async () => {
 	assert.match(said, /only the Command session writes the issues/);
 	assert.equal(await as(async (ctx) => (await ctx.get(RequestInbox, {})).count({}, ctx)), 0);
 	assert.doesNotMatch(await words(command), /Task report/, "a session nobody launched doesn't wake Command");
+});
+
+it("settles tasks as Clean up does, only as Command, never losing work", async () => {
+	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
+	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
+	sh("cd repo && git worktree add -q ../done -b jal/done && git worktree add -q ../dirty -b jal/dirty && echo mine > ../dirty/new.txt");
+	const repo = join(folder, "repo");
+	const machine = await as(async (ctx) => {
+		const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
+		return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
+	});
+	const done = await session("Done task", []);
+	const dirty = await session("Dirty task", []);
+	const moved = await session("Moved task", []);
+	const other = await session("Something else", [calling("settle", { session: done }), "Tried."]);
+	const command = await session("Command", [
+		calling("settle", { session: done }),
+		calling("settle", { session: dirty }),
+		calling("settle", { session: moved, archiveOnly: true }),
+		"Settled.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: done, title: "Done task", folder: repo, branch: "jal/done", machine }, ctx);
+		await board.launched({ session: dirty, title: "Dirty task", folder: repo, branch: "jal/dirty", machine }, ctx);
+		await board.launched({ session: moved, title: "Moved task", folder: repo, branch: "jal/moved", machine }, ctx);
+	});
+	const there = (path: string) => stat(path).then(() => true, () => false);
+	// An archived session gives nothing here.
+	const archived = (session: SessionId) =>
+		as(async (ctx) => ctx.get(Workspace, { workspace: session as string as WorkspaceId }).then((held) => (held.release(), false), () => true));
+
+	await say(other, "Settle it");
+	await heard(other, "only people and the Command session settle tasks");
+	assert.equal(await there(join(folder, "done")), true);
+
+	await say(command, "Settle them");
+	await heard(command, "Settled.");
+	const said = await words(command);
+	assert.match(said, /\\"worktree\\":\\"removed\\"/);
+	assert.match(said, /\\"worktree\\":\\"dirty\\"/);
+	assert.match(said, /\\"worktree\\":\\"kept\\"/);
+	assert.equal(await there(join(folder, "done")), false, "its worktree removed");
+	assert.equal(await there(join(folder, "dirty", "new.txt")), true, "uncommitted work stays");
+	assert.equal(await there(repo), true, "the main checkout stays");
+	assert.deepEqual([await archived(done), await archived(dirty), await archived(moved)], [true, false, true]);
+	const tasks = (await board()).tasks;
+	assert.equal(tasks.find((each) => each.session === done)?.cleaned, true);
+	assert.equal(tasks.find((each) => each.session === moved)?.cleaned, undefined);
+	assert.equal(tasks.find((each) => each.session === moved)?.place, home);
 });
 
 /** A session in the project whose model says `script`, an answer a turn. */

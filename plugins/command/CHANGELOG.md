@@ -2,6 +2,9 @@
 
 ### Added
 
+- The Command session's `settle` tool: stops a task on the board, removes its worktree (never the main checkout, never by
+  force) and archives its chat, as Clean up does; `archiveOnly` archives the chat alone, for work that moved elsewhere.
+  Uncommitted work leaves both alone unless `preserve` commits it. Its rules say to settle only when Justin asks.
 - Launch makes the task's worktree on the machine picked, as Rex makes its own: it fetches, then checks out the task's
   branch from the default remote branch in `~/.rex/worktrees/<repo>-<hash>/<branch>-<id>`, or reuses the branch's
   worktree, and starts the session there. The modal and the dispatch card show each step and why one stopped.
@@ -14,6 +17,7 @@
 ### Changed
 
 - The brief tells the agent it starts in its worktree.
+- The board's Clean up runs on the server through the same `settle`.
 
 ## [0.2.1]
 
