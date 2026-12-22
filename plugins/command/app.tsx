@@ -88,11 +88,20 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		return () => clearInterval(timer);
 	}, [canWrite]);
 
-	const prOf = (task: Task | undefined, issue?: Issue) => task?.pr ?? issue?.prs?.at(-1);
+	/** A task's own pull request, else all its issue links. */
+	const prsOf = (task: Task | undefined, issue?: Issue) => (task?.pr ? [task.pr] : (issue?.prs ?? []));
 	const pulls = usePulls(
-		[...tasks.map((row) => prOf(taskOf.get(row.row), issueOf.get(taskOf.get(row.row)?.issue ?? ""))), ...board.issues.filter((issue) => issue.stateType === "started").map((issue) => prOf(undefined, issue))],
+		[
+			...tasks.flatMap((row) => prsOf(taskOf.get(row.row), issueOf.get(taskOf.get(row.row)?.issue ?? ""))),
+			...board.issues.filter((issue) => issue.stateType === "started").flatMap((issue) => prsOf(undefined, issue)),
+		],
 		canWrite ? (urls) => overlap((ctx) => write!.pulls({ urls }, ctx)).then((result) => (result.kind === "done" ? result.value : [])) : undefined,
 	);
+	/** The one that says most of where the work is: one still open, the furthest along; the newest among equals. */
+	const prOf = (task: Task | undefined, issue?: Issue) => {
+		const rank = (url: string) => STAGE_ORDER.indexOf(pulls.get(url)?.stage ?? "review");
+		return prsOf(task, issue).toReversed().sort((a, b) => rank(a) - rank(b))[0];
+	};
 
 	const to = (workspace: string) => links.href({ kind: "workspace", workspace: workspace as WorkspaceId }, IN_CODING);
 	const send = (row: SelectionRow, text: string) => setOutgoing({ id: uuidv7(), session: row.row as SessionId, conversation: mainOf(row), text });
@@ -569,6 +578,7 @@ const startOfYesterday = () => {
 	return new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1).getTime();
 };
 
+const STAGE_ORDER: readonly Pull["stage"][] = ["merge", "review", "draft", "merged", "closed"];
 const STAGES: Record<Pull["stage"], string> = { draft: "draft", review: "in review", merge: "ready to merge", merged: "merged", closed: "closed" };
 
 /** The pull requests `urls` name as GitHub has them, asked again each minute while the page shows. */

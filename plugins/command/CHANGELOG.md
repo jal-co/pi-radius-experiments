@@ -10,3 +10,4 @@
 - Launch makes the session alone, no project for its repository.
 - In the sidebar: a Command group with the Board and the Coordinator, which the session list leaves out.
 - The sidebar keeps its rows while a page changes.
+- The board reads Linear and GitHub itself; Today and Tasks; search, stash, stop, resume, clean up, hide and queued fixes.

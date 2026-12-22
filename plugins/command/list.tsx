@@ -95,7 +95,9 @@ export function List({
 		const down = (event: KeyboardEvent) => {
 			if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
 			const focused = document.activeElement;
-			if (focused !== null && focused !== document.body && !root.current?.closest("[data-ui]")?.contains(focused)) return;
+			const page = root.current?.closest("[data-ui]");
+			// The page itself, or what is around it (where a link's press leaves the focus), counts as nothing focused.
+			if (focused !== null && !page?.contains(focused) && !focused.contains(root.current)) return;
 			if (focused?.matches("input, textarea, [contenteditable]")) return;
 			// A focused button or link takes its own Enter.
 			if (event.key === "Enter" && focused?.matches("a, button")) return;

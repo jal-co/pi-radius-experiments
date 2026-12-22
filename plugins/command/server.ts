@@ -10,10 +10,10 @@ import { findIssues, myIssues, readConfig } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { readPulls } from "./pulls.ts";
 
-/** Versions 2 and 3 added only optional fields: a board of an earlier version is one already. */
+/** Versions 2 to 4 added only optional fields: a board of an earlier version is one already. */
 export const migrate = (old: JsonValue): Board => old as Board;
 
-const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 3, schema: Board, empty: EMPTY, migrate });
+const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 4, schema: Board, empty: EMPTY, migrate });
 
 /** Links agents write open from the page: web addresses only. */
 function webLink(url: string): string {
