@@ -1,0 +1,11 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "roam.secrets",
+	"version": "0.2.0",
+	"title": "Roam Secrets",
+	"description": "An agent asks for a password or token in a dialog and uses it without ever seeing it. You choose where it is remembered and for how long. Agents try 1Password first.",
+	"icon": "key",
+	"requires": [
+		"pi.secrets"
+	]
+}
