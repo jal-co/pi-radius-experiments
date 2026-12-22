@@ -30,14 +30,14 @@ export function Line(props: {
 	const { tone, sent = false, word, name, nameRef, summary, end, open, onOpen, children } = props;
 	const needs = tone === "needs";
 	return (
-		<Collapsible open={open} onOpenChange={onOpen} className={cn("@container text-[13px] leading-5", needs && "rounded-xl bg-warning/8 px-3 py-1 ring-1 ring-warning/30 ring-inset")}>
+		<Collapsible open={open} onOpenChange={onOpen} className={cn("@container text-sm", needs && "rounded-xl border bg-card px-3 py-1")}>
 			<CollapsibleTrigger className={cn("group/line flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md text-start pointer-coarse:min-h-11", PRESS)}>
 				<span aria-hidden className="flex size-3 flex-none items-center justify-center">
 					{sent ? <ArrowUpIcon className="size-3 text-muted-foreground" /> : <span className={cn("size-[7px] rounded-full", DOT[tone])} />}
 				</span>
 				<span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2 @lg:flex-nowrap">
 					<span className={cn("flex-none", needs ? "text-warning" : "text-muted-foreground")}>{word}</span>
-					<span ref={nameRef} className="min-w-0 flex-1 truncate font-medium @lg:max-w-[45%] @lg:flex-initial">{name}</span>
+					<span ref={nameRef} className={cn("min-w-0 flex-1 truncate @lg:max-w-[45%] @lg:flex-initial", needs ? "font-medium" : "text-foreground/80")}>{name}</span>
 					{open || summary === "" ? null : <span className="w-full min-w-0 truncate text-muted-foreground @lg:w-auto @lg:flex-1">{summary}</span>}
 				</span>
 				{end && <span className="flex-none self-start pt-1.5 text-xs leading-5 text-muted-foreground tabular-nums pointer-coarse:pt-3">{end}</span>}

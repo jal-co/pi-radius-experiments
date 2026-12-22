@@ -117,11 +117,11 @@ function Several({ near, open, end }: { readonly near: NonNullable<ReturnType<ty
 			type="button"
 			aria-expanded={open}
 			onClick={() => openAll(near.key, !open)}
-			className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md text-start text-[13px] leading-5 outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
+			className="flex min-h-8 w-full min-w-0 items-center gap-2 rounded-md text-start text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11"
 		>
 			<span aria-hidden className="flex size-3 flex-none items-center justify-center"><span className={cn("size-[7px] rounded-full", near.good > 0 ? "bg-success" : "bg-foreground/25")} /></span>
 			<span className="flex-none text-muted-foreground">{near.names.length} messages</span>
-			<span className="min-w-0 flex-1 truncate font-medium">{names.join(", ")}</span>
+			<span className="min-w-0 flex-1 truncate text-foreground/80">{names.join(", ")}</span>
 			<span className="flex-none text-xs text-muted-foreground tabular-nums">{end}</span>
 			<ChevronRightIcon aria-hidden className={cn("size-3.5 flex-none text-muted-foreground transition-[rotate] duration-150 ease-out", open && "rotate-90")} />
 		</button>
