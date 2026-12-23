@@ -1,6 +1,6 @@
 // The Mac app that shows the alerts: macOS shows a notification, and tells of a click on it, only for an app. Each line
 // it reads is `{ show }` or `{ clear }`, each it writes `{ clicked }` or `{ allowed }`. It has no window and no icon in
-// the Dock, and ends with the server.
+// the Dock, and ends with what started it.
 
 /** Its name in System Settings, Notifications. */
 export const APP = "Pi Alerts";
@@ -36,6 +36,7 @@ struct Alert: Decodable {
 	let subtitle: String
 	let body: String
 	let looking: Bool
+	let url: String?
 }
 struct Clear: Decodable {
 	let id: String?
@@ -82,7 +83,7 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
 		content.body = alert.body
 		content.sound = .default
 		content.threadIdentifier = alert.session
-		content.userInfo = ["session": alert.session]
+		content.userInfo = ["session": alert.session, "url": alert.url ?? ""]
 		center.add(UNNotificationRequest(identifier: alert.id, content: content, trigger: nil))
 	}
 
@@ -100,8 +101,11 @@ final class App: NSObject, NSApplicationDelegate, UNUserNotificationCenterDelega
 	}
 
 	func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
-		if let session = response.notification.request.content.userInfo["session"] as? String { say(["clicked": session]) }
-		if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: roam) {
+		let info = response.notification.request.content.userInfo
+		if let session = info["session"] as? String { say(["clicked": session]) }
+		if let page = info["url"] as? String, let url = URL(string: page), url.scheme == "https" {
+			NSWorkspace.shared.open(url)
+		} else if let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: roam) {
 			NSWorkspace.shared.openApplication(at: url, configuration: NSWorkspace.OpenConfiguration())
 		}
 		done()

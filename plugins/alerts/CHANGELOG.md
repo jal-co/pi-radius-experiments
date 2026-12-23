@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- Alerts of a Pi on another machine show on a Mac that runs no Pi itself (`mac.ts install`). A click opens the chat in
+  your browser.
+
 ## [0.2.0]
 
 - Alerts of a Pi on another machine show on your Mac.

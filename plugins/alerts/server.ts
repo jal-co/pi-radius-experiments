@@ -27,10 +27,11 @@ import {
 	nullable,
 	str,
 } from "@earendil-works/pi-roam/v1";
-import { ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
+import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import { PublicAddresses, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { join } from "node:path";
 import { AlertsDesk, Clicked, Ended, SessionEnds } from "./contract.ts";
-import { openHelper, type Outlet } from "./helper.ts";
+import { type Line, openHelper, type Outlet } from "./helper.ts";
 import { Looking } from "./looking.ts";
 import { alertsPlugin } from "./plugin.ts";
 import { hostsNamed, openRemote, openSocket, type Remote } from "./remote.ts";
@@ -60,6 +61,7 @@ type Opens = (folder: string, clicked: (session: string) => void, failed: (what:
 export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: Opens): void {
 	host.serve(Notifier, (_params, self) => {
 		const runtime = self.registry(ServerRuntime);
+		const addresses = self.registry(PublicAddresses);
 		const things = self.get(Things, {});
 		const clicked = self.writable<Clicked | null>(null);
 		const owner = self.writable<string | null>(null);
@@ -105,6 +107,7 @@ export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: Opens): void
 								subtitle: "Needs you",
 								body: plainLine(row.description),
 								looking: looking.at(session),
+								...linkTo(session),
 							},
 						});
 					}
@@ -116,6 +119,13 @@ export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: Opens): void
 				await client.close(ctx).catch(() => {});
 			}
 		});
+
+		/** The chat's address for a browser elsewhere, once this Pi has one. */
+		const linkTo = (session: string) => {
+			const at = addresses.value[0];
+			if (at === undefined) return {};
+			return { url: `${at.kind === "relay" ? at.base : at.origin}/at/w/${session}?app=${CodingApp}` };
+		};
 
 		/** The session's name, as its owner sees it. */
 		const nameOf = async (workspace: WorkspaceId, ctx: Context): Promise<string> => {
@@ -151,6 +161,7 @@ export function serveAlerts(host: FacetHost<PiRoamPrincipal>, open: Opens): void
 						subtitle: ENDS[ended.kind],
 						body: plainLine(ended.text),
 						looking: looking.at(session),
+						...linkTo(session),
 					},
 				});
 				return null;
@@ -202,7 +213,9 @@ const openMac: Opens = (folder, clicked, failed) => {
 		},
 		failed,
 	);
-	for (const name of hostsNamed()) remotes.set(name, openRemote(name, helper.send));
+	// This Mac's app can show those Pis, so a click opens it, not a browser.
+	const show = (line: Line) => helper.send("show" in line ? { show: { ...line.show, url: undefined } } : line);
+	for (const name of hostsNamed()) remotes.set(name, openRemote(name, show));
 	return {
 		send: helper.send,
 		close: () => {
