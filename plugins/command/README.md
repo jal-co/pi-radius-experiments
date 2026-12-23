@@ -9,6 +9,11 @@ the **Coordinator**, the chat that runs it ("the Command session" in the code an
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,
   then makes the task's worktree there and a session in it, named after the issue, and sends it the brief.
 - **Tasks**: each active goal as its plan, its fixes in landing order, then every other session by repository, then queued fixes and what is stashed or cleaned up.
+- **Machines**: the CPU, memory and disk of each machine you may use, and what runs there by the chat or worktree that
+  started it, found by its working folder. **Stale** is what a removed folder or a cleaned up chat left; an unknown starter
+  is never called that. **Stop** asks first, then checks it is still the same process. Pi Roam's own processes, other
+  accounts' and your apps have no Stop, and the server refuses them too. Only a program's and its script's name are shown,
+  never its arguments. An offline machine isn't asked again until you press **Check again**.
 - **Keys** are rex-linear's; `?` lists them, and each row's menu has its own. Not here: Force clean up, Machine, goals and
   delivery batches, and Today's brief and list modes.
 

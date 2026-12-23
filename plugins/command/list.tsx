@@ -16,7 +16,7 @@ export type Row = {
 	readonly end: readonly (string | undefined)[];
 	readonly facts: readonly (string | undefined)[];
 	/** Enter, or a press: a link, or something done here. */
-	readonly open: { readonly label: string; readonly href: string } | { readonly label: string; readonly run: () => void; /** Its button's word, where that isn't Launch. */ readonly button?: string };
+	readonly open?: { readonly label: string; readonly href: string } | { readonly label: string; readonly run: () => void; /** Its button's word, where that isn't Launch. */ readonly button?: string };
 	readonly reply?: (text: string) => void;
 	/** What else can be done with it, each by its key; the row's menu lists them all. */
 	readonly acts: readonly Act[];
@@ -35,8 +35,12 @@ const doAct = (act: Act) => ("href" in act ? window.open(act.href, "_blank", "no
 
 export type Section = {
 	readonly title: string;
+	/** Tells it from another of the same title. */
+	readonly key?: string;
 	/** Said in place of how many rows it has. */
 	readonly count?: string;
+	/** As `count`, but a few words, which go under a title that needs the room. */
+	readonly note?: string;
 	readonly rows: readonly Row[];
 };
 
@@ -114,7 +118,7 @@ export function List({
 
 	const legend: (readonly [string, string])[] = [
 		...(rows.length > 1 ? [["j k", "move"] as const] : []),
-		...(selected ? [["enter", selected.open.label] as const] : []),
+		...(selected?.open ? [["enter", selected.open.label] as const] : []),
 		...(selected?.reply ? [["s", "message"] as const] : []),
 		...(selected?.acts ?? []).map(({ key, label }) => [key, label.replace(/…$/, "").toLowerCase()] as const),
 		...keys,
@@ -129,9 +133,9 @@ export function List({
 				</Empty>
 			)}
 			{shown.map((section) => (
-				<section key={section.title} aria-label={section.title} className="mt-4 first:mt-2">
-					<h2 className="flex items-center gap-2 px-2.5 pb-1 text-xs font-medium text-muted-foreground">
-						<span className="min-w-0 truncate">{section.title}</span> <span className="shrink-0 font-normal tabular-nums opacity-70">{section.count ?? section.rows.length}</span>
+				<section key={section.key ?? section.title} aria-label={section.title} className="mt-4 first:mt-2">
+					<h2 className={cn("flex items-center gap-x-2 px-2.5 pb-1 text-xs font-medium text-muted-foreground", section.note && "flex-wrap")}>
+						<span className="min-w-0 truncate">{section.title}</span> <span className={cn("font-normal tabular-nums opacity-70", !section.note && "shrink-0")}>{section.note ?? section.count ?? section.rows.length}</span>
 					</h2>
 					<ul>
 						{section.rows.map((row) => (
@@ -202,7 +206,9 @@ function ListRow({
 				<ItemContent className="min-w-0">
 					{/* The title's press covers the row. */}
 					<ItemTitle className="block w-full truncate">
-						{"href" in row.open ? (
+						{row.open === undefined ? (
+							row.title
+						) : "href" in row.open ? (
 							<a data-open="" className={OPEN} href={row.open.href}>{row.title}</a>
 						) : (
 							<button data-open="" type="button" className={OPEN} onClick={row.open.run}>{row.title}</button>
@@ -215,7 +221,7 @@ function ListRow({
 				</div>
 				{/* One width, so what stands before it lines up from row to row. */}
 				<ItemActions className={cn("relative z-10 col-start-3 row-span-2 row-start-1 justify-end gap-1 @xl:col-start-4 @xl:row-span-1 @xl:min-w-26", !on && "pointer-fine:opacity-0 focus-within:opacity-100 has-aria-expanded:opacity-100")}>
-					{"run" in row.open && <Button size="sm" variant="outline" onClick={row.open.run}>{row.open.button ?? "Launch"}</Button>}
+					{row.open && "run" in row.open && <Button size="sm" variant="outline" onClick={row.open.run}>{row.open.button ?? "Launch"}</Button>}
 					{row.acts.map((act) =>
 						act.quick ? (
 							<Button key={act.key} size="icon-sm" variant="ghost" aria-label={`${act.label} ${row.title}`} onClick={() => doAct(act)}>
@@ -224,7 +230,7 @@ function ListRow({
 						) : null,
 					)}
 					{row.reply && <Button size="icon-sm" variant="ghost" aria-label={`Message ${row.title}`} onClick={() => onReply(!replying)}><MessageSquareIcon /></Button>}
-					<RowMenu row={row} onReply={() => onReply(true)} />
+					{(row.open || row.reply || row.acts.length > 0) && <RowMenu row={row} onReply={() => onReply(true)} />}
 				</ItemActions>
 				{replying && row.reply && (
 					<form
@@ -259,6 +265,7 @@ function ListRow({
 
 /** Everything the row can do, with its keys: the way there without a keyboard. */
 function RowMenu({ row, onReply }: { readonly row: Row; readonly onReply: () => void }) {
+	const { open } = row;
 	const plain = row.acts.filter((act) => !act.danger);
 	const danger = row.acts.filter((act) => act.danger);
 	const item = (act: Act) => (
@@ -273,10 +280,12 @@ function RowMenu({ row, onReply }: { readonly row: Row; readonly onReply: () => 
 				<Button size="icon-sm" variant="ghost" aria-label={`More for ${row.title}`}><MoreHorizontalIcon /></Button>
 			</DropdownMenuTrigger>
 			<DropdownMenuContent align="end" className="w-52 font-sans">
-				<DropdownMenuItem onSelect={() => ("href" in row.open ? window.location.assign(row.open.href) : row.open.run())}>
-					{row.open.label[0]!.toUpperCase() + row.open.label.slice(1)}
-					<DropdownMenuShortcut className="pointer-coarse:hidden">enter</DropdownMenuShortcut>
-				</DropdownMenuItem>
+				{open && (
+					<DropdownMenuItem onSelect={() => ("href" in open ? window.location.assign(open.href) : open.run())}>
+						{open.label[0]!.toUpperCase() + open.label.slice(1)}
+						<DropdownMenuShortcut className="pointer-coarse:hidden">enter</DropdownMenuShortcut>
+					</DropdownMenuItem>
+				)}
 				{row.reply && (
 					<DropdownMenuItem onSelect={onReply}>
 						Message…
@@ -284,7 +293,7 @@ function RowMenu({ row, onReply }: { readonly row: Row; readonly onReply: () => 
 					</DropdownMenuItem>
 				)}
 				{plain.map(item)}
-				{danger.length > 0 && <DropdownMenuSeparator />}
+				{danger.length > 0 && (open || row.reply || plain.length > 0) && <DropdownMenuSeparator />}
 				{danger.map(item)}
 			</DropdownMenuContent>
 		</DropdownMenu>

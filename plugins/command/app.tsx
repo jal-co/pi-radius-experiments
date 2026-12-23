@@ -26,6 +26,7 @@ import { goalBrief, isClosed, standingOf, waitsOf } from "./goals.ts";
 import { Alert, AlertAction, AlertDescription, Badge, Button, CircleStopIcon, ErrorLine, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, PlusIcon, SearchIcon, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
 import { Busy, type Draft, goalDraft, IN_CODING, issueDraft, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { type Act, ago, List, type Row, type Section } from "./list.tsx";
+import { Machines } from "./machines.tsx";
 import { Confirm, Doing, Keys, Prompt, type Question } from "./prompts.tsx";
 import { FOREVER, stashedUntil } from "./stash.ts";
 import { type State, stateOf } from "./state.ts";
@@ -37,7 +38,7 @@ const NONE = [] as const;
 const WHEN = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const RULES_NAME = "Command rules";
 const READ_BOARD = ["board"] as const;
-const TABS = ["inbox", "today", "issues", "tasks"] as const;
+const TABS = ["inbox", "today", "issues", "tasks", "machines"] as const;
 type Tab = (typeof TABS)[number] | "search";
 
 /** Draws the board again at `time`, looking each minute, as a timer stops while a device sleeps. */
@@ -63,6 +64,12 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const links = useLinks();
 	const model = useStartModel(rootId);
 	const [tab, setTab] = useState<Tab>("inbox");
+	const tabs = useRef<HTMLDivElement>(null);
+	// A phone cuts the row of tabs off: the one picked scrolls into it.
+	// biome-ignore lint/correctness/useExhaustiveDependencies: as the tab changes
+	useEffect(() => {
+		tabs.current?.querySelector("[data-state=active]")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+	}, [tab]);
 	const [more, setMore] = useState(false);
 	const [showHidden, setShowHidden] = useState(false);
 	const [launching, setLaunching] = useState<{ readonly draft: Draft; readonly onDone?: (session: SessionId) => void }>();
@@ -417,7 +424,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	];
 	const searchSections: Section[] = [{ title: "Results", rows: (found?.issues ?? []).map(issueRow) }];
 
-	const every = { inbox: inboxSections, today: todaySections, issues: issueSections, tasks: taskSections, search: searchSections };
+	const every = { inbox: inboxSections, today: todaySections, issues: issueSections, tasks: taskSections, machines: NONE, search: searchSections };
 	const seen = (sections: readonly Section[]) => sections.map((section) => ({ ...section, rows: section.rows.filter((row) => !hidden.has(row.key)) }));
 	const hiddenRows = [...new Map(Object.values(every).flatMap((sections) => sections.flatMap(({ rows }) => rows)).filter((row) => hidden.has(row.key)).map((row) => [row.key, row])).values()];
 	const sections = showHidden ? [{ title: "Hidden", rows: hiddenRows }] : seen(every[tab]);
@@ -457,11 +464,28 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 					today: "Nothing in flight.",
 					issues: later.length > 0 ? undefined : board.refreshedAt > 0 ? "No open issues assigned to you." : "Reading Linear…",
 					tasks: away.length > 0 ? undefined : "No tasks yet. Press n to start one, or w to queue a fix.",
+					machines: undefined,
 					search: found?.status ?? "Search by words, or paste an issue's link or id.",
 				}[tab];
 	const error = action.error ?? inbox.error ?? history.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 	const toggleMore = () => (tab === "inbox" ? setPast(!past) : setMore(!more));
 	const moreLabel = tab === "inbox" ? (past ? "Hide history" : "Show history") : tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && away.length > 0 ? (more ? "Hide cleaned up tasks" : `Show ${away.length} cleaned up`) : undefined;
+
+	const onKey = (key: string): boolean => {
+		if (/^[1-5]$/.test(key)) change(TABS[Number(key) - 1]!);
+		else if (key === "c" && command) talk.current?.focus();
+		else if (key === "r") read(true);
+		else if (key === "x") toggleMore();
+		else if (key === "H") setShowHidden(!showHidden);
+		else if (key === "Escape" && showHidden) setShowHidden(false);
+		else if (key === "n" && canWrite) setAsking("task");
+		else if (key === "w" && canWrite) setAsking("fix");
+		else if (key === "a" && tab === "inbox") askCleanAll();
+		else if (key === "/") toSearch();
+		else if (key === "?") setKeys(true);
+		else return false;
+		return true;
+	};
 
 	return (
 		<div data-ui="command" style={{ display: "contents" }}>
@@ -514,11 +538,12 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 				{board.problem && ["issues", "today"].includes(tab) && <ErrorLine text={board.problem} />}
 				<Tabs value={tab} onValueChange={(next: string) => change(next as Tab)} className="flex-1">
 					<div className="flex flex-wrap items-center justify-between gap-2">
-						<TabsList className="max-w-full overflow-x-auto [scrollbar-width:none]">
+						<TabsList ref={tabs} className="max-w-full justify-start overflow-x-auto [scrollbar-width:none]">
 							<TabsTrigger value="inbox" className="px-3">Inbox<Count of={needsYou} /></TabsTrigger>
 							<TabsTrigger value="today" className="px-3">Today</TabsTrigger>
 							<TabsTrigger value="issues" className="px-3">Issues<Count of={board.issues.length} /></TabsTrigger>
 							<TabsTrigger value="tasks" className="px-3">Tasks<Count of={tasks.length} /></TabsTrigger>
+							<TabsTrigger value="machines" className="px-3">Machines</TabsTrigger>
 							{tab === "search" && <TabsTrigger value="search" className="px-3">Search</TabsTrigger>}
 						</TabsList>
 						<span className="flex w-full items-center justify-end gap-1 text-xs text-muted-foreground @xl:w-auto">
@@ -549,25 +574,14 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 								</InputGroup>
 							</form>
 						)}
-						<List
+						{tab === "machines" && !showHidden && (
+							<Machines rootId={rootId} write={write} chatHref={to} ask={setQuestion} run={run} busy={doing !== undefined} onKey={onKey} />
+						)}
+						{(tab !== "machines" || showHidden) && <List
 							key={`${tab} ${showHidden}`}
 							sections={sections}
 							empty={empty}
-							onKey={(key) => {
-								if (/^[1-4]$/.test(key)) change(TABS[Number(key) - 1]!);
-								else if (key === "c" && command) talk.current?.focus();
-								else if (key === "r") read(true);
-								else if (key === "x") toggleMore();
-								else if (key === "H") setShowHidden(!showHidden);
-								else if (key === "Escape" && showHidden) setShowHidden(false);
-								else if (key === "n" && canWrite) setAsking("task");
-								else if (key === "w" && canWrite) setAsking("fix");
-								else if (key === "a" && tab === "inbox") askCleanAll();
-								else if (key === "/") toSearch();
-								else if (key === "?") setKeys(true);
-								else return false;
-								return true;
-							}}
+							onKey={onKey}
 							keys={[["n", "new"], ["/", "search"], ["?", "all keys"]]}
 						>
 							{moreLabel && !showHidden && (
@@ -579,7 +593,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 							{showHidden && (
 								<Button size="sm" variant="ghost" className="text-muted-foreground" onClick={() => setShowHidden(false)}>Back</Button>
 							)}
-						</List>
+						</List>}
 					</TabsContent>
 				</Tabs>
 			</div>

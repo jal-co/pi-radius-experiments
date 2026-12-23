@@ -10,8 +10,10 @@ import {
 	editor,
 	type IdOf,
 	int,
+	lit,
 	method,
 	nul,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -322,6 +324,52 @@ export const Launched = obj({
 });
 export type Launched = Static<typeof Launched>;
 
+/** Something running on a machine, with what it started (`count` processes in all). `start` tells its pid from a later one's. */
+export const ResourceProcess = obj({
+	pid: int({ min: 1 }),
+	start: str({ min: 1, max: 60 }),
+	/** Its program and script: never its command line, which may hold a secret. */
+	label: str(),
+	/** Seconds since it began. */
+	age: int({ min: 0 }),
+	/** How many cores it keeps busy, and the bytes it holds. */
+	cores: num({ min: 0 }),
+	memory: int({ min: 0 }),
+	ports: arr(int({ min: 1 })),
+	count: int({ min: 1 }),
+	/** Minutes since its page was used, as roam-run counts. */
+	idle: opt(int({ min: 0 })),
+	/** Whether it can be stopped from here: never Pi Roam's own, another account's or one nothing says who started. */
+	stop: bool(),
+});
+export type ResourceProcess = Static<typeof ResourceProcess>;
+
+/** What one chat, worktree or folder has running. `over`: the chat was cleaned up; `stale`: why it is left over. */
+export const ResourceGroup = obj({
+	key: str(),
+	kind: oneOf("chat", "worktree", "folder", "unknown", "pi"),
+	name: opt(str()),
+	session: opt(SessionId),
+	folder: opt(str()),
+	over: opt(bool()),
+	stale: opt(str()),
+	processes: arr(ResourceProcess),
+});
+export type ResourceGroup = Static<typeof ResourceGroup>;
+
+const Share = obj({ used: num({ min: 0 }), total: num({ min: 0 }) });
+/** A machine as it is now, or that it can't be reached. Bytes, and cores for the processor. */
+export const Resources = union([
+	obj({ kind: lit("offline") }),
+	obj({ kind: lit("failed"), detail: str() }),
+	obj({ kind: lit("live"), host: str(), system: str(), cpu: Share, memory: Share, disk: Share, groups: arr(ResourceGroup) }),
+]);
+export type Resources = Static<typeof Resources>;
+
+/** `gone`: it had ended; `changed`: its pid is another process's now; `running`: it didn't stop. */
+export const StoppedProcess = obj({ kind: oneOf("stopped", "gone", "changed", "running", "offline") });
+export type StoppedProcess = Static<typeof StoppedProcess>;
+
 /** What a session says of its own work. */
 export const Report = obj({
 	pr: opt(str({ max: 500 })),
@@ -493,6 +541,10 @@ export const BoardKind = commandPlugin.thing("board", {
 			obj({ machine: str({ max: 200 }), folder: str({ min: 1, max: 1000 }), branch: str({ min: 1, max: 200 }), step: CheckoutStep, team: opt(str({ max: 40 })) }),
 			Checkout,
 		),
+		/** What `machine` has in use. One last seen offline is only connected to again when `again`. For people. */
+		resources: method(obj({ machine: str({ max: 200 }), again: opt(bool()) }), Resources),
+		/** Stops a process and those it started, looked at anew first. For people. */
+		stopProcess: method(obj({ machine: str({ max: 200 }), pid: int({ min: 2 }), start: str({ min: 1, max: 60 }) }), StoppedProcess),
 		setCoordinator: method(obj({ session: SessionId })),
 		report: method(obj({ report: Report, call: Call })),
 		followUp: method(obj({ session: SessionId, message: str({ min: 1, max: 20_000 }), call: Call }), Followed),
@@ -555,7 +607,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "cleanUp", "checkout", "settle", "reopen", "probe", "stash", "unstash", "past", "sweep", "launch", "deliver", "dropFollowUp", "saveGoal", "saveFix",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "cleanUp", "checkout", "settle", "reopen", "probe", "stash", "unstash", "past", "sweep", "launch", "deliver", "dropFollowUp", "saveGoal", "saveFix", "resources", "stopProcess",
 			],
 			atLeast: editor,
 		},
