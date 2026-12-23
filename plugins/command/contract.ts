@@ -355,6 +355,25 @@ export const Record = obj({
 });
 export type Record = Static<typeof Record>;
 
+/** A session put away, as it is found again. `snippet`: what was said in it that has the words asked for. */
+export const Past = obj({
+	session: SessionId,
+	title: str(),
+	/** Where it was, which brings it back. */
+	place: str(),
+	at: int({ min: 0 }),
+	/** Stashed, else cleaned up. */
+	stashed: bool(),
+	branch: opt(str()),
+	pr: opt(str()),
+	issue: opt(str()),
+	snippet: opt(str()),
+});
+export type Past = Static<typeof Past>;
+/** `more` than these were found; `unheard`: how many put away have no words kept, found by the rest alone. */
+export const PastFound = obj({ rows: arr(Past), more: bool(), unheard: int({ min: 0 }) });
+export type PastFound = Static<typeof PastFound>;
+
 /** The card of an `Approval`: a press is a yes. The agent goes on or ends its turn meanwhile, and hears the answer. */
 export const ApprovalAsk = commandPlugin.request("approval", {
 	version: 1,
@@ -421,21 +440,20 @@ export const BoardKind = commandPlugin.thing("board", {
 		queueFix: method(Fix),
 		dropFix: method(obj({ id: str({ max: 60 }) })),
 		hide: method(obj({ row: str({ max: 100 }), hidden: bool() })),
-		/** Marks a session put away (`stashed`) or back; its archiving is the person's own call. */
-		stash: method(obj({ session: SessionId, title: str({ max: 200 }), stashed: bool(), place: str({ max: 100 }) })),
 		/** Removes a launched task's worktree, never by force; `preserve` commits uncommitted work first. */
 		cleanUp: method(obj({ session: SessionId, preserve: bool() }), Cleaned),
 		/**
 		 * Settles a task on the board, as Clean up does: stops it, removes its worktree (`archiveOnly`: keeps it, for work
 		 * that moved elsewhere; `preserve`: commits uncommitted work first), then archives its chat. People, and the
-		 * Command session's agents.
+		 * Command session's agents. A person's chat that is no task (`title`: its name) loses no folder: only its chat goes.
 		 */
-		settle: method(obj({ session: SessionId, preserve: opt(bool()), archiveOnly: opt(bool()) }), Settled),
+		settle: method(obj({ session: SessionId, title: opt(str({ max: 200 })), preserve: opt(bool()), archiveOnly: opt(bool()) }), Settled),
 		/**
 		 * Brings a settled or stashed task back: restores its chat, makes its worktree again on its branch where it was if
-		 * it is gone, and sends it `message` (as Command). People, and the Command session's agents.
+		 * it is gone, and sends it `message` (as Command). People, and the Command session's agents. `place`: where a chat
+		 * the board doesn't know was.
 		 */
-		reopen: method(obj({ session: SessionId, message: opt(str({ min: 1, max: 20_000 })), call: Call }), Reopened),
+		reopen: method(obj({ session: SessionId, place: opt(str({ max: 100 })), message: opt(str({ min: 1, max: 20_000 })), call: Call }), Reopened),
 		/**
 		 * Looks at every launched task's pull request (found by its branch when it has none): tells the Command session
 		 * once when one is ready to merge, merged or closed, and settles a merged one whose agent is idle and whose
@@ -450,7 +468,9 @@ export const BoardKind = commandPlugin.thing("board", {
 		/** A task as it is now, its checkout read on its machine; changes nothing. */
 		probe: method(obj({ session: SessionId }), Probed),
 		/** Puts a task away as the board's Stash does: stops it, archives its chat, keeps its worktree and branch. */
-		stashTask: method(obj({ session: SessionId }), Settled),
+		stashTask: method(obj({ session: SessionId, title: opt(str({ max: 200 })) }), Settled),
+		/** The sessions stashed or cleaned up that have every word of `query` (none: the newest). For people. */
+		past: method(obj({ query: str({ max: 300 }) }), PastFound),
 		/** One step towards the worktree for `branch` of the repository at `folder` on `machine` (a machine's thing). */
 		checkout: method(
 			obj({ machine: str({ max: 200 }), folder: str({ min: 1, max: 1000 }), branch: str({ min: 1, max: 200 }), step: CheckoutStep, team: opt(str({ max: 40 })) }),
@@ -518,7 +538,7 @@ export const BoardKind = commandPlugin.thing("board", {
 			label: messages.message("tickWrite"),
 			for: "people",
 			gives: [
-				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "stash", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "sweep", "launch", "deliver", "dropFollowUp", "saveGoal", "saveFix",
+				"read", "launched", "setCoordinator", "refresh", "search", "pulls", "queueFix", "dropFix", "hide", "cleanUp", "checkout", "settle", "reopen", "probe", "stashTask", "past", "sweep", "launch", "deliver", "dropFollowUp", "saveGoal", "saveFix",
 			],
 			atLeast: editor,
 		},

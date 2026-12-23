@@ -8,6 +8,7 @@ import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import { useRequests } from "./answer.tsx";
 import { AllSessions, type Board, type BoardId, BoardKind, SCREEN } from "./contract.ts";
+import { Endings } from "./endings.tsx";
 import { Badge, LayoutListIcon, MessageSquareIcon, SidebarMenu, SidebarMenuButton, SidebarMenuItem } from "./kit/kit.js";
 import { messages } from "./messages.ts";
 import { commandPlugin } from "./plugin.ts";
@@ -128,15 +129,15 @@ const DOTS: Record<Exclude<State, "idle">, string> = {
 	unread: "var(--semantic-color-text-information)",
 };
 
-/** What a task reported, in place of the Threads plugin's own word or time on its row (dbachelder.threads: the row's
- * second child). Not over "Needs you", nor on a snoozed or settled session. */
-function threadsWord(session: string, state: "stuck" | "done"): string {
+/** What a task reported, in place of jalco-sidebar's own word or time on its row (jalco.sidebar: the row's
+ * second child). Not over "Needs you", nor on a snoozed session. */
+function sidebarWord(session: string, state: "stuck" | "done"): string {
 	const word = `:is([data-threads-group="inbox"], [data-threads-group="repo"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
 	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-tertiary); }`;
 }
 
 /** Publishes every session's dot as a stylesheet keyed by its row's id: the rows are the coding app's, untouched. And
- * which are ready or stuck, which the Threads plugin puts first. */
+ * which are ready or stuck, which jalco-sidebar puts first. */
 function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: BoardId }) {
 	const { board, sessions } = useBoard(root, thing);
 	const tasks = board?.tasks ?? [];
@@ -147,7 +148,7 @@ function Dots({ root, thing }: { readonly root: WorkspaceId; readonly thing: Boa
 			if (state === "idle") return "";
 			const live = state === "working" ? ` --command-live: ${styles["command-live"] ?? "none"} 1.6s ease-in-out infinite;` : "";
 			const dot = `[data-coding-rail] [data-coding-row="${CSS.escape(row)}"] { --command-dot: ${DOTS[state]}; --command-ring: none;${live} }`;
-			return state === "stuck" || state === "done" ? `${dot}\n${threadsWord(row, state)}` : dot;
+			return state === "stuck" || state === "done" ? `${dot}\n${sidebarWord(row, state)}` : dot;
 		})
 		.join("\n");
 	const [sheet] = useState(() => new CSSStyleSheet());
@@ -169,6 +170,18 @@ export const COMMAND_SECTION: CodingRailSection = {
 	order: 5,
 	component: CommandRows,
 };
+
+/** The stashed sessions and the search for past ones, below the list. */
+function EndingRows({ root }: { readonly root: WorkspaceId }) {
+	const boards = useThings(root, { kind: BoardKind });
+	const list = useSelection(AllSessions, { workspace: root, ...SCREEN });
+	const board = boards.kind === "ready" ? boards.rows[0]?.thing : undefined;
+	if (board === undefined) return null;
+	const rows = list.kind === "ready" ? list.rows : [];
+	return <Endings root={root} thing={board as BoardId} working={(session) => rows.find(({ row }) => row === session)?.attention === "working"} />;
+}
+
+export const ENDINGS_SECTION: CodingRailSection = { slot: "body", part: commandPlugin.id("endings"), order: 60, component: EndingRows };
 
 /** The board's own row, which the tree adds while the board shows: marked, and hidden (app.module.css). */
 export const BOARD_ROW: CodingRailRow = {

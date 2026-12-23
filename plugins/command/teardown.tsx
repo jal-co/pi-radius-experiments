@@ -13,7 +13,7 @@ export function TeardownForm({ input, canAnswer, refreshing, pending, failed, an
 		<div data-ask-dock="" data-ui="command" style={{ display: "contents" }}>
 			<div className="flex w-full flex-col gap-3 font-sans text-sm text-foreground">
 				<ErrorLine text={failed ? "That didn't go through. Try again." : undefined} />
-				<p className="text-pretty">Stops this task, removes its worktree and archives its chat. The branch stays. If any work isn't committed and pushed, the worktree and chat stay too.</p>
+				<p className="text-pretty">Stops this task, removes its worktree and takes its chat out of the list. The branch stays, and Find past chats brings it back. If any work isn't committed and pushed, the worktree and chat stay too.</p>
 				<div aria-label="Final report" className="max-h-48 overflow-y-auto rounded-md border p-3 text-xs whitespace-pre-wrap text-muted-foreground wrap-anywhere" role="region" tabIndex={0}>{input.report}</div>
 				<div className="flex items-center justify-end gap-2">
 					<Button disabled={disabled} variant="outline" onClick={() => void decline()}>Keep it</Button>

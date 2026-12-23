@@ -341,7 +341,7 @@ esac
 		const sweep = () => onBoard((board, ctx) => board.sweep({}, ctx));
 		await sweep();
 		await sweep();
-		await heard(command, "Cleaned up: its worktree removed, its chat archived");
+		await heard(command, "Cleaned up: its worktree is removed");
 		await heard(command, "Kept for now: 1 uncommitted file");
 		await heard(command, "PR ready to merge: Task c");
 		const said = await words(command);

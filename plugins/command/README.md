@@ -8,7 +8,7 @@ the **Coordinator**, the chat that runs it ("the Command session" in the code an
 - **Today**: in progress, up next, done since yesterday.
 - **Issues**: your Linear issues. **Launch** asks for the machine and the repository's folder, shows the brief to edit,
   then makes the task's worktree there and a session in it, named after the issue, and sends it the brief.
-- **Tasks**: each active goal as its plan, its fixes in landing order, then every other session by repository, then queued fixes and what is stashed or stopped.
+- **Tasks**: each active goal as its plan, its fixes in landing order, then every other session by repository, then queued fixes and what is stashed or cleaned up.
 - **Keys** are rex-linear's; `?` lists them, and each row's menu has its own. Not here: Force clean up, Machine, goals and
   delivery batches, and Today's brief and list modes.
 
@@ -26,7 +26,7 @@ last launched on, else the first with the repository; each machine's card says w
 its worktree, base branch and base commit. Clean up runs `git worktree remove` on the task's machine for the worktree on
 its branch, never by force and never on the main checkout (`clean-up.ts`).
 
-- **The sidebar's sessions** come from [Threads](../threads), by the repository they work in. Command adds a
+- **The sidebar's sessions** come from [jalco-sidebar](../jalco-sidebar), by the repository they work in. Command adds a
   task's "Stuck" and "Ready" to them.
 - **The Command session**: made from the app, with the coordinator's rules as instructions. It can also read Linear
   through a Linear MCP server and write the issues.
@@ -41,7 +41,7 @@ when you launch or decline. For work a task already owns it sends a `follow_up` 
 restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board. `launch` makes the worktree, the session and
 sends the brief as the card does, one at a time, once per call, and refuses a branch (in that repository) or issue a task
 already owns. A `follow-up` stays in the board's `outbox` until its task is
-free (looked at every ten seconds), as a Stop drops what waits in a session's own queue. Asked by Command, `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
+free (looked at every ten seconds), as a Stop drops what waits in a session's own queue. `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
 merged and closed are told to Command once, and a merged task cleans itself up only when its agent is idle, it got no more work since the merge (or reported that done, `work-left.ts`), it wasn't reopened after that merge, and nothing is
 uncommitted or on no remote.
 
@@ -57,6 +57,12 @@ all of this says goes through the outbox.
 worktree as above (or keeps it, `archiveOnly`) and archives its chat through its place, as the server, and records the
 place on the task. Uncommitted work stops it before the chat is archived, unless `preserve`. Command's tool for it is
 `settle`, which its rules allow only when Justin asks.
+
+**Stash, Clean up and Find past chats.** The sidebar's menus and rows ask (`endings.tsx`), the board does it: `stashTask`,
+`settle`, `reopen`. A chat that is no task is put away with the person's own rights, and no folder of it is touched. As a
+chat goes, what people and the agent said in its main conversation is kept (`words.ts`: a second copy, on this server),
+because Pi Roam neither reads an archived chat nor searches it for anyone. `past` searches those words and what the
+board knows, only in chats the person may bring back (`past.ts`).
 
 **Teardown and history.** A task you tell to clean itself up calls `teardown` with its final report. The call waits for
 your yes on a card in that chat; then the board keeps the report on the task and, once its turn is over (looked at every

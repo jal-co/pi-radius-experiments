@@ -352,7 +352,7 @@ export default defineFacet((_host, self) => {
 							const now = await until(board.board, () => true, ctx);
 							const task = now.tasks.find((each) => each.session === session);
 							if (task === undefined || !isLaunched(task) || session === now.coordinator)
-								throw invalid("args", "this session isn't a task launched from Command: tell Justin he can archive its chat himself");
+								throw invalid("args", "this session isn't a task launched from Command: tell Justin he can press Clean up on it in the sidebar");
 							return task.title ?? "This task";
 						}, context);
 						request = (await raiseAsAgents(Teardown, { input: { title, report }, why: "" }, context)).request;

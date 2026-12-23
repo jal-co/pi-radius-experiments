@@ -1,6 +1,6 @@
 // What Command's own rail section already shows, for the sidebar to leave out: its sessions (the coordinator), and the
 // Inbox, which is the board's. Two plugins share no objects, so the page says it: in attributes of its root element. The
-// same file is in jalco.command, which writes them, and in the Threads copy, which reads them.
+// same file is in jalco.command, which writes them, and in jalco.sidebar, which reads them.
 import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 const SESSIONS = "data-rail-shown-elsewhere";

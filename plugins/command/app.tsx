@@ -21,6 +21,7 @@ import { type ReactNode, type RefObject, useCallback, useEffect, useRef, useStat
 import { Answer, endOf, type Requests, useRequests } from "./answer.tsx";
 import { COORDINATOR_RULES } from "./brief.ts";
 import { AllSessions, type Board, BoardKind, type BoardId, EMPTY, type Fix, type Goal, type GoalFix, isLaunched, type Issue, type Pull, SCREEN, type Task } from "./contract.ts";
+import { CleanUpBody, cleanedWords } from "./endings.tsx";
 import { goalBrief, isClosed, standingOf, waitsOf } from "./goals.ts";
 import { Alert, AlertAction, AlertDescription, Badge, Button, CircleStopIcon, ErrorLine, InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput, Kbd, PlusIcon, SearchIcon, Tabs, TabsContent, TabsList, TabsTrigger } from "./kit/kit.js";
 import { Busy, type Draft, goalDraft, IN_CODING, issueDraft, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
@@ -60,7 +61,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const [outgoing, setOutgoing] = useState<Outgoing>();
 	const [stopping, setStopping] = useState<{ readonly row: SelectionRow; readonly then?: () => void }>();
 	const [doing, setDoing] = useState<{ readonly id: string; readonly label: string; readonly work: () => Promise<string | undefined> }>();
-	const [moves, setMoves] = useState<readonly Move[]>([]);
 	const [said, setSaid] = useState<string>();
 	const [rules, setRules] = useState<WorkspaceId>();
 	const closeAnswer = useCallback(() => setAnswering(undefined), []);
@@ -132,48 +132,36 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 
 	/** Stops `row` if it works, then does `next`. */
 	const stopped = (row: SelectionRow, next: () => void) => (stateOf(row, undefined) === "working" ? setStopping({ row, then: next }) : next());
-	const archive = (session: string, place: string, archived: boolean) => setMoves((before) => [...before.filter((each) => each.session !== session), { session, place, archived }]);
-	const putAway = (row: SelectionRow, stash: boolean) =>
+	const stash = (row: SelectionRow) =>
 		stopped(row, () =>
-			run(`${stash ? "Stashing" : "Stopping"} ${row.name}…`, async (ctx) => {
+			run(`Stashing ${row.name}…`, async (ctx) => {
 				if (write === undefined) throw new Error("You need Editor at Global.");
-				await write.stash({ session: row.row as SessionId, title: row.name.slice(0, 200), stashed: stash, place: row.parent }, ctx);
-				archive(row.row, row.parent, true);
-				return stash ? `${row.name} is stashed. It's in Tasks; u brings it back.` : `${row.name} is stopped and archived.`;
+				await write.stashTask({ session: row.row as SessionId, title: row.name.slice(0, 200) }, ctx);
+				return `${row.name} is stashed. It's in Tasks; u brings it back.`;
 			}),
 		);
 	const bringBack = (task: Task) =>
 		run(`Bringing back ${task.title}…`, async (ctx) => {
-			archive(task.session, task.place ?? rootId, false);
-			await write?.stash({ session: task.session, title: task.title ?? "", stashed: false, place: task.place ?? rootId }, ctx);
-			return `${task.title} is back.`;
+			if (write === undefined) throw new Error("You need Editor at Global.");
+			const { worktree, detail } = await write.reopen({ session: task.session, place: task.place ?? rootId, call: uuidv7() }, ctx);
+			return worktree === "failed" ? `${task.title} is back, but without its worktree: ${detail ?? "git refused"}.` : `${task.title} is back.`;
 		});
-	// The server's settle, as the Command session's tool: stop, worktree, chat.
-	const cleanUp = async (task: Task, preserve: boolean, ctx: Call): Promise<string> => {
+	const cleanUp = async (session: SessionId, name: string, preserve: boolean, ctx: Call): Promise<string> => {
 		if (write === undefined) throw new Error("You need Editor at Global.");
-		const { worktree, detail } = await write.settle({ session: task.session, preserve }, ctx);
-		const name = task.title ?? "The task";
-		if (worktree === "dirty") return `${name} has uncommitted work, so nothing was removed. Clean it up again and commit it first.`;
-		if (worktree === "failed" || worktree === "unpushed") return `${name} wasn't cleaned up: ${detail ?? "git refused"}.`;
-		return worktree === "removed" ? `${name} is cleaned up. Its branch and commits stay.` : `${name} had no worktree to remove; its chat is archived.`;
+		return cleanedWords(name, await write.settle({ session, title: name.slice(0, 200), preserve }, ctx));
 	};
-	const askCleanUp = (row: SelectionRow | undefined, task: Task) => {
+	const askCleanUp = (row: SelectionRow | undefined, session: SessionId, name: string, task: Task | undefined) => {
 		const go = (preserve: boolean) => () => {
-			const next = () => run(`Cleaning up ${task.title}…`, (ctx) => cleanUp(task, preserve, ctx));
+			const next = () => run(`Cleaning up ${name}…`, (ctx) => cleanUp(session, name, preserve, ctx));
 			if (row) stopped(row, next);
 			else next();
 		};
 		setQuestion({
-			title: `Clean up ${task.title}?`,
-			body: (
-				<>
-					<p>Stops it, removes its worktree for {task.branch ?? "its branch"} and archives its chat. The branch and its commits stay.</p>
-					<p>Uncommitted work stops it, unless you commit that first. Ignored files in the worktree, like .env, go with it.</p>
-				</>
-			),
+			title: `Clean up ${name}?`,
+			body: <CleanUpBody task={task} />,
 			verb: "Clean up",
 			danger: true,
-			also: { key: "p", label: "Commit first", run: go(true) },
+			...(task && isLaunched(task) ? { also: { key: "p", label: "Commit first", run: go(true) } } : {}),
 			run: go(false),
 		});
 	};
@@ -186,13 +174,13 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		if (ready.length === 0) return setSaid("No merged tasks to clean up.");
 		setQuestion({
 			title: `Clean up ${ready.length} merged ${ready.length === 1 ? "task" : "tasks"}?`,
-			body: <p>Removes each one's worktree and archives its chat. Any with uncommitted work is left alone and named.</p>,
+			body: <p>Removes each one's worktree and takes its chat out of the list. Any with work that isn't committed and pushed is left alone and named.</p>,
 			verb: "Clean up",
 			danger: true,
 			run: () =>
 				run(`Cleaning up ${ready.length} merged tasks…`, async (ctx) => {
 					const told: string[] = [];
-					for (const row of ready) told.push(await cleanUp(taskOf.get(row.row)!, false, ctx));
+					for (const row of ready) told.push(await cleanUp(row.row as SessionId, row.name, false, ctx));
 					return told.join(" ");
 				}),
 		});
@@ -240,23 +228,10 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			acts: [
 				...(state === "failed" ? [{ key: "u", label: "Resume", run: () => send(row, "Carry on from where you stopped.") }] : []),
 				...openPr(pr, issue),
-				{ key: "z", label: "Stash", run: () => putAway(row, true) },
+				{ key: "z", label: "Stash", run: () => stash(row) },
 				hide(row.row),
-				{
-					key: "d",
-					label: "Stop…",
-					danger: true,
-					...(state === "working" ? { quick: <CircleStopIcon /> } : {}),
-					run: () =>
-						setQuestion({
-							title: `Stop ${row.name}?`,
-							body: <p>Stops it and archives its chat. Its branch, checkout and uncommitted work stay.</p>,
-							verb: "Stop",
-							danger: true,
-							run: () => putAway(row, false),
-						}),
-				},
-				...(task && isLaunched(task) ? [{ key: "D", label: "Clean up…", danger: true as const, run: () => askCleanUp(row, task) }] : []),
+				...(state === "working" ? [{ key: "d", label: "Stop", danger: true as const, quick: <CircleStopIcon />, run: () => setStopping({ row }) }] : []),
+				{ key: "D", label: "Clean up…", danger: true, run: () => askCleanUp(row, row.row as SessionId, row.name, task) },
 			],
 		};
 	};
@@ -268,13 +243,13 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: "dim",
 			title: task.title ?? "",
 			end: [repoOf(task.folder), task.issue],
-			facts: [task.cleaned ? "Cleaned up" : task.stashed ? `Stashed ${ago(task.stashed)}` : "Stopped", task.settledAt && !task.stashed ? ago(task.settledAt) : undefined, task.note, waitingFact(task.session), prFact(pr)],
+			facts: [task.stashed ? `Stashed ${ago(task.stashed)}` : "Cleaned up", task.settledAt && !task.stashed ? ago(task.settledAt) : undefined, task.note, waitingFact(task.session), prFact(pr)],
 			open: { label: "resume", button: "Resume", run: () => bringBack(task) },
 			acts: [
 				{ key: "u", label: "Resume", run: () => bringBack(task) },
 				...openPr(pr, issue),
 				hide(task.session),
-				...(isLaunched(task) && !task.cleaned ? [{ key: "D", label: "Clean up…", danger: true as const, run: () => askCleanUp(undefined, task) }] : []),
+				...(task.stashed ? [{ key: "D", label: "Clean up…", danger: true as const, run: () => askCleanUp(undefined, task.session, task.title ?? "The task", task) }] : []),
 			],
 		};
 	};
@@ -325,7 +300,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 				draft: goalDraft(fix.title, [goalBrief(goal, fix)]),
 				onDone: (session) => write && on((ctx) => write.saveFix({ goal: goal.id, id: fix.id, session, call: uuidv7() }, ctx)),
 			});
-		// Stashed or stopped: its own task comes back, never a second one beside it.
+		// Stashed or cleaned up: its own task comes back, never a second one beside it.
 		const task = isClosed(fix) ? undefined : away.find((each) => each.session === fix.session);
 		const openOf = (): Row["open"] => {
 			if (task) return { label: "resume", button: "Resume", run: () => bringBack(task) };
@@ -338,7 +313,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: fix.flag ? "red" : fix.state === "done" ? "green" : "dim",
 			title: fix.title,
 			end: [fix.issue, fix.id],
-			facts: [task && (task.stashed ? "Stashed" : "Stopped"), standing[0]!.toUpperCase() + standing.slice(1), fix.flag],
+			facts: [task && (task.stashed ? "Stashed" : "Cleaned up"), standing[0]!.toUpperCase() + standing.slice(1), fix.flag],
 			open: openOf(),
 			acts: isClosed(fix)
 				? [{ key: "u", label: "Open again", run: () => save("open") }]
@@ -418,7 +393,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		...repos.map((repo) => ({ title: repo, rows: loose.filter((row) => repoOfRow(row) === repo).map((row) => taskRow(row)) })),
 		{ title: "Queued fixes", rows: (board.fixes ?? []).map(fixRow) },
 		{ title: "Stashed", rows: stashed.map(awayRow) },
-		{ title: "Stopped", rows: more ? put.map(awayRow) : [] },
+		{ title: "Cleaned up", rows: more ? put.map(awayRow) : [] },
 	];
 	const searchSections: Section[] = [{ title: "Results", rows: (found?.issues ?? []).map(issueRow) }];
 
@@ -466,7 +441,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 				}[tab];
 	const error = action.error ?? inbox.error ?? history.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 	const toggleMore = () => (tab === "inbox" ? setPast(!past) : setMore(!more));
-	const moreLabel = tab === "inbox" ? (past ? "Hide history" : "Show history") : tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && put.length > 0 ? (more ? "Hide stopped tasks" : `Show ${put.length} stopped`) : undefined;
+	const moreLabel = tab === "inbox" ? (past ? "Hide history" : "Show history") : tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && put.length > 0 ? (more ? "Hide cleaned up tasks" : `Show ${put.length} cleaned up`) : undefined;
 
 	return (
 		<div data-ui="command" style={{ display: "contents" }}>
@@ -507,9 +482,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 						}}
 					/>
 				)}
-				{moves.map((each) => (
-					<Archiver key={`${each.session} ${each.archived}`} move={each} onDone={() => setMoves((before) => before.filter((other) => other !== each))} />
-				))}
 				{said && !doing && (
 					<p className="flex items-center gap-2 text-xs text-muted-foreground" role="status">
 						<span className="flex-1">{said}</span>
@@ -618,23 +590,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			{keys && <Keys onClose={() => setKeys(false)} />}
 		</div>
 	);
-}
-
-type Move = { readonly session: string; readonly place: string; readonly archived: boolean };
-
-/** Archives or restores one session through the place it is in, which alone may. */
-function Archiver({ move: { session, place, archived }, onDone }: { readonly move: Move; readonly onDone: () => void }) {
-	const hold = useWorkspace(place as WorkspaceId, NONE);
-	const move = hold.kind === "ready" ? hold.held.can.move : undefined;
-	const action = useAction();
-	const started = useRef(false);
-	useEffect(() => {
-		if (move === undefined || started.current) return;
-		started.current = true;
-		void action.run((ctx) => move.archiveWorkspace({ workspace: session as WorkspaceId, archived }, ctx)).then((result) => result.kind === "done" && onDone());
-	}, [move, action, session, archived, onDone]);
-	const refused = hold.kind === "ready" && move === undefined ? "You need Editor where the session is to archive or restore it." : undefined;
-	return <ErrorLine text={action.error ?? refused ?? (hold.kind === "failed" ? hold.error : undefined)} />;
 }
 
 /** What a search answered, or how it stands. */

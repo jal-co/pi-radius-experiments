@@ -2,6 +2,10 @@
 
 ### Added
 
+- Stash and Clean up on every chat in the sidebar, also one that is no task: then only the chat goes, no files. Stashed
+  chats are listed there, and one press resumes one.
+- Find past chats, in the sidebar: what was stashed or cleaned up, by title, branch, PR, issue and what was said. Bring
+  back restores the chat, and a task's worktree. Words are kept from now on; older chats are found by the rest.
 - One shared approval per task: a task asks once for a push, PR or merge, and a yes on the card, in its chat or in
   Command counts in all three. A yes given in Command reaches the task at once, also while it works.
 - A friction log, after the Rex coordinator's: tasks and Command note what gets in the way of coordinating, and once a
@@ -9,7 +13,7 @@
 - A task whose model error passes by itself is restarted once; any other failure, or a second one, is told to Command.
   A task you stopped is never restarted.
 - A launch asks a machine that didn't answer again, and finishes a worktree a dropped connection left half made.
-- The page says which tasks are ready or stuck, so the Threads plugin can put them first in the sidebar.
+- The page says which tasks are ready or stuck, so the sidebar's list can put them first in the sidebar.
 - A task cleans itself up when you ask it to, after the Rex coordinator's teardown: you confirm on a card in its chat,
   Command gets its final report, and work that isn't committed and pushed keeps the worktree and the chat.
 - Command's `history` finds past tasks by title, issue, branch, PR, goal, note or final report.
@@ -46,6 +50,10 @@
 
 ### Changed
 
+- "Settle" and "archive" are Stash or Clean up wherever you read them; the agents' tools keep their names. The board's
+  Stop only stops the run.
+- Clean up on the board leaves a worktree with commits on no remote too, as Command's already did, unless you press
+  Commit first.
 - The brief tells the agent it starts in its worktree.
 - The board's Clean up runs on the server through the same `settle`.
 - A dispatch's Launch card stands stacked on the composer through Ask's dock while it waits, so the coordinator's words

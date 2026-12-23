@@ -58,6 +58,8 @@ import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { PULL } from "./linear.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
+import { pastOf } from "./past.ts";
+import { ChatWords, serveChatWords, wordsSaid } from "./words.ts";
 import { type Run, step as recoveryStep, WAIT } from "./recovery.ts";
 import { broughtBack, workLeft } from "./work-left.ts";
 
@@ -155,6 +157,7 @@ async function readLinear(): Promise<void> {
 export default defineFacet((host, facet) => {
 	serveRequestTypes(facet, [ApprovalAsk, Dispatch, Teardown]);
 	serveSelections(host, [AllSessions]);
+	serveChatWords(host);
 	// The pull requests' sweep and the follow-ups' delivery, while the server runs, as the server.
 	contribute(host, commandPlugin.id("sweeper"), (self) => {
 		const runtime = self.registry(ServerRuntime);
@@ -210,15 +213,18 @@ export default defineFacet((host, facet) => {
 				);
 			type Ctx = Parameters<typeof stored.update>[1];
 			/** Refuses all but people and the Command session's agents, and the Command session itself as `session`. */
-			const asCommand = (session: SessionId, what: string): Task => {
+			const asCommand = (session: SessionId, what: string, title?: string): Task => {
 				const board = boardNow();
 				if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
 					throw forbidden(`command: only people and the Command session ${what}`);
 				if (session === board.coordinator) throw invalid("args", `the Command session doesn't ${what} itself`);
 				const task = board.tasks.find((each) => each.session === session);
-				if (task === undefined) throw invalid("args", `no task on the board works in session ${session}`);
-				return task;
+				if (task === undefined && caller.kind !== "person") throw invalid("args", `no task on the board works in session ${session}`);
+				return { ...(title === undefined ? {} : { title }), session, ...task };
 			};
+			/** Runs `work` as the server for a task on the board; for any other chat as the caller, with their rights to it. */
+			const inPlaceOf = <T>(session: SessionId, work: (at: Ctx) => Promise<T>, ctx: Ctx): Promise<T> =>
+				boardNow().tasks.some((each) => each.session === session) ? runtime.value.host.root(work, ctx) : work(ctx);
 			/** Runs `script` with `args` on `task`'s machine; its standard output, or why not. */
 			const onMachine = async (
 				task: Task,
@@ -249,7 +255,7 @@ export default defineFacet((host, facet) => {
 			};
 			/** Stops `session`'s main conversation's run, if one runs; whether it could be told. */
 			const stopSession = (session: SessionId, ctx: Ctx) =>
-				runtime.value.host.root(async (root) => {
+				inPlaceOf(session, async (root) => {
 					const conversation = withTicks(await root.get(AgentConversation, { session, conversation: ROOT_MAIN }), "stop");
 					if (conversation === undefined) return false;
 					await conversation.abort(root);
@@ -257,7 +263,7 @@ export default defineFacet((host, facet) => {
 				}, ctx);
 			/** Archives `session` in its place (`archived: false`: restores it in `place`); the place, when known. */
 			const archiveSession = (session: SessionId, archived: boolean, place: string | undefined, ctx: Ctx) =>
-				runtime.value.host.root(async (root) => {
+				inPlaceOf(session, async (root) => {
 					const at = session as string as WorkspaceId;
 					// An archived session gives nothing: its place is the board's.
 					const own = await root.get(Workspace, { workspace: at }).catch((error: unknown) => {
@@ -277,7 +283,14 @@ export default defineFacet((host, facet) => {
 					if (parent === undefined) throw invalid("args", `session ${session} has no place on the board to ${archived ? "archive" : "restore"} it in`);
 					const above = await root.get(Workspace, { workspace: parent });
 					try {
-						await withTicks(above, "move")!.archiveWorkspace({ workspace: at, archived }, root);
+						const move = withTicks(above, "move");
+						if (move === undefined) throw forbidden("You need Editor where the chat is.");
+						if (archived) {
+							// A chat that can't be read now still goes: it stays whole, and is found by its name.
+							const text = await wordsSaid(session, root).catch(() => undefined);
+							if (text !== undefined) await (await root.get(ChatWords, {})).keep({ session, text }, root);
+						}
+						await move.archiveWorkspace({ workspace: at, archived }, root);
 					} finally {
 						above.release();
 					}
@@ -313,7 +326,7 @@ export default defineFacet((host, facet) => {
 						const { stashed: _was, closing: _closing, ...kept } = each;
 						return kept;
 					});
-					return { ...now, tasks: merged(tasks, { session, settledAt: Date.now(), ...(place === undefined ? {} : { place }) }) };
+					return { ...now, tasks: merged(tasks, { session, ...(task.title === undefined ? {} : { title: task.title }), settledAt: Date.now(), ...(place === undefined ? {} : { place }) }) };
 				}, ctx);
 				return { ...worktree, stopped, archived: true };
 			};
@@ -445,10 +458,10 @@ export default defineFacet((host, facet) => {
 					if (!settled.archived) await open();
 					const why = settled.detail === undefined ? "" : `: ${settled.detail}`;
 					const how = {
-						removed: "Its worktree is removed and its chat archived; the branch stays.",
-						none: "It had no worktree; its chat is archived.",
-						main: "It worked in the main checkout, which stays; its chat is archived.",
-						kept: "Its worktree is kept; its chat is archived.",
+						removed: "Its worktree is removed; the branch stays, and its chat can be found and brought back.",
+						none: "It had no worktree.",
+						main: "It worked in the main checkout, which stays.",
+						kept: "Its worktree is kept.",
 						dirty: `Its worktree has uncommitted work${why}. It was stopped; its worktree and chat stay.`,
 						unpushed: `Its worktree has commits on no remote${why}. It was stopped; its worktree and chat stay.`,
 						failed: `Its worktree couldn't be removed${why}. It was stopped; its worktree and chat stay.`,
@@ -610,7 +623,7 @@ export default defineFacet((host, facet) => {
 							const settled = await settleTask(task, false, false, ctx, { safe: pull.head });
 							const done = settled.archived && (settled.worktree === "removed" || settled.worktree === "none");
 							const line = done
-								? `PR merged: ${name} (session ${task.session}), ${pull.url}. Cleaned up: ${settled.worktree === "removed" ? "its worktree removed, " : ""}its chat archived; the branch stays.`
+								? `PR merged: ${name} (session ${task.session}), ${pull.url}. Cleaned up: ${settled.worktree === "removed" ? "its worktree is removed; " : ""}the branch stays.`
 								: `PR merged: ${name} (session ${task.session}), ${pull.url}. Not cleaned up: ${settled.detail ?? settled.worktree}.`;
 							if (done || task.kept !== line) {
 								await notify(line, `command-merged:${task.session}:${done ? "done" : settled.worktree}`, ctx);
@@ -619,7 +632,7 @@ export default defineFacet((host, facet) => {
 						} else if (task.kept !== why) {
 							await stored.update((now) => ({ ...now, tasks: merged(now.tasks, { session: task.session, kept: why.slice(0, 200) }) }), ctx);
 							await notify(
-								`PR merged: ${name} (session ${task.session}), ${pull.url}. Kept for now: ${why}. It cleans up by itself once that changes; settle it only if Justin asks.`,
+								`PR merged: ${name} (session ${task.session}), ${pull.url}. Kept for now: ${why}. It cleans up by itself once that changes; clean it up only if Justin asks.`,
 								`command-kept:${task.session}:${why}`,
 								ctx,
 							);
@@ -862,39 +875,32 @@ export default defineFacet((host, facet) => {
 					}, ctx);
 					return null;
 				},
-				stash: async ({ session, title, stashed, place }, ctx) => {
-					await stored.update((board) => {
-						const { stashed: _was, ...task } = board.tasks.find((each) => each.session === session) ?? { session, title };
-						const known: Task = { title, ...task, place };
-						const next = stashed ? { ...known, stashed: Date.now() } : broughtBack(known, Date.now());
-						return { ...board, tasks: [...board.tasks.filter((each) => each.session !== session), next].slice(-500) };
-					}, ctx);
-					return null;
-				},
 				cleanUp: async ({ session, preserve }, ctx) => {
 					const task = boardNow().tasks.find((each) => each.session === session);
 					if (task === undefined || !isLaunched(task)) throw invalid("args", "only a task launched from the board has a checkout to clean up");
 					return removeCheckout(task, preserve, ctx);
 				},
-				settle: async ({ session, preserve = false, archiveOnly = false }, ctx): Promise<Settled> =>
-					settleTask(
-						asCommand(session, "settle tasks"),
-						preserve,
-						archiveOnly,
-						ctx,
-						// Agents leave unpushed commits' worktrees alone, as Rex does; a person was told the branch keeps them.
-						caller.kind === "agent" && !preserve ? {} : undefined,
-					),
+				settle: async ({ session, title, preserve = false, archiveOnly = false }, ctx): Promise<Settled> => {
+					const task = asCommand(session, "settle tasks", title);
+					if (preserve) return settleTask(task, true, archiveOnly, ctx);
+					// Commits on no remote keep their worktree, as in Rex, but for those a merged pull request has.
+					const [pull] = task.pr === undefined ? [] : await readPulls([task.pr]);
+					return settleTask(task, false, archiveOnly, ctx, pull?.stage === "merged" ? { safe: pull.head } : {});
+				},
+				past: async ({ query }, ctx) => {
+					if (caller.kind !== "person") throw forbidden("command: only people look through the sessions put away");
+					return pastOf(boardNow(), workspace, query, ctx);
+				},
 				sweep: async (_args, ctx) => {
 					await sweepPulls(ctx);
 					return null;
 				},
-				stashTask: async ({ session }, ctx): Promise<Settled> => {
-					const task = asCommand(session, "stash tasks");
+				stashTask: async ({ session, title }, ctx): Promise<Settled> => {
+					const task = asCommand(session, "stash tasks", title);
 					const stopped = await stopSession(session, ctx);
 					const { place } = await archiveSession(session, true, task.place, ctx);
 					await stored.update(
-						(now) => ({ ...now, tasks: merged(now.tasks, { session, stashed: Date.now(), ...(place === undefined ? {} : { place }) }) }),
+						(now) => ({ ...now, tasks: merged(now.tasks, { session, ...(task.title === undefined ? {} : { title: task.title }), stashed: Date.now(), ...(place === undefined ? {} : { place }) }) }),
 						ctx,
 					);
 					return { worktree: "kept", stopped, archived: true };
@@ -910,7 +916,7 @@ export default defineFacet((host, facet) => {
 						? { state, ...flags, checkout: checkoutProbeOf(ran.out) }
 						: { state, ...flags, checkout: { repository: false, worktree: false }, detail: ran.detail };
 				},
-				reopen: async ({ session, message, call }, ctx): Promise<Reopened> => {
+				reopen: async ({ session, place, message, call }, ctx): Promise<Reopened> => {
 					const task = asCommand(session, "reopen tasks");
 					// Its worktree first, where the session works: there, or made again on its branch at the same path.
 					let worktree: Reopened["worktree"] = "none";
@@ -939,7 +945,7 @@ export default defineFacet((host, facet) => {
 							detail = looked.ok ? "its repository isn't on its machine" : looked.detail;
 						}
 					}
-					const { changed } = await archiveSession(session, false, task.place, ctx);
+					const { changed } = await archiveSession(session, false, task.place ?? place, ctx);
 					await stored.update((now) => {
 						const tasks = now.tasks.map((each) => {
 							if (each.session !== session) return each;

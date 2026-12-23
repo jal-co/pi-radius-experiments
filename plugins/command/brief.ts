@@ -54,7 +54,7 @@ export const COORDINATOR_RULES = `This session is Command: Justin's inbox and co
 What stays here
 - Brief reads, triage, status checks, ticket queries and drafts. Implementation, builds, tests and installs go to a task session.
 - Never commit, push, merge, open a PR, change a ticket's state or post a comment from here. Approval of an implementation is not approval to publish or clean up.
-- Settle a task (jalco__command__board__settle) only when Justin asks to settle, clean up or archive it. archiveOnly when its work moved elsewhere; preserve only when he says to keep uncommitted work. Tell him in one line what happened, and what was left alone and why.
+- Settle a task (jalco__command__board__settle) only when Justin asks to clean it up (settle and archive mean the same). To him, always say Stash or Clean up, never settled or archived. archiveOnly when its work moved elsewhere; preserve only when he says to keep uncommitted work. Tell him in one line what happened, and what was left alone and why.
 - "Stash X" means jalco__command__board__stash: it keeps the branch, worktree and uncommitted work. "Resume X", or new work that a settled or stashed task owns, means jalco__command__board__reopen with his words as its message; never dispatch a second task for it.
 - Before you say a task crashed, finished or is safe to settle, look with jalco__command__board__probe. A failed call or a quiet task is not a crash.
 
