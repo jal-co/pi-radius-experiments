@@ -1,5 +1,5 @@
 // A session's row, two lines as T3 Code draws a thread: its name and status, then its machine and pull
-// requests. Under a pointer Snooze and Settle take the status's place.
+// requests. Under a pointer Snooze, Stash and Clean up take the status's place.
 //
 // The first line is Pi Roam's own `RailRowView`, so opening, renaming, dragging, the right-click menu and the focus
 // after a move stay the coding app's; `session-row.module.css` stretches its link over the whole row and hides the
@@ -9,21 +9,23 @@ import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import {
 	TaskAltIcon,
 	useAction,
+	useLinks,
 	useMessages,
+	useMessageText,
 	useThings,
 } from "@earendil-works/pi-roam/v1/web";
-import { type RailModel, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
+import { type RailModel, type RailRow, RailRowView } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMachines } from "@earendil-works/pi-roam/v1/web/environments";
 import { markOf, reasonOf, TimeAgo, useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { WorkingMark } from "@earendil-works/pi-roam/v1/web/transcript";
 import { memo, useMemo } from "react";
 import { askAfterMenu } from "./asking.ts";
-import { giveBack, settle, snooze } from "./filing.ts";
+import { useEndings } from "./endings.ts";
+import { giveBack, snooze } from "./filing.ts";
 import { filingOf, type Group } from "./grouping.ts";
 import { ClockIcon, ServerIcon } from "./icons.tsx";
 import {
 	Button,
-	CheckIcon,
 	SidebarMenuButton,
 	SidebarMenuItem,
 	SidebarMenuSubButton,
@@ -91,7 +93,7 @@ export const SessionRow = memo(function SessionRow({
 				<Status asks={asks} group={group} row={row} />
 			</span>
 			<span className={styles.quick}>
-				<Quick busy={action.pending} group={group} row={row} run={run} />
+				<Quick busy={action.pending} group={group} railRow={railRow} row={row} run={run} />
 			</span>
 			<div className={styles.about}>
 				<Place machines={machines} row={row} />
@@ -159,17 +161,21 @@ function Status({ row, group, asks }: { readonly row: Row; readonly group: Group
 
 type QuickProps = {
 	readonly row: Row;
+	readonly railRow: RailRow;
 	readonly group: Group;
 	readonly busy: boolean;
 	readonly run: (work: (ctx: Context) => Promise<void>) => void;
 };
 
-/** The buttons under a pointer: Snooze and Settle, or the way back from either. Settle waits for a run to end. */
-function Quick({ row, group, busy, run }: QuickProps) {
+/** The buttons under a pointer: Snooze and the two endings, or the way back from a snooze. A run under way is never ended here. */
+function Quick({ row, railRow, group, busy, run }: QuickProps) {
 	const { t } = useMessages(messages);
+	const text = useMessageText();
+	const links = useLinks();
+	const endings = useEndings();
 	const session = row.row;
 	const failed = row.attention === "failed";
-	if (group === "snoozed" || group === "settled")
+	if (group === "snoozed")
 		return (
 			<Button
 				disabled={busy}
@@ -178,7 +184,7 @@ function Quick({ row, group, busy, run }: QuickProps) {
 				variant="ghost"
 			>
 				<Undo2Icon data-icon="inline-start" />
-				{t(group === "snoozed" ? "wake" : "unsettle")}
+				{t("wake")}
 			</Button>
 		);
 	return (
@@ -189,19 +195,21 @@ function Quick({ row, group, busy, run }: QuickProps) {
 				custom={() => askAfterMenu({ session, name: row.name, failed, custom: true })}
 				name={row.name}
 			/>
-			{row.attention === "working" ? null : (
-				<Tip label={t("settle")}>
-					<Button
-						aria-label={t("settleNow", row.name)}
-						disabled={busy}
-						onClick={() => run((ctx) => settle(heldMarks(), session, row, ctx))}
-						size="icon-xs"
-						variant="ghost"
-					>
-						<CheckIcon />
-					</Button>
-				</Tip>
-			)}
+			{row.attention === "working"
+				? null
+				: endings.map(({ id, title, icon: Icon, run: end }) => (
+						<Tip key={id} label={text(title)}>
+							<Button
+								aria-label={t("endNow", text(title), row.name)}
+								disabled={busy}
+								onClick={() => run((ctx) => end(railRow, ctx, links))}
+								size="icon-xs"
+								variant="ghost"
+							>
+								{Icon ? <Icon /> : null}
+							</Button>
+						</Tip>
+					))}
 		</>
 	);
 }

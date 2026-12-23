@@ -21,7 +21,7 @@ import { type ExecutionEnv, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { Repo, SessionRepos } from "./contract.ts";
 import { LOOK } from "./look-script.ts";
-import { threadsPlugin } from "./plugin.ts";
+import { threadsPlugin } from "./stored.ts";
 import { admitPresent } from "./pulls-server.ts";
 import { type Found, lookOf, repoOf } from "./visits.ts";
 

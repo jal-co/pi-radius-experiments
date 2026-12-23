@@ -13,6 +13,7 @@ import {
 	SidebarMenuItem,
 	TooltipProvider,
 } from "./kit/kit.js";
+import { useOwnEndings } from "./endings.ts";
 import { useMarksForMenus } from "./marks-held.ts";
 import { messages } from "./messages.ts";
 import { SnoozeSheet } from "./snooze-sheet.tsx";
@@ -25,8 +26,9 @@ const REPLACED: ReadonlySet<string> = new Set(["pi.coding.pinned-section", "pi.c
 /** The pins' place among the body's sections: what orders itself before them stands above the sessions. */
 const PINS = 10;
 
-export function ThreadsRail({ model }: { readonly model: RailModel }) {
+export function ThreadsRail({ model: given }: { readonly model: RailModel }) {
 	const { t } = useMessages(messages);
+	const model = useOwnEndings(given);
 	const { root, sections } = model;
 	useMarksForMenus();
 	return (

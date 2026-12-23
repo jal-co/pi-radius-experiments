@@ -1,7 +1,7 @@
 // The texts people read.
-import { threadsPlugin } from "./plugin.ts";
+import { sidebarPlugin } from "./plugin.ts";
 
-export const messages = threadsPlugin.messages({
+export const messages = sidebarPlugin.messages({
 	en: {
 		rail: "Sessions",
 		pinned: "Pinned",
@@ -15,21 +15,14 @@ export const messages = threadsPlugin.messages({
 		expandRail: "Expand sidebar",
 		working: "Working",
 		snoozed: "Snoozed",
-		settled: "Settled",
-		archived: "Archived",
 		chatsEmpty: "No chats.",
-		settledEmpty: "Nothing settled.",
-		archivedEmpty: "No archived sessions.",
 		notPresent: "You are not in this session.",
 		more: "More",
-		restore: (name: string) => `Restore and open ${name}`,
 		pin: "Pin",
 		unpin: "Unpin",
 		snooze: "Snooze…",
 		snoozeUntil: "Snooze until",
 		wake: "Wake now",
-		settle: "Settle",
-		unsettle: "Bring back",
 		halfHour: "In 30 minutes",
 		hour: "In 1 hour",
 		tomorrow: "Tomorrow",
@@ -55,7 +48,7 @@ export const messages = threadsPlugin.messages({
 		notOpened: (machine: string) => `The Pi Roam app couldn't open this on ${machine}. Try again when it is online.`,
 		notReachable: (machine: string) => `${machine} has no address to open this at. Turn on Open this Pi from anywhere there.`,
 		snoozeNow: (name: string) => `Snooze ${name}`,
-		settleNow: (name: string) => `Settle ${name}`,
+		endNow: (ending: string, name: string) => `${ending} ${name}`,
 		details: "Details…",
 		machine: "Machine",
 		folder: "Folder",

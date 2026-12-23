@@ -1,8 +1,8 @@
-// Which group a session is in, as T3 Code sorts its threads: snoozed, settled, pinned, working, else the Inbox.
+// Which group a session is in, as T3 Code sorts its threads: snoozed, pinned, working, else the Inbox.
 import type { SelectionRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { FailedBefore, Filed, FiledAt, Pinned, SnoozedUntil } from "./contract.ts";
 
-export type Group = "pinned" | "inbox" | "working" | "snoozed" | "settled";
+export type Group = "pinned" | "inbox" | "working" | "snoozed";
 
 /** What a row's group is read from; a `SelectionRow` and a present rail row both are one. */
 export type SessionFacts = Pick<SelectionRow, "touchedAt" | "attention" | "marks">;
@@ -36,10 +36,8 @@ function raisedHand(facts: SessionFacts, requestAt: number | undefined): boolean
 }
 
 export function groupOf(facts: SessionFacts, requestAt: number | undefined, now: number): Group {
-	const { filed, at, until, pinned } = filingOf(facts);
+	const { filed, until, pinned } = filingOf(facts);
 	if (filed === "snoozed" && until > now && !raisedHand(facts, requestAt)) return "snoozed";
-	const settled = filed === "settled" && (at === 0 || facts.touchedAt <= at);
-	if (settled && requestAt === undefined) return "settled";
 	if (pinned) return "pinned";
 	return facts.attention === "working" && requestAt === undefined ? "working" : "inbox";
 }
@@ -66,7 +64,7 @@ export function grouped<R extends SessionFacts & { readonly row: WorkspaceId }>(
 	waiting: Waiting,
 	now: number,
 ): Readonly<Record<Group, readonly R[]>> {
-	const groups: Record<Group, R[]> = { pinned: [], inbox: [], working: [], snoozed: [], settled: [] };
+	const groups: Record<Group, R[]> = { pinned: [], inbox: [], working: [], snoozed: [] };
 	const seen = new Set<WorkspaceId>();
 	for (const row of rows) {
 		if (seen.has(row.row)) continue;
@@ -78,7 +76,6 @@ export function grouped<R extends SessionFacts & { readonly row: WorkspaceId }>(
 	groups.working.sort(newest((row) => row.touchedAt));
 	groups.inbox.sort(newest(inboxTime));
 	groups.snoozed.sort((a, b) => filingOf(a).until - filingOf(b).until);
-	groups.settled.sort(newest((row) => filingOf(row).at));
 	return groups;
 }
 

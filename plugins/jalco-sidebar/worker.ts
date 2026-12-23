@@ -13,7 +13,7 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { HarnessPlugins, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { SessionPulls, SessionRepos, type Visit } from "./contract.ts";
-import { threadsPlugin } from "./plugin.ts";
+import { sidebarPlugin } from "./plugin.ts";
 import { pullsNamed, pullsRun } from "./pulls.ts";
 import { visitsOf } from "./visits.ts";
 
@@ -23,7 +23,7 @@ const SHELLS: ReadonlySet<string> = new Set(["bash", "powershell"]);
 const BATCH = 12;
 
 export default defineFacet((host) => {
-	contribute(host, threadsPlugin.id("agent"), (part) => {
+	contribute(host, sidebarPlugin.id("agent"), (part) => {
 		const { session } = part.registry(WorkerRuntime).value;
 		const harness = part.registry(SessionHarness);
 		const tell = async (
@@ -64,7 +64,7 @@ export default defineFacet((host) => {
 		};
 		part.contribute(HarnessPlugins, [
 			defineExtension({
-				name: threadsPlugin.id("pulls"),
+				name: sidebarPlugin.id("pulls"),
 				hooks: [
 					hook(ToolTask, {
 						afterTool: async (call, result, api, context) => {

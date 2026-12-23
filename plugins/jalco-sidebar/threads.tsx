@@ -2,7 +2,6 @@
 // the counts on their headers; a list has no count of its own, so one with pages left shows how many it has read, and
 // a +.
 import {
-	type ArchivedRow,
 	bool,
 	type Context,
 	MyMarks,
@@ -15,13 +14,11 @@ import {
 	NotAvailable,
 	type PagedHold,
 	useAction,
-	useArchived,
 	useHeld,
 	useLinks,
 	useMessages,
 	usePageSlot,
 	useSelection,
-	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
@@ -30,8 +27,6 @@ import { type ReactNode, useEffect, useId, useRef } from "react";
 import {
 	PinnedSessions,
 	ReturnedSessions,
-	RevivedSessions,
-	SettledSessions,
 	SnoozedSessions,
 	UnfiledSessions,
 	WorkingSessions,
@@ -58,7 +53,7 @@ import {
 import { type Far, FarRow, useFarSessions } from "./machines.tsx";
 import { messages } from "./messages.ts";
 import { byRepoName, bySession, waits } from "./order.ts";
-import { threadsPlugin } from "./plugin.ts";
+import { sidebarPlugin } from "./plugin.ts";
 import { type RepoName, useRepos } from "./repos.tsx";
 import { DetailsDialog } from "./session-card.tsx";
 import { type Machines, SessionRow, useMachineNames } from "./session-row.tsx";
@@ -75,7 +70,7 @@ type List<Of = Row> = PagedHold<Of>;
 type More = (ctx: Context) => Promise<unknown>;
 
 /** The lists' screen: the rail's own, so moving about in the app opens no new list. */
-export const SCREEN = { screen: threadsPlugin.id("rail") };
+export const SCREEN = { screen: sidebarPlugin.id("rail") };
 const NO_READ = [] as const;
 
 /** The person's folds, kept on this device; `null`: as the group starts. */
@@ -92,7 +87,7 @@ function moreOf(...lists: readonly List<unknown>[]): More | undefined {
 	return left.length === 0 ? undefined : (ctx) => Promise.all(left.map((more) => more(ctx)));
 }
 
-/** `children`: what other plugins put in the rail, above what is put away. */
+/** `children`: what other plugins put in the rail, Command's stashed sessions among them, below the snoozed ones. */
 export function Threads({ model, children }: { readonly model: RailModel; readonly children?: ReactNode }) {
 	const { t } = useWords();
 	const { root } = model;
@@ -100,15 +95,12 @@ export function Threads({ model, children }: { readonly model: RailModel; readon
 	const options = { workspace: root, ...SCREEN };
 	const unfiled = useSelection(UnfiledSessions, options);
 	const returned = useSelection(ReturnedSessions, options);
-	const revived = useSelection(RevivedSessions, options);
 	const pinned = useSelection(PinnedSessions, options);
 	const working = useSelection(WorkingSessions, options);
 	const snoozed = useSelection(SnoozedSessions, options);
-	const settled = useSelection(SettledSessions, options);
-	const archived = useArchived(root, SCREEN);
 	const waiting = useWaiting();
 	const far = useFarSessions();
-	const lists = [unfiled, returned, revived, pinned, working, snoozed];
+	const lists = [unfiled, returned, pinned, working, snoozed];
 	const elsewhere = useShownElsewhere();
 	const ready = useSaidReady();
 	const route = useRoute();
@@ -133,9 +125,7 @@ export function Threads({ model, children }: { readonly model: RailModel; readon
 	const placed = (entry: Entry) => ({ id: idOf(entry), waits: up.has(idOf(entry)) });
 	const entries = [...inPlay, ...far].sort((a, b) => bySession(placed(a), placed(b)));
 	const { repos, loose } = byRepo(entries, (each) => (isFar(each) ? (each.far.repo ?? undefined) : repoOf(each)));
-	const moreThreads = moreOf(unfiled, returned, revived, working);
-	const settledRows = grouped(rowsOf(settled), waiting, now).settled;
-	const archivedRows = rowsOf(archived).filter((row) => row.kind === SessionWorkspace.name);
+	const moreThreads = moreOf(unfiled, returned, working);
 	return (
 		<>
 			{watching}
@@ -172,27 +162,13 @@ export function Threads({ model, children }: { readonly model: RailModel; readon
 					</SidebarGroup>
 					{moreThreads === undefined ? null : <MoreButton more={moreThreads} />}
 				</section>
-				{children}
 				<div className="mt-auto">
 					{groups.snoozed.length === 0 ? null : (
 						<Fold count={groups.snoozed.length} group="snoozed" more={moreOf(snoozed)} root={root}>
 							<Rows {...shared} rows={groups.snoozed} />
 						</Fold>
 					)}
-					<Fold count={settledRows.length} group="settled" more={moreOf(settled)} root={root}>
-						<Listed empty={t("settledEmpty")} list={settled} none={settledRows.length === 0}>
-							<Rows {...shared} rows={settledRows} />
-						</Listed>
-					</Fold>
-					<Fold count={archivedRows.length} group="archived" more={moreOf(archived)} root={root}>
-						<Listed empty={t("archivedEmpty")} list={archived} none={archivedRows.length === 0}>
-							<SidebarMenu>
-								{archivedRows.map((row) => (
-									<ArchivedSession key={row.workspace} row={row} />
-								))}
-							</SidebarMenu>
-						</Listed>
-					</Fold>
+					{children}
 				</div>
 			</div>
 		</>
@@ -295,7 +271,7 @@ function useReturns(rows: readonly Row[], waiting: Waiting, now: number): void {
 }
 
 /** The groups under a fold of their own; a session in play is under its repository. */
-type Folded = Exclude<Group, "inbox" | "working"> | "archived";
+type Folded = Exclude<Group, "inbox" | "working">;
 
 const STARTS_OPEN: ReadonlySet<Folded> = new Set(["pinned"]);
 
@@ -325,7 +301,6 @@ function Fold({
 					className="w-full hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
 					onClick={() => setChosen(!open)}
 					type="button"
-					{...(group === "archived" ? { "data-coding-archive-fold": "" } : {})}
 				>
 					<span id={label}>{t(group)}</span>
 					{count === undefined || count === 0 ? null : (
@@ -401,51 +376,4 @@ function Rows({
 		);
 	});
 	return nested ? drawn : <SidebarMenu>{drawn}</SidebarMenu>;
-}
-
-/** A list's rows, or why there are none; `none`: none of those read belong to the group. */
-function Listed({
-	list,
-	none,
-	empty,
-	children,
-}: {
-	readonly list: List<unknown>;
-	readonly none: boolean;
-	readonly empty: string;
-	readonly children: ReactNode;
-}) {
-	if (list.kind === "loading") return null;
-	if (list.kind === "unavailable") return <NotAvailable />;
-	if (list.kind === "failed") return <ErrorLine text={list.error} />;
-	return none && !list.moreAfter ? <Note text={empty} /> : children;
-}
-
-/** An archived session can't be opened: a press restores it first. Plain text where its place gives no Move. */
-function ArchivedSession({ row }: { readonly row: ArchivedRow }) {
-	const { t } = useWords();
-	const links = useLinks();
-	const place = useWorkspace(row.parent, NO_READ);
-	const held = place.kind === "ready" ? place.held : undefined;
-	const action = useAction(held);
-	const move = held?.can.move;
-	return (
-		<SidebarMenuItem data-threads-archived={row.workspace}>
-			<SidebarMenuButton
-				aria-label={t("restore", row.name)}
-				className="text-muted-foreground"
-				disabled={move === undefined || action.pending}
-				onClick={() =>
-					void action.run(async (ctx) => {
-						await move?.archiveWorkspace({ workspace: row.workspace, archived: false }, ctx);
-						links.open({ kind: "workspace", workspace: row.workspace });
-					})
-				}
-			>
-				<span className="flex-1 truncate">{row.name}</span>
-				<TimeAgo at={row.archivedAt} className="font-mono text-[11px]" />
-			</SidebarMenuButton>
-			<ErrorLine text={action.error} />
-		</SidebarMenuItem>
-	);
 }

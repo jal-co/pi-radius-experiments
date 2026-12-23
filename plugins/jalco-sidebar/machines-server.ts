@@ -26,7 +26,8 @@ import { groupOf, type Waiting } from "./grouping.ts";
 import { addressOf } from "./machines-address.ts";
 import { type FarMachine, type FarSession, type Machine, type Opening, Machines, MachinesHere, MOST } from "./machines-contract.ts";
 import { callPi, hostsNamed, type Link, waitForPis } from "./machines-link.ts";
-import { threadsPlugin } from "./plugin.ts";
+import { sidebarPlugin } from "./plugin.ts";
+import { threadsPlugin } from "./stored.ts";
 import { RepoStore } from "./repos-server.ts";
 
 type Row = SelectionRow<WorkspaceId>;
@@ -94,7 +95,7 @@ export function serveMachines(host: FacetHost<PiRoamPrincipal>): void {
 				await client.load([], ctx);
 				const list = await client.get(
 					SelectionList,
-					{ selection: AllSessions.name, workspace: root, screen: threadsPlugin.id("machines") },
+					{ selection: AllSessions.name, workspace: root, screen: sidebarPlugin.id("machines") },
 					ctx,
 				);
 				const inbox = await client.get(RequestInbox, {}, ctx);
@@ -115,7 +116,7 @@ export function serveMachines(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					const sessions = await Promise.all(
 						rows
-							.filter((row) => !["settled", "snoozed"].includes(groupOf(row, waiting.get(row.row), Date.now())))
+							.filter((row) => groupOf(row, waiting.get(row.row), Date.now()) !== "snoozed")
 							.slice(0, MOST)
 							.map(async (row): Promise<FarSession> => {
 								const repo = await repos.top({ session: sessionOf(row.row) }, ctx);

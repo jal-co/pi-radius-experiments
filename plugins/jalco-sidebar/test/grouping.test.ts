@@ -5,6 +5,7 @@ import type { EpochMs, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
 import { FailedBefore, Filed, FiledAt, Pinned, SnoozedUntil } from "../contract.ts";
 import { type Group, grouped, groupOf, nextWake, returnedAt, type SessionFacts } from "../grouping.ts";
+import { sidebarPlugin } from "../plugin.ts";
 import { daysAfter, endOf, fieldValue, hoursOf, INDEFINITE, inDays, inHours, presetsAt } from "../presets.ts";
 
 const NOW = 1_000_000;
@@ -39,16 +40,22 @@ const CASES: readonly (readonly [string, SessionFacts, number | undefined, Group
 		undefined,
 		"snoozed",
 	],
-	["a settled session", facts(settled), undefined, "settled"],
-	["a settled session spoken in since", facts(settled, { touchedAt: 600 }), undefined, "inbox"],
-	["a settled session at work again", facts(settled, { touchedAt: 600, attention: "working" }), undefined, "working"],
+	["a session Threads had settled", facts(settled), undefined, "inbox"],
+	["one at work", facts(settled, { attention: "working" }), undefined, "working"],
 	["a half-written snooze", facts({ [Filed.name]: "snoozed" }), undefined, "inbox"],
-	["a half-written settle", facts({ [Filed.name]: "settled" }), undefined, "settled"],
 ];
 
 describe("a session's group", () => {
 	for (const [name, row, request, group] of CASES)
 		it(`${name}: ${group}`, () => assert.equal(groupOf(row, request, NOW), group));
+});
+
+it("reads what Threads stored: a new name would lose every pin and snooze", () => {
+	assert.deepEqual(
+		[Filed, FiledAt, SnoozedUntil, FailedBefore].map(({ name }) => name),
+		["filed", "filed-at", "snoozed-until", "failed-before"].map((short) => `dbachelder.threads.${short}`),
+	);
+	assert.equal(sidebarPlugin.name, "jalco.sidebar");
 });
 
 it("stores an ended snooze as a return at its wake time, an early wake at now, and nothing else", () => {

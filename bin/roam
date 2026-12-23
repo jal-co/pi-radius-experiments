@@ -194,7 +194,7 @@ UNIT
 	starts "$version" || { fail "it didn't start: journalctl --user -u pi-roam"; return 1; }
 	say "Pi Roam $version: running"
 	local plugin
-	for plugin in pierre-theme ask command agent-messages alerts threads github roam-secrets autocompact claude-pool hide-secrets guardrails; do
+	for plugin in pierre-theme ask command agent-messages alerts jalco-sidebar github roam-secrets autocompact claude-pool hide-secrets guardrails; do
 		pi_roam plugin install "$REPO/plugins/$plugin" --yes >/dev/null || fail "$plugin wasn't installed"
 	done
 	check_plugins

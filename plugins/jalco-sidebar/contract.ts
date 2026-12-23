@@ -3,6 +3,7 @@
 // condition can't read the clock, nor the person's open requests.
 import {
 	allOf,
+	anyOf,
 	arr,
 	attention,
 	bool,
@@ -19,19 +20,20 @@ import {
 	SessionId,
 	type Static,
 	str,
-	unread,
 } from "@earendil-works/pi-roam/v1";
 import { MachineId } from "@earendil-works/pi-roam/v1/environments";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { threadsPlugin } from "./plugin.ts";
+import { sidebarPlugin } from "./plugin.ts";
+import { threadsPlugin } from "./stored.ts";
 
 /**
- * How the person filed a session: not at all, snoozed, settled, or returned (woken or taken out of Settled, so it
- * stands in the Inbox at the time it came back rather than at its last message).
+ * How the person filed a session: not at all, snoozed, or returned (woken, so it stands at the time it came back rather
+ * than at its last message). `settled` is what Threads stored for a group this list no longer has: such a session is in
+ * play again.
  */
 export const Filed = threadsPlugin.mark("filed", oneOf("", "snoozed", "settled", "returned"), "");
 
-/** When it was filed so; a settled session with a newer message is back in play. */
+/** When it was filed so. */
 export const FiledAt = threadsPlugin.mark("filed-at", int<EpochMs>({ min: 0 }), 0 as EpochMs);
 
 /** When a snoozed session wakes; 0: not snoozed. */
@@ -50,64 +52,48 @@ const SESSIONS = { kinds: [SessionWorkspace], depth: "below" } as const satisfie
 const NEWEST = [{ by: "touchedAt", dir: "desc" }] as const;
 
 /** Never filed, not pinned, not at work: most of the Inbox. */
-export const UnfiledSessions = threadsPlugin.selection("unfiled", {
+export const UnfiledSessions = sidebarPlugin.selection("unfiled", {
 	...SESSIONS,
 	where: allOf(marked(Filed, ""), marked(Pinned, false), attention("none", "failed", "needs-you")),
 	sort: [...NEWEST],
 });
 
-/** Woken or unsettled, the latest return first. */
-export const ReturnedSessions = threadsPlugin.selection("returned", {
+/** Woken, the latest return first, and those Threads had settled. */
+export const ReturnedSessions = sidebarPlugin.selection("returned", {
 	...SESSIONS,
-	where: marked(Filed, "returned"),
+	where: anyOf(marked(Filed, "returned"), marked(Filed, "settled")),
 	sort: [{ by: "mark", mark: FiledAt.name, dir: "desc" }],
 });
 
-/** Settled, then spoken in again. */
-export const RevivedSessions = threadsPlugin.selection("revived", {
-	...SESSIONS,
-	where: allOf(marked(Filed, "settled"), unread(FiledAt, "touchedAt")),
-	sort: [...NEWEST],
-});
-
-export const PinnedSessions = threadsPlugin.selection("pinned", {
+export const PinnedSessions = sidebarPlugin.selection("pinned", {
 	...SESSIONS,
 	where: marked(Pinned, true),
 	sort: [...NEWEST],
 });
 
-export const WorkingSessions = threadsPlugin.selection("working", {
+export const WorkingSessions = sidebarPlugin.selection("working", {
 	...SESSIONS,
 	where: attention("working"),
 	sort: [...NEWEST],
 });
 
 /** Snoozed, the next to wake first. */
-export const SnoozedSessions = threadsPlugin.selection("snoozed", {
+export const SnoozedSessions = sidebarPlugin.selection("snoozed", {
 	...SESSIONS,
 	where: marked(Filed, "snoozed"),
 	sort: [{ by: "mark", mark: SnoozedUntil.name, dir: "asc" }],
 });
 
-/** Settled, the latest first. */
-export const SettledSessions = threadsPlugin.selection("settled", {
-	...SESSIONS,
-	where: marked(Filed, "settled"),
-	sort: [{ by: "mark", mark: FiledAt.name, dir: "desc" }],
-});
-
 /** Every session, for what this Pi tells the owner's other ones. */
-export const AllSessions = threadsPlugin.selection("all", { ...SESSIONS, sort: [...NEWEST] });
+export const AllSessions = sidebarPlugin.selection("all", { ...SESSIONS, sort: [...NEWEST] });
 
 export const MARKS = [Filed, FiledAt, SnoozedUntil, FailedBefore] as const;
 export const SELECTIONS = [
 	UnfiledSessions,
 	ReturnedSessions,
-	RevivedSessions,
 	PinnedSessions,
 	WorkingSessions,
 	SnoozedSessions,
-	SettledSessions,
 	AllSessions,
 ] as const;
 
@@ -126,7 +112,7 @@ export const Pull = obj({
 export type Pull = Static<typeof Pull>;
 
 /** A session's pull requests, for whoever is present in it: its worker adds them, a page showing them keeps them fresh. */
-export const SessionPulls = threadsPlugin.remote("pulls", {
+export const SessionPulls = sidebarPlugin.remote("pulls", {
 	version: 1,
 	params: { session: SessionId },
 	hostAddress: () => Server(),
@@ -164,7 +150,7 @@ export type Look = Static<typeof Look>;
  * The repositories a session works in, the likeliest first, and the one it settled in (`home`, one row or none): the
  * first it did real work in, which it keeps. Its worker says which folders it saw.
  */
-export const SessionRepos = threadsPlugin.remote("repos", {
+export const SessionRepos = sidebarPlugin.remote("repos", {
 	version: 2,
 	params: { session: SessionId },
 	hostAddress: () => Server(),

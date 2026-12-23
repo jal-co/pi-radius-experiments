@@ -1,6 +1,6 @@
 // The sessions of the owner's Pis on other machines, for the sidebar: what a Pi says of its own, and what it heard.
 import { arr, bool, EpochMs, method, nullable, obj, oneOf, Server, type Static, str } from "@earendil-works/pi-roam/v1";
-import { threadsPlugin } from "./plugin.ts";
+import { sidebarPlugin } from "./plugin.ts";
 
 /** The most sessions a Pi tells of: the newest. */
 export const MOST = 100;
@@ -35,7 +35,7 @@ export const Opening = obj({ machine: str({ min: 1, max: 100 }), session: str({ 
 export type Opening = Static<typeof Opening>;
 
 /** For the owner's pages alone. */
-export const Machines = threadsPlugin.remote("machines", {
+export const Machines = sidebarPlugin.remote("machines", {
 	version: 2,
 	params: {},
 	hostAddress: () => Server(),
@@ -47,7 +47,7 @@ export const Machines = threadsPlugin.remote("machines", {
 	},
 });
 
-export const MachinesHere = threadsPlugin.local("machines-here", {
+export const MachinesHere = sidebarPlugin.local("machines-here", {
 	version: 2,
 	params: {},
 	members: {

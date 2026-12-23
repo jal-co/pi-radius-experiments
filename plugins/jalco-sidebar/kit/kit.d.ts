@@ -3,7 +3,7 @@
 import * as CLSX from 'clsx';
 import { Command as CommandPrimitive } from 'cmdk';
 import { cn } from 'cn';
-import { ArrowLeftIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleStopIcon, ClockIcon, EyeIcon, EyeOffIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, KeyRoundIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, LockIcon, MessageSquareIcon, MessagesSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, RefreshCwIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Trash2Icon, TriangleAlertIcon, Undo2Icon, UserPlusIcon, XIcon } from 'lucide-react';
+import { ArrowLeftIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleStopIcon, ClockIcon, CornerDownLeftIcon, EyeIcon, EyeOffIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, KeyRoundIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, LockIcon, MessageSquareIcon, MessagesSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, RefreshCwIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Trash2Icon, TriangleAlertIcon, Undo2Icon, UserPlusIcon, XIcon } from 'lucide-react';
 import { Checkbox as CheckboxPrimitive, Collapsible as CollapsiblePrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, Popover as PopoverPrimitive, Progress as ProgressPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React$1 from 'react';
 
@@ -270,6 +270,7 @@ export {
 	CircleDashedIcon,
 	CircleStopIcon,
 	ClockIcon,
+	CornerDownLeftIcon,
 	EyeIcon,
 	EyeOffIcon,
 	FolderGit2Icon,

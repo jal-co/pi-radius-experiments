@@ -1,3 +1,11 @@
+## [0.8.0]
+
+- Renamed from Threads to jalco-sidebar (`jalco.sidebar`). It is based on
+  [Threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder, whose license and copyright stay. What Threads
+  stored is kept; turn Threads off before you install this one.
+- Settled and Archived are gone. A session leaves the list by Command's Stash or Clean up, on its row and in its menu.
+  Sessions that were settled are back in the list.
+
 ## [0.7.0]
 
 - The sessions of your Pis on other machines are in the list too, under the same repository, each with its machine's
