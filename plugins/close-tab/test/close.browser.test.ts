@@ -101,7 +101,9 @@ it("closes the focused tab and never the chat", { skip: BROWSER_SKIP }, async ()
 
 it("stops nothing that runs in the tab it closes", { skip: BROWSER_SKIP }, async () => {
 	const folder = await mkdtemp(join(tmpdir(), "close-tab-"));
-	const [ticks, conversation, typed] = ["ticks", "conversation", "typed"].map((name) => join(folder, name)) as [string, string, string];
+	const ticks = join(folder, "ticks");
+	const conversation = join(folder, "conversation");
+	const typed = join(folder, "typed");
 	const run = callAnswer("codemode", { code: `return await tools.bash({ command: ${JSON.stringify(`for i in $(seq 80); do echo $$ >> ${ticks}; sleep 0.25; done`)} })` });
 	const spawn = callAnswer("codemode", {
 		code: `const { conversation } = await tools.pi__subagents__tools__spawn({ name: "helper", task: "Work" }); return await tools.bash({ command: "echo " + conversation + " > ${conversation}" })`,

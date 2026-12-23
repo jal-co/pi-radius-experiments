@@ -12,10 +12,10 @@ function CloseKey() {
 	useEffect(() => {
 		const heard = ({ data, source }: MessageEvent) => {
 			const frame = [...document.querySelectorAll<HTMLIFrameElement>(FRAMES)].find((each) => each.contentWindow === source);
-			if (frame === undefined || typeof data !== "object" || data === null) return;
-			if (data.channel === WIDGETS && data.kind === "ready") listen(frame);
+			if (frame === undefined) return;
+			if (data?.channel === WIDGETS && data.kind === "ready") listen(frame);
 			// The widget's own code can send this too: it counts only while the person is in that widget.
-			else if (data.channel === PRESSED && document.activeElement === frame) close(frame);
+			else if (data?.channel === PRESSED && document.activeElement === frame) close(frame);
 		};
 		addEventListener("message", heard);
 		for (const frame of document.querySelectorAll<HTMLIFrameElement>(FRAMES)) listen(frame);
