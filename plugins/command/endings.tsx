@@ -116,7 +116,7 @@ export function Endings({ root, thing, working }: { readonly root: WorkspaceId; 
 			<SidebarMenu className="font-sans">
 				{stashed.length > 0 && (
 					<SidebarMenuItem>
-						<SidebarMenuButton aria-expanded={open} size="sm" className="text-muted-foreground" onClick={() => setOpen(!open)}>
+						<SidebarMenuButton aria-expanded={open} size="sm" className="text-muted-foreground pointer-coarse:h-11" onClick={() => setOpen(!open)}>
 							<span className="flex-1">Stashed</span>
 							<Badge variant="secondary" className="h-4.5 min-w-4.5 px-1.5 text-[11px] text-muted-foreground tabular-nums">{stashed.length}</Badge>
 							<ChevronRightIcon className={cn("transition-transform", open && "rotate-90")} />
