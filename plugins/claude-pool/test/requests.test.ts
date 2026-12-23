@@ -365,6 +365,87 @@ describe("the relay between the command and Anthropic", () => {
 	});
 });
 
+describe("where Claude is told it works", () => {
+	const machines = {
+		"on the Pi's machine": "Tools run on This device, in /home/someone/project.",
+		"on another machine": "Tools run on Laptop, in /Users/someone/project.",
+	};
+	const said = { type: "text", text: "hello" };
+	const reply: NativeFrame = { type: "assistant", message: { role: "assistant", content: [said] } };
+	const answers = (_at: number, _request: unknown, response: import("node:http").ServerResponse) =>
+		response.writeHead(200, { "content-type": "text/event-stream" }).end(sse(EVENTS));
+	const ENVIRONMENT = [
+		"# Environment",
+		" - In `curl`, send untrusted values with `--form-string`, not `-F`.",
+		"",
+		"You are powered by the model named Haiku 5.5.",
+		"",
+		"Today's date is 2026-01-02.",
+	].join("\n");
+	const run = (upstreamUrl: string, systemPrompt: string, frames: NativeFrame[], more: object = {}) =>
+		runClaudeRequest({
+			model: "haiku",
+			systemPrompt,
+			manifest: [],
+			extraBody: {},
+			nativeSystemInjections: [],
+			sessionId: "where",
+			frames,
+			upstreamUrl,
+			env: { ...fake.env, FAKE_CLAUDE_RELAY: "1" },
+			...more,
+		});
+	/** A request without its cache marks, which move from turn to turn. */
+	const bare = (body: string) =>
+		JSON.parse(body, (key, value) => (key === "cache_control" ? undefined : value)) as {
+			system: unknown;
+			messages: { role: string; content: { text: string }[] }[];
+		};
+
+	for (const [name, line] of Object.entries(machines))
+		it(`${name}: only Pi's folder and machine, and each turn starts with the turn before`, async () => {
+			const prompt = `You help.\n<machine>\n${line}\n</machine>`;
+			await upstream(answers, async (url, bodies) => {
+				const first = await run(url, prompt, [frame("one")]);
+				const { initialSystemMessages } = first;
+				const two = [{ ...frame("one"), shouldQuery: false as const }, reply, frame("two")];
+				await run(url, prompt, two, { initialSystemMessages });
+				// And from a new process, which is given the whole history.
+				await closeClaudeProcesses();
+				const three = [...two.slice(0, 2), { ...frame("two"), shouldQuery: false as const }, reply, frame("three")];
+				await run(url, prompt, three, { initialSystemMessages });
+
+				assert.equal(bodies.length, 3);
+				for (const body of bodies) {
+					assert.doesNotMatch(body, /pi-roam-claude-pool|working directory|git repository|Platform|Shell|OS Version/);
+					assert.equal(body.split(line).length, 2, "Pi's line, once");
+				}
+				const [a, b, c] = bodies.map(bare);
+				assert.equal(a!.messages[1]!.content[0]!.text, ENVIRONMENT);
+				assert.deepEqual(b!.system, a!.system);
+				assert.deepEqual(b!.messages.slice(0, a!.messages.length), a!.messages);
+				assert.deepEqual(c!.messages.slice(0, b!.messages.length), b!.messages);
+			});
+		});
+
+	it("goes from a chat's stored environment too, and stays in what Pi or a person says", async () => {
+		const stored = (text: string) => [{ role: "system", content: text }];
+		const own = " - Platform: linux\n - Shell: zsh";
+		await upstream(answers, async (url, bodies) => {
+			await run(url, "You help.", [frame(own)], {
+				initialSystemMessages: stored(
+					"<system-reminder>\n# Environment\nYou have been invoked in the following environment: \n - Primary working directory: /tmp/pi-roam-claude-pool-1000/empty\n - Is a git repository: false\n\nToday's date is 2026-01-01.\n</system-reminder>",
+				),
+				nativeSystemInjections: [{ beforeAssistant: null, content: [{ type: "text", text: own }] }],
+			});
+			assert.deepEqual(
+				bare(bodies[0]!).messages.map(({ content }) => (typeof content === "string" ? content : content[0]!.text)),
+				[own, "<system-reminder>\n# Environment\n\nToday's date is 2026-01-01.\n</system-reminder>", own],
+			);
+		});
+	});
+});
+
 describe("the command itself", () => {
 	it("ending a turn without an answer is an error Pi tries again", async () => {
 		const { message } = await ask([system, user("EMPTY")]);

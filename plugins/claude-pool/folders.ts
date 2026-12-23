@@ -18,8 +18,8 @@ async function ownFolder(): Promise<string> {
 }
 
 /**
- * Where the command runs: always the same folder, with nothing in it. The command tells the model its path and keeps logs
- * per path, and the folder the agent works in may be on another machine.
+ * Where the command runs: always the same folder, with nothing in it. The command keeps logs per path, and the folder the
+ * agent works in may be on another machine. The command tells the model this path too, which the relay takes out.
  */
 export async function emptyFolder(): Promise<string> {
 	const folder = join(await ownFolder(), "empty");

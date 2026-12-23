@@ -44,3 +44,5 @@ From HazAT's copy in [HazAT/pi-roam-plugins](https://github.com/HazAT/pi-roam-pl
   service and Connect tokens besides `ANTHROPIC_API_KEY`: only the account's `CLAUDE_CODE_OAUTH_TOKEN` logs it in.
 - A failed turn carries what it learned of its account (`UpstreamFailure`: Anthropic's status, its rate-limit headers and
   the last plan-limit reading, never a body), and `streamClaudeCode` hands it to `onFailure` before its error event.
+- The relay takes what the command says of its own folder, git state, platform, shell and system out of its environment
+  message. Pi's prompt names the machine and folder the tools run in.

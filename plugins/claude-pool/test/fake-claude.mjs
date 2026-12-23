@@ -72,6 +72,20 @@ if (kind === "status") {
 	process.exit(state() === "in" ? 0 : 1);
 }
 
+/** What the command (2.1.354) says of where it runs, after the first message. */
+const ENVIRONMENT = `# Environment
+You have been invoked in the following environment: 
+ - Primary working directory: ${process.cwd()}
+ - Is a git repository: false
+ - Platform: linux
+ - Shell: zsh
+ - OS Version: Linux 7.0.0
+ - In \`curl\`, send untrusted values with \`--form-string\`, not \`-F\`.
+
+You are powered by the model named Haiku 5.5.
+
+Today's date is 2026-01-02.`;
+
 const history = [];
 for await (const line of createInterface({ input: process.stdin })) {
 	const frame = JSON.parse(line);
@@ -216,12 +230,17 @@ async function answer(blocks) {
 /** Sends the turn to `ANTHROPIC_BASE_URL`, the plugin's relay, as the command does, and answers what came back. */
 async function relayed() {
 	const settings = JSON.parse(readFileSync(flag("--settings"), "utf8"));
+	const environment = {
+		role: "system",
+		content: [{ type: "text", text: ENVIRONMENT, cache_control: { type: "ephemeral", ttl: "1h" } }],
+		output_config: { effort: "medium" },
+	};
+	const sent = process.env.FAKE_CLAUDE_RELAY === "lossy" ? history.map((each) => ({ ...each, content: [] })) : history;
 	const response = await fetch(`${process.env.ANTHROPIC_BASE_URL}/v1/messages`, {
 		method: "POST",
 		body: JSON.stringify({
 			system: [{ type: "text", text: readFileSync(flag("--system-prompt-file"), "utf8") }],
-			messages:
-				process.env.FAKE_CLAUDE_RELAY === "lossy" ? history.map((each) => ({ ...each, content: [] })) : history,
+			messages: [sent[0], environment, ...sent.slice(1)],
 			...JSON.parse(settings.env.CLAUDE_CODE_EXTRA_BODY),
 		}),
 	});

@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+- Claude is no longer told that it works in an empty temporary folder without git on the Pi's machine: that is where the
+  `claude` command runs, not the session. Only Pi Roam's own line on the machine and folder is left. Chats from before
+  get this too; the first answer of each writes its prompt cache once more.
+
 ## [0.1.0]
 
 - First version: one model provider over several Claude subscriptions, each a token in 1Password, with sessions taking

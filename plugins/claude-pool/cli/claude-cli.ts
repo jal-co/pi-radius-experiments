@@ -1059,6 +1059,28 @@ function withDateReminderAtEnd(messages: NativeRequestMessage[]): NativeRequestM
   return [...output, { role: "system", content: newest }];
 }
 
+// The heading's sentence and the lines of Claude Code's "# Environment" that describe where the command itself runs.
+const OWN_SURROUNDINGS =
+  /^(?:You have been invoked in the following environment:| - (?:Primary working directory|Is a git repository|Platform|Shell|OS Version):|.*\bpi-roam-claude-pool-\d+\b).*\n?/gmu;
+
+/**
+ * Drop what Claude Code says about its own folder and machine: it runs in an empty folder of the Pi's machine, while Pi's
+ * tools run in the session's folder, maybe on another machine, which Pi's prompt names. Done at every send, not where the
+ * environment message is stored, so that chats from before this get it too and all turns share one prefix.
+ */
+function withoutOwnSurroundings(messages: NativeRequestMessage[]): NativeRequestMessage[] {
+  const clean = (text: string) => text.replace(OWN_SURROUNDINGS, "");
+  return messages.map((message) => {
+    if (message.role !== "system") return message;
+    if (typeof message.content === "string") return { ...message, content: clean(message.content) };
+    if (!Array.isArray(message.content)) return message;
+    const content = message.content.map((block: unknown) =>
+      isBlock(block) && typeof block.text === "string" ? { ...block, text: clean(block.text) } : block,
+    );
+    return { ...message, content };
+  });
+}
+
 export function rewriteInitialRequest(
   body: Buffer,
   frames: NativeFrame[],
@@ -1086,7 +1108,8 @@ export function rewriteInitialRequest(
     messages.splice(1, systemEnd - 1, ...(structuredClone(initialSystemMessages) as NativeRequestMessage[]));
   }
   if (messages) {
-    messages = withDateReminderAtEnd(withoutRepeatedSystemMessages(messages));
+    // Pi's own system messages come in below, and are left as they are.
+    messages = withoutOwnSurroundings(withDateReminderAtEnd(withoutRepeatedSystemMessages(messages)));
     payload.messages = messages;
   }
 
@@ -1254,8 +1277,7 @@ class ClaudeProcess {
       ];
 
       child = spawnCommand(command, args, {
-        // Claude Code tells the model its process cwd. Keep transport files
-        // private while exposing Pi's real working directory to the model.
+        // Claude Code tells the model its process cwd; the relay takes that out (`withoutOwnSurroundings`).
         cwd: input.cwd ?? (await emptyFolder()),
         env,
         windowsHide: true,
