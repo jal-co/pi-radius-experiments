@@ -21,6 +21,8 @@ export type Shown = {
 	readonly body: string;
 	/** The chat is in front of the owner: shown only if they left the Mac. */
 	readonly looking: boolean;
+	/** What a click opens instead of the Pi Roam app: the chat, on a Mac that runs no Pi. */
+	readonly url?: string;
 };
 export type Line = { readonly show: Shown } | { readonly clear: { readonly id?: string; readonly session?: string } };
 
