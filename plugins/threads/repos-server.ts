@@ -41,6 +41,8 @@ export const RepoStore = threadsPlugin.local("repo-store", {
 		/** Adds what was seen; the first repository to reach `SETTLED` becomes the session's home, for good. */
 		add: method(obj({ session: SessionId, machine: MachineId, repos: arr(obj({ repo: Repo, top: str() })) })),
 		place: method(obj({ session: SessionId }), nullable(Place)),
+		/** The repository its row is under: its home, else the likeliest. */
+		top: method(obj({ session: SessionId }), nullable(obj({ key: str(), name: str() }))),
 		forget: method(obj({ session: SessionId })),
 	},
 });
@@ -123,6 +125,13 @@ export function serveRepos(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const home = await tx.get(homes, { session });
 					return home === undefined ? null : { machine: home.machine, folder: home.folder };
+				}, ctx),
+			top: async ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					const home = await tx.get(homes, { session });
+					if (home !== undefined) return { key: home.key, name: home.name };
+					const [likeliest] = (await tx.page(repos, ofSession({ session }), 1)).items;
+					return likeliest === undefined ? null : { key: likeliest.key, name: likeliest.name };
 				}, ctx),
 			forget: ({ session }, ctx) =>
 				self.tx(async (tx) => {

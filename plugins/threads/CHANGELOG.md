@@ -1,3 +1,10 @@
+## [0.7.0]
+
+- The sessions of your Pis on other machines are in the list too, under the same repository, each with its machine's
+  name. They open in their own Pi. A machine that is away keeps its rows, marked Offline.
+- The list keeps still while sessions work: repositories by name, sessions by when they were made. Those that wait for
+  you go to the top of their repository.
+
 ## [0.6.0]
 
 - In jal-co/pi-roam-stuff from here on: one list by repository, for Pi Roam 1.10.

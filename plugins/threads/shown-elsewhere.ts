@@ -5,7 +5,9 @@ import { useEffect, useMemo, useSyncExternalStore } from "react";
 
 const SESSIONS = "data-rail-shown-elsewhere";
 const INBOX = "data-rail-inbox-elsewhere";
+const READY = "data-rail-ready";
 const read = () => document.documentElement.getAttribute(SESSIONS) ?? "";
+const readReady = () => document.documentElement.getAttribute(READY) ?? "";
 const readInbox = () => document.documentElement.hasAttribute(INBOX);
 const idsOf = (said: string) => said.split(" ").filter(Boolean);
 
@@ -30,12 +32,26 @@ export function useShowsInbox(shows: boolean): void {
 
 function subscribe(changed: () => void): () => void {
 	const watch = new MutationObserver(changed);
-	watch.observe(document.documentElement, { attributeFilter: [SESSIONS, INBOX] });
+	watch.observe(document.documentElement, { attributeFilter: [SESSIONS, INBOX, READY] });
 	return () => watch.disconnect();
 }
 
 export function useShownElsewhere(): readonly string[] {
 	const said = useSyncExternalStore(subscribe, read);
+	return useMemo(() => idsOf(said), [said]);
+}
+
+/** Says `sessions` reported themselves ready or stuck, while the caller is mounted. */
+export function useSaysReady(sessions: readonly string[]): void {
+	const said = sessions.join(" ");
+	useEffect(() => {
+		document.documentElement.setAttribute(READY, said);
+		return () => document.documentElement.removeAttribute(READY);
+	}, [said]);
+}
+
+export function useSaidReady(): readonly string[] {
+	const said = useSyncExternalStore(subscribe, readReady);
 	return useMemo(() => idsOf(said), [said]);
 }
 

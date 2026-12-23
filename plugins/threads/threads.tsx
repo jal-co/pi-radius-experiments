@@ -24,7 +24,8 @@ import {
 	useWorkspace,
 } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel } from "@earendil-works/pi-roam/v1/web/coding";
-import { TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
+import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
+import { markOf, TimeAgo } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, useEffect, useId, useRef } from "react";
 import {
 	PinnedSessions,
@@ -54,18 +55,22 @@ import {
 	SidebarMenuSub,
 	ErrorLine,
 } from "./kit/kit.js";
+import { type Far, FarRow, useFarSessions } from "./machines.tsx";
 import { messages } from "./messages.ts";
+import { byRepoName, bySession, waits } from "./order.ts";
 import { threadsPlugin } from "./plugin.ts";
 import { type RepoName, useRepos } from "./repos.tsx";
 import { DetailsDialog } from "./session-card.tsx";
 import { type Machines, SessionRow, useMachineNames } from "./session-row.tsx";
-import { useShownElsewhere } from "./shown-elsewhere.ts";
+import { useSaidReady, useShownElsewhere } from "./shown-elsewhere.ts";
 import { Tip } from "./tip.tsx";
 import { useNow } from "./use-now.ts";
 import { useWaiting } from "./use-waiting.ts";
 import { threadsWeb } from "./web-plugin.ts";
 
 type Row = SelectionRow<WorkspaceId>;
+/** A session of this Pi, or one of the owner's on another machine. */
+type Entry = Row | Far;
 type List<Of = Row> = PagedHold<Of>;
 type More = (ctx: Context) => Promise<unknown>;
 
@@ -102,8 +107,12 @@ export function Threads({ model, children }: { readonly model: RailModel; readon
 	const settled = useSelection(SettledSessions, options);
 	const archived = useArchived(root, SCREEN);
 	const waiting = useWaiting();
+	const far = useFarSessions();
 	const lists = [unfiled, returned, revived, pinned, working, snoozed];
 	const elsewhere = useShownElsewhere();
+	const ready = useSaidReady();
+	const route = useRoute();
+	const waited = useRef<ReadonlySet<string>>(new Set());
 	const rows = lists.flatMap(rowsOf).filter(({ row }) => !elsewhere.includes(row));
 	const now = useNow(nextWake(rowsOf(snoozed), Date.now()));
 	useReturns(rowsOf(snoozed), waiting, now);
@@ -111,9 +120,19 @@ export function Threads({ model, children }: { readonly model: RailModel; readon
 	if (unfiled.kind === "unavailable") return <NotAvailable />;
 	const failed = lists.find((list) => list.kind === "failed");
 	const shared = { model, now, waiting, machines };
-	const inPlay = [...groups.inbox, ...groups.working].sort((a, b) => b.touchedAt - a.touchedAt);
+	const inPlay = [...groups.inbox, ...groups.working];
 	const [repoOf, watching] = useRepos(inPlay);
-	const { repos, loose } = byRepo(inPlay, repoOf);
+	const waitingNow = new Set([
+		...inPlay.filter((row) => waiting.has(row.row) || ready.includes(row.row) || UP.has(markOf(row))).map(({ row }) => row as string),
+		...far.filter(({ far, on }) => on.online && UP.has(far.state)).map(({ far }) => far.session),
+	]);
+	const up = waits(waitingNow, waited.current, route.kind === "target" ? route.path.at(-1) : undefined);
+	useEffect(() => {
+		waited.current = up;
+	});
+	const placed = (entry: Entry) => ({ id: idOf(entry), waits: up.has(idOf(entry)) });
+	const entries = [...inPlay, ...far].sort((a, b) => bySession(placed(a), placed(b)));
+	const { repos, loose } = byRepo(entries, (each) => (isFar(each) ? (each.far.repo ?? undefined) : repoOf(each)));
 	const moreThreads = moreOf(unfiled, returned, revived, working);
 	const settledRows = grouped(rowsOf(settled), waiting, now).settled;
 	const archivedRows = rowsOf(archived).filter((row) => row.kind === SessionWorkspace.name);
@@ -201,12 +220,17 @@ function NewChat({ model }: { readonly model: RailModel }) {
 	);
 }
 
-type RepoRows = { readonly repo: RepoName; readonly sessions: readonly Row[] };
+const isFar = (entry: Entry): entry is Far => "far" in entry;
+const idOf = (entry: Entry): string => (isFar(entry) ? entry.far.session : entry.row);
+/** What waits for the person: a failure, an answer they haven't seen, a question. A run under way moves nothing. */
+const UP: ReadonlySet<string> = new Set(["failed", "unread", "done", "needs-you"]);
 
-/** `sessions` (newest first) by repository, the one with the newest first; `loose`: in none that is known. */
-function byRepo(sessions: readonly Row[], repoOf: (row: Row) => RepoName | undefined) {
-	const repos = new Map<string, { readonly repo: RepoName; readonly sessions: Row[] }>();
-	const loose: Row[] = [];
+type RepoRows = { readonly repo: RepoName; readonly sessions: readonly Entry[] };
+
+/** `sessions`, in their order, by repository; `loose`: in none that is known. */
+function byRepo(sessions: readonly Entry[], repoOf: (entry: Entry) => RepoName | undefined) {
+	const repos = new Map<string, { readonly repo: RepoName; readonly sessions: Entry[] }>();
+	const loose: Entry[] = [];
 	for (const row of sessions) {
 		const repo = repoOf(row);
 		const group = repo && repos.get(repo.key);
@@ -214,7 +238,8 @@ function byRepo(sessions: readonly Row[], repoOf: (row: Row) => RepoName | undef
 		else if (group === undefined) repos.set(repo.key, { repo, sessions: [row] });
 		else group.sessions.push(row);
 	}
-	return { repos: [...repos.values()] as readonly RepoRows[], loose };
+	const named: readonly RepoRows[] = [...repos.values()].sort((a, b) => byRepoName(a.repo, b.repo));
+	return { repos: named, loose };
 }
 
 /** A repository's sessions under its fold. Folded, those that need the person still show. */
@@ -222,7 +247,11 @@ function RepoGroup({ repo, sessions, ...shared }: RowsProps & RepoRows) {
 	const { model, waiting } = shared;
 	const [chosen, setChosen] = usePageSlot(Folds, `${model.root} repo ${repo.key}`);
 	const open = chosen ?? true;
-	const shown = open ? sessions : sessions.filter((row) => waiting.has(row.row) || row.attention === "failed");
+	const shown = open ? sessions : sessions.filter((each) =>
+				isFar(each)
+					? each.on.online && (each.far.state === "needs-you" || each.far.state === "failed")
+					: waiting.has(each.row) || each.attention === "failed",
+			);
 	return (
 		<SidebarMenuItem data-threads-group="repo" data-threads-repo={repo.key}>
 			<SidebarMenuButton aria-expanded={open} onClick={() => setChosen(!open)} title={repo.key.replace(/^[^/]*:/, "")}>
@@ -353,11 +382,12 @@ function Rows({
 	nested = false,
 	...shared
 }: RowsProps & {
-	readonly rows: readonly Row[];
+	readonly rows: readonly Entry[];
 	/** In their repository's own list (`SidebarMenuSub`), else a list of their own. */
 	readonly nested?: boolean;
 }) {
 	const drawn = rows.map((row) => {
+		if (isFar(row)) return <FarRow {...row} key={`${row.on.machine.name} ${row.far.session}`} nested={nested} />;
 		const asked = waiting.get(row.row);
 		return (
 			<SessionRow

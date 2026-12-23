@@ -4,6 +4,7 @@ import { defineFacet } from "@earendil-works/pi-roam/v1";
 import { serveMarks, serveSelections } from "@earendil-works/pi-roam/v1/server";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 import { MARKS, SELECTIONS } from "./contract.ts";
+import { serveMachines } from "./machines-server.ts";
 import { PullStore, servePulls } from "./pulls-server.ts";
 import { RepoStore, serveRepos } from "./repos-server.ts";
 
@@ -12,6 +13,7 @@ export default defineFacet((host, self) => {
 	serveSelections(host, SELECTIONS);
 	servePulls(host);
 	serveRepos(host);
+	serveMachines(host);
 	self.contribute(SessionRemoved, async (session, ctx) => {
 		await (await ctx.get(PullStore, {})).forget({ session }, ctx);
 		await (await ctx.get(RepoStore, {})).forget({ session }, ctx);

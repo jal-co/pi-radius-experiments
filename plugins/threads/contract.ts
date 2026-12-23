@@ -96,6 +96,9 @@ export const SettledSessions = threadsPlugin.selection("settled", {
 	sort: [{ by: "mark", mark: FiledAt.name, dir: "desc" }],
 });
 
+/** Every session, for what this Pi tells the owner's other ones. */
+export const AllSessions = threadsPlugin.selection("all", { ...SESSIONS, sort: [...NEWEST] });
+
 export const MARKS = [Filed, FiledAt, SnoozedUntil, FailedBefore] as const;
 export const SELECTIONS = [
 	UnfiledSessions,
@@ -105,6 +108,7 @@ export const SELECTIONS = [
 	WorkingSessions,
 	SnoozedSessions,
 	SettledSessions,
+	AllSessions,
 ] as const;
 
 export const PullState = oneOf("open", "draft", "merged", "closed");

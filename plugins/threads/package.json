@@ -1,6 +1,6 @@
 {
 	"name": "@dbachelder/pi-roam-threads",
-	"version": "0.6.0",
+	"version": "0.7.0",
 	"description": "The sidebar as one list: your sessions by the repository they work in, with where each stands, its pull requests, and Snooze and Settle for what can wait.",
 	"keywords": [
 		"pi-roam",

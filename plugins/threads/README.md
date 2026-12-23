@@ -12,6 +12,16 @@ The sidebar as one list: your sessions by the git repository they work in, with 
 - **Settle** files a session you are done with. A new message brings it back.
 - With [Command](../command), its Board and Coordinator stand at the top, and the board takes the Inbox button's place.
 
+## Your other machines
+
+A Pi on each machine, one list: install the plugin on both, and put the other's ssh name in `~/.config/roam/hosts` on one
+of them (the file [`roam`](../../bin/roam) and [Desktop alerts](../alerts) read too). That one keeps an ssh connection
+open, both ways, so the other needs no way in.
+
+A session of the other Pi is under the same repository, with its machine's name. It opens in its own Pi, in the Pi Roam
+app or at Radius, so turn on **Open this Pi from anywhere** on both. Only the Pi's owner sees them. Settled and snoozed
+ones are left out, and can only be filed in their own Pi. While a machine is away its rows stay, marked Offline.
+
 ## Pull requests
 
 A session gets a pull request when one of its agents opens or acts on it with `gh pr` (by its address), or when a person
