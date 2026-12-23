@@ -110,6 +110,7 @@ export function from(host: string, line: Partial<Record<"show" | "clear", unknow
 				subtitle: `${words(show.subtitle)} · ${host}`,
 				body: words(show.body),
 				looking: show.looking === true,
+				...(typeof show.url === "string" ? { url: show.url } : {}),
 			},
 		};
 	}
