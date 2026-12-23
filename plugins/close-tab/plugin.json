@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.close-tab",
+	"version": "0.1.0",
+	"title": "Close tab",
+	"description": "Cmd+W closes a widget's tab while you're clicked into the widget.",
+	"icon": "close"
+}
