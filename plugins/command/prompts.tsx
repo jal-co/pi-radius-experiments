@@ -92,7 +92,7 @@ export function Confirm({ question, onClose }: { readonly question: Question; re
 
 const KEYS: readonly (readonly [string, string])[] = [
 	["j k", "Move"], ["enter", "Open, answer or launch"], ["s", "Message the session"], ["o", "Open the pull request, or the issue"],
-	["l", "Open in Linear"], ["u", "Resume a failed or stashed task"], ["z", "Stash: stop it and put it away, its work as it is"],
+	["l", "Open in Linear"], ["u", "Resume a failed task, or bring back one cleaned up"], ["z", "Stash: out of the list until you bring it back, which z does on a stashed one"],
 	["d", "Stop a task's run"], ["D", "Clean up: stop it, remove its worktree, take it out of the list"], ["a", "Clean up every merged task"],
 	["h", "Hide the row, or show it again"], ["H", "The hidden rows"], ["n", "New task from a line"], ["w", "Queue a fix, starting nothing"],
 	["/", "Search Linear, or paste an issue's link"], ["c", "Tell the coordinator"], ["x", "Show more: the Inbox's history, the backlog, cleaned up tasks"], ["r", "Refresh"], ["1 2 3 4", "Tabs"],

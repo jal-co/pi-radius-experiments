@@ -1,5 +1,5 @@
 // A session's row, two lines as T3 Code draws a thread: its name and status, then its machine and pull
-// requests. Under a pointer Snooze, Stash and Clean up take the status's place.
+// requests. Under a pointer Stash and Clean up take the status's place.
 //
 // The first line is Pi Roam's own `RailRowView`, so opening, renaming, dragging, the right-click menu and the focus
 // after a move stay the coding app's; `session-row.module.css` stretches its link over the whole row and hides the
@@ -167,7 +167,7 @@ type QuickProps = {
 	readonly run: (work: (ctx: Context) => Promise<void>) => void;
 };
 
-/** The buttons under a pointer: Snooze and the two endings, or the way back from a snooze. A run under way is never ended here. */
+/** The buttons under a pointer: Stash and Clean up, or the way back from a stash. A run under way is never ended here. */
 function Quick({ row, railRow, group, busy, run }: QuickProps) {
 	const { t } = useMessages(messages);
 	const text = useMessageText();

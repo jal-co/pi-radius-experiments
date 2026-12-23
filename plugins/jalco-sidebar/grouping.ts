@@ -1,4 +1,4 @@
-// Which group a session is in, as T3 Code sorts its threads: snoozed, pinned, working, else the Inbox.
+// Which group a session is in, as T3 Code sorts its threads: snoozed (what people read as Stashed), pinned, working, else the Inbox.
 import type { SelectionRow, WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { FailedBefore, Filed, FiledAt, Pinned, SnoozedUntil } from "./contract.ts";
 

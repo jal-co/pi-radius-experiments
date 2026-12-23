@@ -1,5 +1,4 @@
-// Stash and Clean up of a chat that is no task, by the person themselves, what Clean up refuses, and finding what was
-// put away by its name, branch, pull request and words, then bringing it back.
+// Clean up of a chat that is no task, by the person themselves, what it refuses, and finding what was put away by its name, branch, pull request and words, then bringing it back.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { mkdtemp, realpath, rm, stat } from "node:fs/promises";
@@ -17,7 +16,7 @@ import { BoardKind } from "../contract.ts";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 
-it("stashes, cleans up, finds and brings back", async () => {
+it("cleans up, finds and brings back", async () => {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "command-endings-")));
 	const t = await testServer({ plugins: [at("../"), TEST_MODEL_PROVIDER] }, context);
 	const owner = await machineOwner(t, context);
@@ -83,12 +82,8 @@ it("stashes, cleans up, finds and brings back", async () => {
 			const again = withTicks(await ctx.get(AgentConversation, { session: chat, conversation: ROOT_MAIN }), "read")!;
 			await until(again.view, (view) => JSON.stringify(view).includes("kerning"), soon("the answer", ctx));
 
-			// Stashed with uncommitted work, and resumed as it was.
-			assert.deepEqual(await write.stashTask({ session: dirty }, ctx), { worktree: "kept", stopped: true, archived: true });
-			assert.equal((await write.past({ query: "dirty" }, ctx)).rows[0]?.stashed, true);
-			assert.equal(await there("dirty/new.txt"), true);
-			assert.equal((await write.reopen({ session: dirty, call: uuidv7() }, ctx)).worktree, "there");
-			assert.deepEqual([await gone(dirty), await there("dirty/new.txt")], [false, true]);
+			// Without jalco-sidebar there is nothing to stash with.
+			await assert.rejects(write.stash({ session: chat }, ctx), /no mark/);
 		}, context);
 	} finally {
 		await t.close(context);

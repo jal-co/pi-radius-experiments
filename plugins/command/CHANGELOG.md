@@ -2,9 +2,10 @@
 
 ### Added
 
-- Stash and Clean up on every chat in the sidebar, also one that is no task: then only the chat goes, no files. Stashed
-  chats are listed there, and one press resumes one.
-- Find past chats, in the sidebar: what was stashed or cleaned up, by title, branch, PR, issue and what was said. Bring
+- Clean up on every chat in the sidebar, also one that is no task: then only the chat goes, no files.
+- The coordinator does what you do in the sidebar, with any chat: `chats` finds it, `stash` puts it away until a time or
+  until you want it back, `unstash` brings it back, and `settle` and `reopen` clean up and undo that.
+- Find past chats, in the sidebar: what was cleaned up, by title, branch, PR, issue and what was said. Bring
   back restores the chat, and a task's worktree. Words are kept from now on; older chats are found by the rest.
 - One shared approval per task: a task asks once for a push, PR or merge, and a yes on the card, in its chat or in
   Command counts in all three. A yes given in Command reaches the task at once, also while it works.
@@ -22,7 +23,7 @@
   stuck, and finishes the goal. Tasks of one goal ask each other for mechanical things and wait for a PR with `sibling`.
   The Tasks tab shows each goal as its plan.
 - Follow-ups are kept on the board until their task has them, after the Rex coordinator's outbox: a busy task gets them
-  together once it is free, a settled or stashed one once it is reopened, and a Stop no longer drops them. One that can't
+  together once it is free, a cleaned up one once it is reopened, and a Stop no longer drops them. One that can't
   be delivered is told to Command once and tried again. Command can take one back with `drop-follow-up`.
 - Command's `launch`: a task you approved in chat starts without a card, never a second one for a branch or issue a task
   owns.
@@ -32,10 +33,9 @@
   tells the Command session once when one is ready to merge, merged or closed, and settles a merged task by itself once
   its agent is idle and its checkout clean and on a remote, saying once why it waits otherwise. The brief tells task
   agents to watch their own PR with the GitHub plugin.
-- Command's `reopen`, `probe` and `stash` tools, after the Rex coordinator's resume, probe and stash: `reopen` restores
-  a settled or stashed task's chat, makes its worktree again on its branch where it was, and sends it a message;
-  `probe` reads a task's state and its checkout (uncommitted, unpushed, ahead, behind) on its machine; `stash` stops it
-  and archives its chat, its worktree kept.
+- Command's `reopen` and `probe` tools, after the Rex coordinator's resume and probe: `reopen` restores a cleaned up
+  task's chat, makes its worktree again on its branch where it was, and sends it a message;
+  `probe` reads a task's state and its checkout (uncommitted, unpushed, ahead, behind) on its machine.
 - The Command session's `settle` tool: stops a task on the board, removes its worktree (never the main checkout, never by
   force) and archives its chat, as Clean up does; `archiveOnly` archives the chat alone, for work that moved elsewhere.
   Uncommitted work leaves both alone unless `preserve` commits it. Its rules say to settle only when Justin asks.
@@ -50,6 +50,8 @@
 
 ### Changed
 
+- Stash is the sidebar's Snooze, under one name: the chat leaves the list and nothing in it stops. A task stashed before
+  this, which was stopped and archived, is among the cleaned up ones; Bring back has its worktree as it was.
 - "Settle" and "archive" are Stash or Clean up wherever you read them; the agents' tools keep their names. The board's
   Stop only stops the run.
 - Clean up on the board leaves a worktree with commits on no remote too, as Command's already did, unless you press

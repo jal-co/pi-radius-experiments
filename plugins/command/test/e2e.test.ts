@@ -14,6 +14,7 @@ import {
 	type JsonValue,
 	Request,
 	RequestInbox,
+	SelectionList,
 	type SessionId,
 	sessionOf,
 	ThingsList,
@@ -41,6 +42,7 @@ import {
 import { type Board, BoardKind } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const SIDEBAR = fileURLToPath(new URL("../../jalco-sidebar/", import.meta.url));
 
 let t: TestServer;
 let folder: string;
@@ -50,7 +52,7 @@ let home: WorkspaceId;
 
 beforeEach(async () => {
 	folder = await realpath(await mkdtemp(join(tmpdir(), "command-e2e-")));
-	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [ROOT, SIDEBAR, TEST_MODEL_PROVIDER] }, context);
 	owner = await machineOwner(t, context);
 	await t.host.root(async (ctx) => {
 		const things = await ctx.get(Things, {});
@@ -126,7 +128,7 @@ it("keeps follow-ups for a busy or stopped task and delivers them together, once
 	const command = await session("Command", [
 		calling("follow_up", { session: task, message: "He said: first" }),
 		calling("follow_up", { session: task, message: "He said: second" }),
-		calling("stash", { session: away }),
+		calling("settle", { session: away, archiveOnly: true }),
 		calling("follow_up", { session: away, message: "He said: when you are back" }),
 		"Sent.",
 		calling("reopen", { session: away }),
@@ -156,7 +158,7 @@ it("keeps follow-ups for a busy or stopped task and delivers them together, once
 	assert.match(got, /He said: first\\n\\nHe said: second/, "together, in order");
 	assert.equal(got.split("He said: first").length - 1, 1, "once");
 
-	// The stashed one's waits until it is back.
+	// The cleaned up one's waits until it is back.
 	assert.equal((await board()).outbox?.length, 1);
 	await say(command, "Bring it back");
 	await heard(command, "Reopened.");
@@ -246,7 +248,7 @@ it("settles tasks as Clean up does, only as Command, never losing work", async (
 	assert.equal(tasks.find((each) => each.session === moved)?.place, home);
 });
 
-it("probes, stashes and reopens a task, its worktree made again where it was", async () => {
+it("probes and reopens a task, its worktree made again where it was", async () => {
 	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
 	sh("git init -q -b main repo && cd repo && git -c user.name=a -c user.email=a@b commit -q --allow-empty -m one");
 	sh("git init -q --bare origin.git && cd repo && git remote add origin ../origin.git && git push -q origin main");
@@ -262,7 +264,6 @@ it("probes, stashes and reopens a task, its worktree made again where it was", a
 	const command = await session("Command", [
 		calling("settle", { session: back }),
 		calling("probe", { session: away }),
-		calling("stash", { session: away }),
 		calling("reopen", { session: back, message: "He said: one more thing" }),
 		calling("probe", { session: back }),
 		"Done.",
@@ -285,9 +286,6 @@ it("probes, stashes and reopens a task, its worktree made again where it was", a
 	// The away task's probe: its uncommitted file, nothing unpushed beyond its commit, idle.
 	assert.match(said, /\\"dirty\\":1/);
 	assert.match(said, /\\"state\\":\\"idle\\"/);
-	// Stashed: archived, its worktree and work kept.
-	assert.equal(await archived(away), true);
-	assert.equal(await there(join(folder, "away", "new.txt")), true);
 	// Settled, then reopened: its worktree made again where it was, its chat back, the message sent.
 	assert.match(said, /\\"restored\\":true,\\"worktree\\":\\"made\\"/);
 	assert.equal(await there(join(folder, "back")), true);
@@ -296,14 +294,81 @@ it("probes, stashes and reopens a task, its worktree made again where it was", a
 	await heard(back, "He said: one more thing");
 	const tasks = (await board()).tasks;
 	assert.equal(tasks.find((each) => each.session === back)?.cleaned, undefined);
-	assert.equal(typeof tasks.find((each) => each.session === away)?.stashed, "number");
+});
+
+it("lets Command stash, find, clean up and bring back any chat of the person's, and no other session", async () => {
+	const task = await session("Fix the login", ["On it."]);
+	const chat = await session("Plan the sale", ["Sold."]);
+	// More chats than one page of Pi Roam's lists, those above among the oldest.
+	const by = { kind: "person", person: owner.person } as const;
+	await t.host.root(async (ctx) => {
+		const things = await ctx.get(Things, {});
+		for (let n = 0; n < 55; n++) await makeWorkspace(things, SessionWorkspace, { workspace: home, name: `Chat ${n}`, input: {}, by }, ctx);
+	}, context);
+	const other = await session("Something else", [calling("stash", { session: chat }), calling("chats", {}), calling("settle", { session: chat }), "Tried."]);
+	const command = await session("Command", [
+		calling("stash", { session: task }),
+		calling("stash", { session: chat, until: "2099-01-04T09:00:00-05:00" }),
+		calling("stash", { session: chat, until: "2001-01-04T09:00:00Z" }),
+		calling("stash", { session: chat, until: "2099-01-04" }),
+		"Stashed.",
+		calling("chats", { query: "sale" }),
+		calling("follow_up", { session: task, message: "He said: the logout too" }),
+		"Looked.",
+		calling("unstash", { session: chat }),
+		calling("settle", { session: chat }),
+		calling("chats", { query: "sale", cleanedUp: true }),
+		"Cleaned.",
+		calling("reopen", { session: chat }),
+		"Back.",
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: task, title: "Fix the login", folder }, ctx);
+	});
+	const open = (each: SessionId) => as(async (ctx) => ctx.get(Workspace, { workspace: each as string as WorkspaceId }).then((held) => (held.release(), true), () => false));
+	// As the sidebar lists it for the person.
+	const stashed = () =>
+		as(async (ctx) => {
+			const held = await ctx.get(SelectionList, { selection: "jalco.sidebar.snoozed", workspace: pi, screen: "test" });
+			return (await until(held.list, () => true, ctx)).rows.map(({ row }) => row as string);
+		});
+
+	await say(other, "Stash it");
+	await heard(other, "only people and the Command session stash chats");
+	await heard(other, "only the Command session looks through the chats");
+	await heard(other, "only people and the Command session settle tasks");
+	assert.deepEqual(await stashed(), []);
+
+	await say(command, "Stash both");
+	await heard(command, "Stashed.");
+	const refused = await words(command);
+	assert.match(refused, /that time is over/);
+	assert.match(refused, /a date and time with its offset/);
+	assert.deepEqual(await stashed(), [chat, task], "the next to come back first");
+	assert.deepEqual([await open(task), await open(chat)], [true, true], "nothing is archived");
+
+	await say(command, "What about the sale?");
+	await heard(command, "Looked.");
+	assert.match(await words(command), /\\"stashed\\":\\"2099-01-04T14:00:00.000Z\\"/);
+	await heard(task, "He said: the logout too");
+	assert.ok((await stashed()).includes(task), "a follow-up leaves it stashed");
+
+	await say(command, "Clean up the sale");
+	await heard(command, "Cleaned.");
+	assert.deepEqual([await stashed(), await open(chat)], [[task], false]);
+	assert.match(await words(command), /\\"title\\":\\"Plan the sale\\",[^}]*\\"state\\":\\"cleaned-up\\"/);
+
+	await say(command, "Bring it back");
+	await heard(command, "Back.");
+	assert.equal(await open(chat), true);
 });
 
 it("sweeps pull requests: tells ready and merged once, cleans up a merged task only when nothing is lost", async () => {
 	const sh = (command: string) => execFileSync("sh", ["-c", command], { cwd: folder, stdio: ["ignore", "pipe", "pipe"] }).toString();
 	const id = "-c user.name=a -c user.email=a@b";
 	sh(`git init -q -b main repo && cd repo && git ${id} commit -q --allow-empty -m one && git init -q --bare ../origin.git && git remote add origin ../origin.git && git push -q origin main`);
-	for (const b of ["a", "b", "c", "d"]) sh(`cd repo && git worktree add -q ../${b} -b jal/${b} && cd ../${b} && git ${id} commit -q --allow-empty -m ${b} && git push -q -u origin jal/${b}`);
+	for (const b of ["a", "b", "c", "d", "e"]) sh(`cd repo && git worktree add -q ../${b} -b jal/${b} && cd ../${b} && git ${id} commit -q --allow-empty -m ${b} && git push -q -u origin jal/${b}`);
 	const head = sh("git -C a rev-parse HEAD").trim();
 	sh("cd repo && git push -q origin --delete jal/a && git fetch -q --prune");
 	sh("cd repo && git remote set-url origin https://github.com/acme/repo.git && echo mine > ../b/new.txt");
@@ -316,7 +381,7 @@ it("sweeps pull requests: tells ready and merged once, cleans up a merged task o
 		`#!/bin/sh
 case "$1 $2" in
 "pr view") case "$3" in
-	*/1) echo '${view("MERGED").replace("{", `{"headRefOid":"${head}",`)}';; */2) echo '${view("MERGED")}';; */3) echo '${view("OPEN", "APPROVED")}';; *) echo '${view("OPEN")}';;
+	*/1) echo '${view("MERGED").replace("{", `{"headRefOid":"${head}",`)}';; */[25]) echo '${view("MERGED")}';; */3) echo '${view("OPEN", "APPROVED")}';; *) echo '${view("OPEN")}';;
 	esac;;
 "pr list") [ "$6" = jal/d ] && echo '[{"url":"${pr(4)}"}]' || echo '[]';;
 esac
@@ -331,25 +396,28 @@ esac
 			const list = await ctx.get(ThingsList, { workspace: pi, kind: Machine.name, from: "" });
 			return (await until(list.list, (rows) => rows.rows.length > 0, within("a machine", ctx))).rows[0]!.thing;
 		});
-		const [a, b, c, d] = await Promise.all(["A", "B", "C", "D"].map((name) => session(`Task ${name}`, [])));
+		const [a, b, c, d, e] = await Promise.all(["A", "B", "C", "D", "E"].map((name) => session(`Task ${name}`, [])));
 		const command = await session("Command", ["Noted.", "Noted.", "Noted.", "Noted.", "Noted.", "Noted."]);
 		await onBoard(async (board, ctx) => {
 			await board.setCoordinator({ session: command }, ctx);
-			for (const [session, n, x] of [[a, 1, "a"], [b, 2, "b"], [c, 3, "c"], [d, 0, "d"]] as const)
+			for (const [session, n, x] of [[a, 1, "a"], [b, 2, "b"], [c, 3, "c"], [d, 0, "d"], [e, 5, "e"]] as const)
 				await board.launched({ session, title: `Task ${x}`, folder: repo, branch: `jal/${x}`, machine, worktree: join(folder, x), ...(n ? { pr: pr(n) } : {}) }, ctx);
 		});
 		const sweep = () => onBoard((board, ctx) => board.sweep({}, ctx));
+		await onBoard((board, ctx) => board.stash({ session: e }, ctx));
 		await sweep();
 		await sweep();
 		await heard(command, "Cleaned up: its worktree is removed");
 		await heard(command, "Kept for now: 1 uncommitted file");
 		await heard(command, "PR ready to merge: Task c");
 		const said = await words(command);
-		assert.equal(said.split("Kept for now").length - 1, 1, "kept is told once");
+		assert.equal(said.split("Kept for now: 1 uncommitted").length - 1, 1, "kept is told once");
+		assert.match(said, /Task e [^"]*Kept for now: it is stashed until/);
 		assert.equal(said.split("PR ready to merge").length - 1, 1, "ready is told once");
 		const there = (path: string) => stat(path).then(() => true, () => false);
 		assert.equal(await there(join(folder, "a")), false);
 		assert.equal(await there(join(folder, "b", "new.txt")), true);
+		assert.equal(await there(join(folder, "e")), true, "merged and clean, but stashed");
 		const tasks = (await board()).tasks;
 		assert.equal(tasks.find((each) => each.session === a)?.cleaned, true);
 		assert.equal(tasks.find((each) => each.session === b)?.cleaned, undefined);
@@ -852,6 +920,7 @@ async function held(ctx: Scope) {
 type Write = {
 	launched(task: object, ctx: Scope): Promise<unknown>;
 	setCoordinator(args: object, ctx: Scope): Promise<unknown>;
+	stash(args: object, ctx: Scope): Promise<unknown>;
 	sweep(args: object, ctx: Scope): Promise<unknown>;
 	deliver(args: object, ctx: Scope): Promise<unknown>;
 	saveFix(args: object, ctx: Scope): Promise<unknown>;

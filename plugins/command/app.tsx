@@ -27,16 +27,28 @@ import { Alert, AlertAction, AlertDescription, Badge, Button, CircleStopIcon, Er
 import { Busy, type Draft, goalDraft, IN_CODING, issueDraft, LaunchModal, type Outgoing, Sender, useStartModel } from "./launch.tsx";
 import { type Act, ago, List, type Row, type Section } from "./list.tsx";
 import { Confirm, Doing, Keys, Prompt, type Question } from "./prompts.tsx";
+import { FOREVER, stashedUntil } from "./stash.ts";
 import { type State, stateOf } from "./state.ts";
 
 /** What an action's work gets to call with. */
 type Call = Parameters<Parameters<ReturnType<typeof useAction>["run"]>[0]>[0];
 
 const NONE = [] as const;
+const WHEN = new Intl.DateTimeFormat(undefined, { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 const RULES_NAME = "Command rules";
 const READ_BOARD = ["board"] as const;
 const TABS = ["inbox", "today", "issues", "tasks"] as const;
 type Tab = (typeof TABS)[number] | "search";
+
+/** Draws the board again at `time`, looking each minute, as a timer stops while a device sleeps. */
+function useAgainAt(time: number): void {
+	const [, again] = useState(0);
+	useEffect(() => {
+		if (time >= FOREVER) return;
+		const timer = setInterval(() => again(Date.now()), Math.min(Math.max(time - Date.now(), 0) + 50, 60_000));
+		return () => clearInterval(timer);
+	}, [time]);
+}
 
 /** The board's view: `workspace` the root it lives in, by its own id. */
 export function Command({ workspace: rootId, thing }: { readonly workspace: WorkspaceId; readonly thing: BoardId }) {
@@ -72,7 +84,13 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const make = root.kind === "ready" ? root.held.can.make : undefined;
 	const all = sessions.kind === "ready" ? sessions.rows : [];
 	const command = all.find((row) => row.row === board.coordinator);
-	const tasks = all.filter((row) => row.row !== board.coordinator);
+	const chats = all.filter((row) => row.row !== board.coordinator);
+	const askedAt = new Map<string | undefined, number>();
+	for (const { conversation, raisedAt } of inbox.rows ?? []) askedAt.set(conversation?.session, Math.max(raisedAt, askedAt.get(conversation?.session) ?? 0));
+	const stashEnd = (row: SelectionRow) => stashedUntil(row, Date.now(), inbox.rows && (askedAt.get(row.row) ?? 0));
+	const stashed = chats.filter((row) => stashEnd(row) !== undefined);
+	useAgainAt(Math.min(...stashed.map((row) => stashEnd(row) ?? FOREVER)));
+	const tasks = chats.filter((row) => !stashed.includes(row));
 	const here = new Set<string>(all.map((row) => row.row));
 	const taskOf = new Map(board.tasks.map((task) => [task.session as string, task]));
 	const issueOf = new Map([...(board.finished ?? []), ...board.issues].map((issue) => [issue.id, issue]));
@@ -96,7 +114,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const prsOf = (task: Task | undefined, issue?: Issue) => (task?.pr ? [task.pr] : (issue?.prs ?? []));
 	const pulls = usePulls(
 		[
-			...tasks.flatMap((row) => prsOf(taskOf.get(row.row), issueOf.get(taskOf.get(row.row)?.issue ?? ""))),
+			...chats.flatMap((row) => prsOf(taskOf.get(row.row), issueOf.get(taskOf.get(row.row)?.issue ?? ""))),
 			...board.issues.filter((issue) => issue.stateType === "started").flatMap((issue) => prsOf(undefined, issue)),
 		],
 		canWrite ? (urls) => overlap((ctx) => write!.pulls({ urls }, ctx)).then((result) => (result.kind === "done" ? result.value : [])) : undefined,
@@ -133,13 +151,17 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	/** Stops `row` if it works, then does `next`. */
 	const stopped = (row: SelectionRow, next: () => void) => (stateOf(row, undefined) === "working" ? setStopping({ row, then: next }) : next());
 	const stash = (row: SelectionRow) =>
-		stopped(row, () =>
-			run(`Stashing ${row.name}…`, async (ctx) => {
-				if (write === undefined) throw new Error("You need Editor at Global.");
-				await write.stashTask({ session: row.row as SessionId, title: row.name.slice(0, 200) }, ctx);
-				return `${row.name} is stashed. It's in Tasks; u brings it back.`;
-			}),
-		);
+		on(async (ctx) => {
+			if (write === undefined) throw new Error("You need Editor at Global.");
+			await write.stash({ session: row.row as SessionId }, ctx);
+			setSaid(`${row.name} is stashed, at the end of Tasks.`);
+		});
+	const unstash = (row: SelectionRow) =>
+		on(async (ctx) => {
+			if (write === undefined) throw new Error("You need Editor at Global.");
+			await write.unstash({ session: row.row as SessionId }, ctx);
+			setSaid(`${row.name} is back in the list.`);
+		});
 	const bringBack = (task: Task) =>
 		run(`Bringing back ${task.title}…`, async (ctx) => {
 			if (write === undefined) throw new Error("You need Editor at Global.");
@@ -150,11 +172,11 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		if (write === undefined) throw new Error("You need Editor at Global.");
 		return cleanedWords(name, await write.settle({ session, title: name.slice(0, 200), preserve }, ctx));
 	};
-	const askCleanUp = (row: SelectionRow | undefined, session: SessionId, name: string, task: Task | undefined) => {
+	const askCleanUp = (row: SelectionRow, task: Task | undefined) => {
+		const { name } = row;
 		const go = (preserve: boolean) => () => {
-			const next = () => run(`Cleaning up ${name}…`, (ctx) => cleanUp(session, name, preserve, ctx));
-			if (row) stopped(row, next);
-			else next();
+			const next = () => run(`Cleaning up ${name}…`, (ctx) => cleanUp(row.row as SessionId, name, preserve, ctx));
+			stopped(row, next);
 		};
 		setQuestion({
 			title: `Clean up ${name}?`,
@@ -217,21 +239,22 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		const state = stateOf(row, task);
 		const issue = task?.issue === undefined ? undefined : issueOf.get(task.issue);
 		const pr = prOf(task, issue);
+		const until = stashEnd(row);
 		return {
 			key: row.row,
 			dot: DOTS[state],
 			title: row.name,
 			end: [repoOf(task?.folder), task?.issue],
-			facts: [known ? undefined : LABELS[state], task?.closing ? "Cleans up once idle" : undefined, state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
+			facts: [until === undefined ? undefined : until >= FOREVER ? "Stashed" : `Stashed until ${WHEN.format(until)}`, known ? undefined : LABELS[state], task?.closing ? "Cleans up once idle" : undefined, state === "failed" ? reasonOf(row) : task?.note, waitingFact(row.row), prFact(pr), ago(row.touchedAt)],
 			open: { label: "open", href: to(row.row) },
 			reply: (text) => send(row, text),
 			acts: [
 				...(state === "failed" ? [{ key: "u", label: "Resume", run: () => send(row, "Carry on from where you stopped.") }] : []),
 				...openPr(pr, issue),
-				{ key: "z", label: "Stash", run: () => stash(row) },
+				until === undefined ? { key: "z", label: "Stash", run: () => stash(row) } : { key: "z", label: "Bring back", run: () => unstash(row) },
 				hide(row.row),
 				...(state === "working" ? [{ key: "d", label: "Stop", danger: true as const, quick: <CircleStopIcon />, run: () => setStopping({ row }) }] : []),
-				{ key: "D", label: "Clean up…", danger: true, run: () => askCleanUp(row, row.row as SessionId, row.name, task) },
+				{ key: "D", label: "Clean up…", danger: true, run: () => askCleanUp(row, task) },
 			],
 		};
 	};
@@ -243,18 +266,17 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: "dim",
 			title: task.title ?? "",
 			end: [repoOf(task.folder), task.issue],
-			facts: [task.stashed ? `Stashed ${ago(task.stashed)}` : "Cleaned up", task.settledAt && !task.stashed ? ago(task.settledAt) : undefined, task.note, waitingFact(task.session), prFact(pr)],
-			open: { label: "resume", button: "Resume", run: () => bringBack(task) },
+			facts: ["Cleaned up", task.settledAt ? ago(task.settledAt) : undefined, task.note, waitingFact(task.session), prFact(pr)],
+			open: { label: "bring back", button: "Bring back", run: () => bringBack(task) },
 			acts: [
-				{ key: "u", label: "Resume", run: () => bringBack(task) },
+				{ key: "u", label: "Bring back", run: () => bringBack(task) },
 				...openPr(pr, issue),
 				hide(task.session),
-				...(task.stashed ? [{ key: "D", label: "Clean up…", danger: true as const, run: () => askCleanUp(undefined, task.session, task.title ?? "The task", task) }] : []),
 			],
 		};
 	};
 	const issueRow = (issue: Issue): Row => {
-		const session = tasks.find((row) => taskOf.get(row.row)?.issue === issue.id);
+		const session = chats.find((row) => taskOf.get(row.row)?.issue === issue.id);
 		if (session) return { ...taskRow(session), title: issue.title, end: [issue.project, issue.id] };
 		const closed = ["completed", "canceled"].includes(issue.stateType ?? "");
 		const pr = prOf(undefined, issue);
@@ -300,10 +322,10 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 				draft: goalDraft(fix.title, [goalBrief(goal, fix)]),
 				onDone: (session) => write && on((ctx) => write.saveFix({ goal: goal.id, id: fix.id, session, call: uuidv7() }, ctx)),
 			});
-		// Stashed or cleaned up: its own task comes back, never a second one beside it.
+		// Cleaned up: its own task comes back, never a second one beside it.
 		const task = isClosed(fix) ? undefined : away.find((each) => each.session === fix.session);
 		const openOf = (): Row["open"] => {
-			if (task) return { label: "resume", button: "Resume", run: () => bringBack(task) };
+			if (task) return { label: "bring back", button: "Bring back", run: () => bringBack(task) };
 			if (fix.pr) return { label: "open", href: fix.pr };
 			if (isClosed(fix)) return { label: "open again", button: "Open again", run: () => save("open") };
 			return { label: "launch", run: launch };
@@ -313,7 +335,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			dot: fix.flag ? "red" : fix.state === "done" ? "green" : "dim",
 			title: fix.title,
 			end: [fix.issue, fix.id],
-			facts: [task && (task.stashed ? "Stashed" : "Cleaned up"), standing[0]!.toUpperCase() + standing.slice(1), fix.flag],
+			facts: [task && "Cleaned up", standing[0]!.toUpperCase() + standing.slice(1), fix.flag],
 			open: openOf(),
 			acts: isClosed(fix)
 				? [{ key: "u", label: "Open again", run: () => save("open") }]
@@ -357,7 +379,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	const active = tasks.filter((row) => ["working", "stuck", "failed"].includes(stateOf(row, taskOf.get(row.row))));
 	const issueOfRow = (row: SelectionRow) => taskOf.get(row.row)?.issue;
 	const inProgress = byPriority.filter((issue) => issue.stateType === "started" && !active.some((row) => issueOfRow(row) === issue.id));
-	const upNext = byPriority.filter((issue) => issue.stateType === "unstarted" && !tasks.some((row) => issueOfRow(row) === issue.id)).slice(0, 10);
+	const upNext = byPriority.filter((issue) => issue.stateType === "unstarted" && !chats.some((row) => issueOfRow(row) === issue.id)).slice(0, 10);
 	const since = startOfYesterday();
 	const finished = board.finished ?? [];
 	const doneTasks = tasks.filter((row) => taskOf.get(row.row)?.done && row.touchedAt >= since && !active.includes(row) && !finished.some((issue) => issue.id === issueOfRow(row)));
@@ -368,8 +390,6 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 	];
 
 	const repoOfRow = (row: SelectionRow) => repoOf(taskOf.get(row.row)?.folder) ?? "Chats";
-	const stashed = away.filter((task) => task.stashed).sort((a, b) => (b.stashed ?? 0) - (a.stashed ?? 0));
-	const put = away.filter((task) => !task.stashed);
 	// A goal's tasks stand in its plan, in landing order, instead of under their repository.
 	const planned = new Set<string>();
 	const goalSections = (board.goals ?? [])
@@ -378,7 +398,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			title: goal.title,
 			count: `${goal.fixes.filter((fix) => fix.state === "done").length} of ${goal.fixes.filter((fix) => fix.state !== "dropped").length} done`,
 			rows: goal.fixes.map((fix) => {
-				const row = isClosed(fix) || planned.has(fix.session ?? "") ? undefined : tasks.find((each) => each.row === fix.session);
+				const row = isClosed(fix) || planned.has(fix.session ?? "") ? undefined : chats.find((each) => each.row === fix.session);
 				if (row === undefined) return goalFixRow(goal, fix);
 				planned.add(row.row);
 				const task = taskRow(row);
@@ -392,8 +412,8 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 		...goalSections,
 		...repos.map((repo) => ({ title: repo, rows: loose.filter((row) => repoOfRow(row) === repo).map((row) => taskRow(row)) })),
 		{ title: "Queued fixes", rows: (board.fixes ?? []).map(fixRow) },
-		{ title: "Stashed", rows: stashed.map(awayRow) },
-		{ title: "Cleaned up", rows: more ? put.map(awayRow) : [] },
+		{ title: "Stashed", rows: stashed.filter((row) => !planned.has(row.row)).map((row) => taskRow(row)) },
+		{ title: "Cleaned up", rows: more ? away.map(awayRow) : [] },
 	];
 	const searchSections: Section[] = [{ title: "Results", rows: (found?.issues ?? []).map(issueRow) }];
 
@@ -413,7 +433,7 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 			const [only] = result.value;
 			// A pasted link or id is one issue: straight to launching it, unless it is taken on or finished.
 			const asked = only && result.value.length === 1 && text.toUpperCase().includes(only.id);
-			if (asked && !["completed", "canceled"].includes(only.stateType ?? "") && !tasks.some((row) => issueOfRow(row) === only.id))
+			if (asked && !["completed", "canceled"].includes(only.stateType ?? "") && !chats.some((row) => issueOfRow(row) === only.id))
 				setLaunching({ draft: issueDraft(only) });
 		});
 	};
@@ -436,12 +456,12 @@ export function Command({ workspace: rootId, thing }: { readonly workspace: Work
 					inbox: "Nothing needs you right now.",
 					today: "Nothing in flight.",
 					issues: later.length > 0 ? undefined : board.refreshedAt > 0 ? "No open issues assigned to you." : "Reading Linear…",
-					tasks: put.length > 0 ? undefined : "No tasks yet. Press n to start one, or w to queue a fix.",
+					tasks: away.length > 0 ? undefined : "No tasks yet. Press n to start one, or w to queue a fix.",
 					search: found?.status ?? "Search by words, or paste an issue's link or id.",
 				}[tab];
 	const error = action.error ?? inbox.error ?? history.error ?? (hold.kind === "failed" ? hold.error : sessions.kind === "failed" ? sessions.error : undefined);
 	const toggleMore = () => (tab === "inbox" ? setPast(!past) : setMore(!more));
-	const moreLabel = tab === "inbox" ? (past ? "Hide history" : "Show history") : tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && put.length > 0 ? (more ? "Hide cleaned up tasks" : `Show ${put.length} cleaned up`) : undefined;
+	const moreLabel = tab === "inbox" ? (past ? "Hide history" : "Show history") : tab === "issues" && later.length > 0 ? (more ? "Hide the backlog" : `Show ${later.length} in the backlog`) : tab === "tasks" && away.length > 0 ? (more ? "Hide cleaned up tasks" : `Show ${away.length} cleaned up`) : undefined;
 
 	return (
 		<div data-ui="command" style={{ display: "contents" }}>

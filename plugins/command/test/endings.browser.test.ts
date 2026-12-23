@@ -15,7 +15,7 @@ import { BROWSER_SKIP, DESKTOP, ids, openPage, owner as machineOwner, PHONE, TES
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const SHOTS = process.env.COMMAND_SHOTS;
 
-it("stashes, resumes, cleans up and finds from the sidebar", { skip: BROWSER_SKIP }, async () => {
+it("stashes, brings back, cleans up and finds from the sidebar", { skip: BROWSER_SKIP }, async () => {
 	const folder = await realpath(await mkdtemp(join(tmpdir(), "command-endings-")));
 	const page = await openPage(
 		{ plugins: [at("../"), at("../../jalco-sidebar/"), at("../../pierre-theme/"), at("../../ask/"), TEST_MODEL_PROVIDER], as: machineOwner, viewport: DESKTOP, colorScheme: "dark" },
@@ -49,15 +49,21 @@ it("stashes, resumes, cleans up and finds from the sidebar", { skip: BROWSER_SKI
 		assert.doesNotMatch((await browser.evaluate("document.querySelector('[data-coding-rail]').textContent")) as string, /settle|archiv/i);
 		await shot("after-desktop");
 
-		// Stash: one press, no question; one press resumes it and opens it.
-		await press("Stash Plan the spring sale");
+		// Stash, until he brings it back: the chat leaves its place for Stashed, and stays open.
+		await browser.evaluate(`${button("Stash Plan the spring sale")}.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0, pointerType: "mouse" }))`);
+		await browser.wait(`document.querySelector("[data-threads-presets]") !== null`);
+		await shot("stash-menu");
+		await browser.evaluate(`[...document.querySelectorAll('[role="menuitem"]')].find((each) => each.textContent.startsWith("Until I bring it back")).click()`);
 		await browser.wait(`${row(sale)} === null`);
-		await browser.wait(`document.querySelector('[data-command-endings] button[aria-expanded="false"]') !== null`);
-		await browser.evaluate(`document.querySelector('[data-command-endings] button[aria-expanded="false"]').click()`);
-		await browser.wait(`${button("Resume Plan the spring sale")} !== undefined`);
-		await shot("after-stashed");
-		await press("Resume Plan the spring sale");
-		await browser.wait(`${row(sale)} !== null && location.pathname.includes("${sale}")`);
+		const fold = `document.querySelector('[data-threads-group="snoozed"] button[aria-expanded]')`;
+		await browser.wait(`${fold}?.textContent.startsWith("Stashed")`);
+		await browser.evaluate(`${fold}.click()`);
+		await browser.wait(`${row(sale)} !== null`);
+		assert.equal(await browser.evaluate(`[...document.querySelectorAll("[data-coding-rail] button")].filter((each) => each.textContent.startsWith("Stashed")).length`), 1, "one Stashed");
+		await shot("stashed");
+		await browser.evaluate(`[...${row(sale)}.querySelectorAll("button")].find((each) => each.textContent.trim() === "Bring back").click()`);
+		await browser.wait(`${row(sale)}?.closest('[data-threads-group="repo"]') !== null && ${fold} === null`);
+		assert.doesNotMatch((await browser.evaluate("document.querySelector('[data-coding-rail]').textContent")) as string, /snooz|wake/i);
 
 		// Clean up asks first; Cancel leaves it. The open one leaves for the board.
 		await press("Clean up Plan the spring sale");
@@ -84,6 +90,23 @@ it("stashes, resumes, cleans up and finds from the sidebar", { skip: BROWSER_SKI
 		await press("Bring back Plan the spring sale");
 		await browser.wait(`${row(sale)} !== null && location.pathname.includes("${sale}") && document.querySelector('[role="dialog"]') === null`);
 
+		// The board has the same stash: z puts the chat with the sidebar's Stashed, and z again brings it back.
+		await browser.evaluate(`[...document.querySelectorAll("[data-coding-rail] a")].find((each) => each.textContent.startsWith("Board")).click()`);
+		const tab = `[...document.querySelectorAll("[role=tab]")].find((each) => each.textContent.startsWith("Tasks"))`;
+		await browser.wait(`${tab} !== undefined`);
+		await browser.evaluate(`${tab}.dispatchEvent(new MouseEvent("mousedown", { bubbles: true, cancelable: true, button: 0 }))`);
+		const task = `document.querySelector('[data-row="${sale}"]')`;
+		const z = async () => {
+			await browser.evaluate(`${task}.dispatchEvent(new PointerEvent("pointermove", { bubbles: true }))`);
+			await browser.evaluate(`(document.activeElement?.blur(), window.dispatchEvent(new KeyboardEvent("keydown", { key: "z" })))`);
+		};
+		await browser.wait(`${task} !== null`);
+		await z();
+		await browser.wait(`${fold} !== null && ${task}?.textContent.includes("Stashed")`);
+		await shot("board-stashed");
+		await z();
+		await browser.wait(`${fold} === null && ${task} !== null && !${task}.textContent.includes("Stashed")`);
+
 		// A foldable, open: the list stays beside the chat.
 		await browser.size({ ...DESKTOP, width: 962, height: 676 });
 		await browser.wait(`${button("Find past chats")}?.getBoundingClientRect().bottom <= innerHeight`);
@@ -95,12 +118,38 @@ it("stashes, resumes, cleans up and finds from the sidebar", { skip: BROWSER_SKI
 		await new Promise((done) => setTimeout(done, 600));
 		await fits("the drawer at 320");
 		await shot("after-320");
-		// By a finger: Clean up from the row's ⋯, then Find from the drawer.
+		// By a finger: Stash from the row's ⋯, and back, at 320 and at 390.
+		const choose = async (words: string) => {
+			const item = `[...document.querySelectorAll('[role="menuitem"], [role="dialog"] button')].find((each) => each.textContent.trim().startsWith(${JSON.stringify(words)}))`;
+			await browser.wait(`${item} !== undefined`);
+			await browser.evaluate(`${item}.click()`);
+		};
+		for (const width of [320, 390]) {
+			await browser.size({ ...PHONE, width });
+			await browser.evaluate(`${row(open)}.querySelector("[data-coding-more]").click()`);
+			await choose("Stash…");
+			await browser.wait(`document.querySelector('[role="dialog"]')?.textContent.includes("Until I bring it back")`);
+			await new Promise((done) => setTimeout(done, 500));
+			await fits(`stash at ${width}`);
+			await shot(`stash-${width}`);
+			await choose("Until I bring it back");
+			await browser.wait(`${fold} !== null`);
+			if ((await browser.evaluate(`${fold}.getAttribute("aria-expanded")`)) === "false") await browser.evaluate(`${fold}.click()`);
+			await browser.wait(`${row(open)} !== null`);
+			await new Promise((done) => setTimeout(done, 500));
+			await shot(`stashed-${width}`);
+			await browser.evaluate(`${row(open)}.querySelector("[data-coding-more]").click()`);
+			await choose("Bring back");
+			await browser.wait(`${fold} === null`);
+			await new Promise((done) => setTimeout(done, 500));
+		}
+		await browser.size({ ...PHONE, width: 320 });
+		// Clean up from the row's ⋯, then Find from the drawer.
 		await browser.evaluate(`${row(open)}.querySelector("[data-coding-more]").click()`);
 		await browser.wait(`[...document.querySelectorAll('[role="menuitem"], [role="dialog"] button')].some((each) => each.textContent.trim() === "Clean up")`);
 		const sheet = (await browser.evaluate(`[...document.querySelectorAll('[role="menuitem"], [role="dialog"] button')].map((each) => each.textContent.trim()).join("|")`)) as string;
-		assert.match(sheet, /Stash\|Clean up/);
-		assert.doesNotMatch(sheet, /Archive|Settle/);
+		assert.match(sheet, /Stash…\|Clean up/);
+		assert.doesNotMatch(sheet, /Archive|Settle|Snooze/);
 		await browser.evaluate(`[...document.querySelectorAll('[role="menuitem"], [role="dialog"] button')].find((each) => each.textContent.trim() === "Clean up").click()`);
 		await browser.wait(`document.body.textContent.includes("No files are touched")`);
 		await new Promise((done) => setTimeout(done, 500));

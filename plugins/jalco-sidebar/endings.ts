@@ -1,19 +1,19 @@
-// The two ways a session leaves the list, Stash and Clean up. They are Command's (`jalco.command`): it knows a task's
-// worktree and says what became of it, and puts them in the rail's menus. Two plugins share no objects, so they are
-// named here; where Command isn't there, neither are they, and Pi Roam's own Archive stays in the menu.
+// Clean up, how a finished session leaves the list. It is Command's (`jalco.command`): it knows a task's worktree and
+// says what became of it, and puts it in the rail's menus. Two plugins share no objects, so it is named here; where
+// Command isn't there, neither is it, and Pi Roam's own Archive stays in the menu.
 import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailActions, type RailAction, type RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { useMemo } from "react";
 
-const NAMES: ReadonlySet<string> = new Set(["jalco.command.stash", "jalco.command.clean-up"]);
+const CLEAN_UP = "jalco.command.clean-up";
 const ARCHIVE = "pi.coding.archive";
 
 export function useEndings(): readonly RailAction[] {
 	const actions = useRegistry(CodingRailActions);
-	return useMemo(() => (actions ?? []).filter(({ id }) => NAMES.has(id)), [actions]);
+	return useMemo(() => (actions ?? []).filter(({ id }) => id === CLEAN_UP), [actions]);
 }
 
-/** `model` whose menus leave out Archive, once a session has the two endings instead. */
+/** `model` whose menus leave out Archive, once a session has Clean up instead. */
 export function useOwnEndings(model: RailModel): RailModel {
 	const ours = useEndings().length > 0;
 	return useMemo(() => {

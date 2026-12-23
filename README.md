@@ -22,7 +22,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 
 | Plugin | What it does | Original |
 | --- | --- | --- |
-| [jalco-sidebar](plugins/jalco-sidebar) | The sidebar as one list: sessions by repository, where each stands, its pull requests, Snooze, Stash and Clean up | Based on [Threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder |
+| [jalco-sidebar](plugins/jalco-sidebar) | The sidebar as one list: sessions by repository, where each stands, its pull requests, Stash and Clean up | Based on [Threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder |
 | [GitHub](plugins/github) | A session's pull request beside its chat: checks, reviews, open threads. Watch it and the agent hears of changes | [Pepijn Senders](https://github.com/PepijnSenders/pi-roam-plugins) |
 | [Roam Secrets](plugins/roam-secrets) | An agent asks for a password or token and uses it without seeing it | [haytham](https://github.com/haytham818/pi-roam-plugins) |
 | [Autocompact](plugins/autocompact) | Summarizes long chats in the background, earlier than Pi does | [andornaut](https://github.com/andornaut/pi-roam-context-autocompact) |

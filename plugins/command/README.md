@@ -37,8 +37,8 @@ when you launch or decline. For work a task already owns it sends a `follow_up` 
 `done` or `blocked` wakes Command, which tells you in a line.
 
 **Coordinating** (after the Rex coordinator, `~/rex-coord/AGENTS.md`). Command's tools besides dispatch and follow-up:
-`probe` (a task's state as the World holds it, and its checkout on its machine, `probe.ts`), `stash`, `reopen` (its chat
-restored, its worktree made again where it was) and `settle`. Each acts only on a task on the board. `launch` makes the worktree, the session and
+`probe` (a task's state as the World holds it, and its checkout on its machine, `probe.ts`), `chats` (yours as the sidebar has them, or those cleaned up), `stash` and `unstash`, `reopen` (its chat
+restored, its worktree made again where it was) and `settle`. All but `probe` act on any chat, with your own rights to one that is no task. `launch` makes the worktree, the session and
 sends the brief as the card does, one at a time, once per call, and refuses a branch (in that repository) or issue a task
 already owns. A `follow-up` stays in the board's `outbox` until its task is
 free (looked at every ten seconds), as a Stop drops what waits in a session's own queue. `settle` also leaves a worktree with commits on no remote, unless `preserve`. The server sweeps the tasks' pull requests every five minutes (`sweep`, `COMMAND_SWEEP_MS`): ready,
@@ -58,9 +58,11 @@ worktree as above (or keeps it, `archiveOnly`) and archives its chat through its
 place on the task. Uncommitted work stops it before the chat is archived, unless `preserve`. Command's tool for it is
 `settle`, which its rules allow only when Justin asks.
 
-**Stash, Clean up and Find past chats.** The sidebar's menus and rows ask (`endings.tsx`), the board does it: `stashTask`,
-`settle`, `reopen`. A chat that is no task is put away with the person's own rights, and no folder of it is touched. As a
-chat goes, what people and the agent said in its main conversation is kept (`words.ts`: a second copy, on this server),
+**Stash, Clean up and Find past chats.** Stash is the sidebar's ([jalco-sidebar](../jalco-sidebar)): marks of yours
+on a session, which the board and the coordinator set and read too (`stash.ts`), so all three show the same. Without that
+plugin a stash is refused. A merged task that is stashed isn't cleaned up until it is back. Clean up is the board's: the
+sidebar's menus and rows ask (`endings.tsx`), and `settle` and `reopen` do it. A chat that is no task goes with the
+person's own rights, and no folder of it is touched. As a chat goes, what people and the agent said in its main conversation is kept (`words.ts`: a second copy, on this server),
 because Pi Roam neither reads an archived chat nor searches it for anyone. `past` searches those words and what the
 board knows, only in chats the person may bring back (`past.ts`).
 

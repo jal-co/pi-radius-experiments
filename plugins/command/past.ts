@@ -1,25 +1,20 @@
-// Finding a session that was stashed or cleaned up: by its name, by what the board knows of its task (branch, pull
+// Finding a session that was cleaned up: by its name, by what the board knows of its task (branch, pull
 // request, issue, note, report) and by the words said in it (`words.ts`).
-import { ArchivedList, type Ctx, type PiRoamPrincipal, type SessionId, until, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { ArchivedList, type Ctx, type PiRoamPrincipal, type SessionId, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import type { Board, Past, PastFound } from "./contract.ts";
 import { matches, wordsOf } from "./history.ts";
+import { allRows } from "./lists.ts";
 import { commandPlugin } from "./plugin.ts";
 import { ChatWords } from "./words.ts";
 
 type Archived = { readonly workspace: WorkspaceId; readonly name: string; readonly parent: WorkspaceId; readonly archivedAt: number };
 
 /** The archived sessions below `root` that the caller may bring back, the newest first. */
-async function archivedOf(root: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<Archived[]> {
+export async function archivedOf(root: WorkspaceId, ctx: Ctx<PiRoamPrincipal>): Promise<Archived[]> {
 	const list = await ctx.get(ArchivedList, { workspace: root, screen: commandPlugin.id("past") });
 	try {
-		let page = await until(list.list, () => true, ctx);
-		while (page.moreAfter) {
-			const { length } = page.rows;
-			await list.more(ctx);
-			page = await until(list.list, (next) => next.rows.length > length || !next.moreAfter, ctx);
-		}
-		return page.rows.filter((row) => row.kind === SessionWorkspace.name);
+		return (await allRows(list.list, (each) => list.more(each), ctx)).filter((row) => row.kind === SessionWorkspace.name);
 	} finally {
 		list.release();
 	}
@@ -43,7 +38,6 @@ export async function pastOf(board: Board, root: WorkspaceId, query: string, ctx
 				title: row.name,
 				place: row.parent,
 				at: row.archivedAt,
-				stashed: task.stashed !== undefined,
 				...(task.branch === undefined ? {} : { branch: task.branch }),
 				...(task.pr === undefined ? {} : { pr: task.pr }),
 				...(task.issue === undefined ? {} : { issue: task.issue }),

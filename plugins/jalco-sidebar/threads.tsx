@@ -87,7 +87,7 @@ function moreOf(...lists: readonly List<unknown>[]): More | undefined {
 	return left.length === 0 ? undefined : (ctx) => Promise.all(left.map((more) => more(ctx)));
 }
 
-/** `children`: what other plugins put in the rail, Command's stashed sessions among them, below the snoozed ones. */
+/** `children`: what other plugins put in the rail, Command's search for past chats among them, below the stashed sessions. */
 export function Threads({ model, children }: { readonly model: RailModel; readonly children?: ReactNode }) {
 	const { t } = useWords();
 	const { root } = model;

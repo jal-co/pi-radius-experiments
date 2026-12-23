@@ -130,7 +130,7 @@ const DOTS: Record<Exclude<State, "idle">, string> = {
 };
 
 /** What a task reported, in place of jalco-sidebar's own word or time on its row (jalco.sidebar: the row's
- * second child). Not over "Needs you", nor on a snoozed session. */
+ * second child). Not over "Needs you", nor on a stashed session. */
 function sidebarWord(session: string, state: "stuck" | "done"): string {
 	const word = `:is([data-threads-group="inbox"], [data-threads-group="repo"], [data-threads-group="pinned"]) [data-threads-row="${CSS.escape(session)}"] > :nth-child(2) > :not([data-tone="warning"])`;
 	return `${word} { font-size: 0; } ${word} > svg { display: none; } ${word}::after { content: "${state === "stuck" ? "Stuck" : "Ready"}"; color: ${DOTS[state]}; font: var(--semantic-typography-ui-tertiary); }`;
@@ -171,14 +171,11 @@ export const COMMAND_SECTION: CodingRailSection = {
 	component: CommandRows,
 };
 
-/** The stashed sessions and the search for past ones, below the list. */
+/** The search for past chats, below the list. */
 function EndingRows({ root }: { readonly root: WorkspaceId }) {
 	const boards = useThings(root, { kind: BoardKind });
-	const list = useSelection(AllSessions, { workspace: root, ...SCREEN });
 	const board = boards.kind === "ready" ? boards.rows[0]?.thing : undefined;
-	if (board === undefined) return null;
-	const rows = list.kind === "ready" ? list.rows : [];
-	return <Endings root={root} thing={board as BoardId} working={(session) => rows.find(({ row }) => row === session)?.attention === "working"} />;
+	return board === undefined ? null : <Endings root={root} thing={board as BoardId} />;
 }
 
 export const ENDINGS_SECTION: CodingRailSection = { slot: "body", part: commandPlugin.id("endings"), order: 60, component: EndingRows };

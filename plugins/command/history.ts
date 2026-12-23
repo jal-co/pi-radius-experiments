@@ -1,7 +1,7 @@
 // What was done: the board's launched tasks as records to search, long after they were cleaned up.
 import { isLaunched, type Board, type Record, type Task } from "./contract.ts";
 
-const stateOf = (task: Task): Record["state"] => (task.closing ? "closing" : task.stashed !== undefined ? "stashed" : task.settledAt !== undefined || task.cleaned ? "settled" : "here");
+const stateOf = (task: Task): Record["state"] => (task.closing ? "closing" : task.stashed !== undefined || task.settledAt !== undefined || task.cleaned ? "settled" : "here");
 
 /** What was typed, word by word; `#12` as a pull request's address ends. */
 export const wordsOf = (query: string): string[] =>

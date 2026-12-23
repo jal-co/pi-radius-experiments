@@ -3,7 +3,9 @@
 - Renamed from Threads to jalco-sidebar (`jalco.sidebar`). It is based on
   [Threads](https://github.com/dbachelder/pi-roam-threads) by Dan Bachelder, whose license and copyright stay. What Threads
   stored is kept; turn Threads off before you install this one.
-- Settled and Archived are gone. A session leaves the list by Command's Stash or Clean up, on its row and in its menu.
+- Snooze is called Stash, and it is the only one: until a time, or until you bring it back. What was snoozed is under
+  Stashed.
+- Settled and Archived are gone. A finished session leaves the list by Command's Clean up, on its row and in its menu.
   Sessions that were settled are back in the list.
 
 ## [0.7.0]

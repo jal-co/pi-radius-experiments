@@ -137,7 +137,7 @@ export function organize(board: Board, { pulls, sessions, now }: Seen): Board {
 							text: landed ? `${pr}, which you waited for, has landed. Carry on.` : `${pr}, which you waited for, was closed without merging. Decide what that means for your work; ask Justin if it needs him.`,
 						});
 				}
-				if (session?.state === "archived") said.push(`${nameOf(fix)}: what its task waited for is over, but that task is settled or stashed. Reopen it to go on.`);
+				if (session?.state === "archived") said.push(`${nameOf(fix)}: what its task waited for is over, but that task is cleaned up. Reopen it to go on.`);
 			}
 			const waiting = blocked || (next.waits?.length ?? 0) > 0;
 			const flag =
@@ -146,7 +146,7 @@ export function organize(board: Board, { pulls, sessions, now }: Seen): Board {
 					: next.pr !== undefined || waiting || fix.session === undefined
 						? undefined
 						: session?.state === "archived"
-							? "its task is settled or stashed, and it has no PR: reopen it, mark it done, or drop it"
+							? "its task is cleaned up, and it has no PR: reopen it, mark it done, or drop it"
 							: session?.state === "failed"
 								? "its task failed, and it has no PR"
 								: session?.state === "idle" && session.touchedAt !== undefined && now - session.touchedAt > 2 * HOURS
