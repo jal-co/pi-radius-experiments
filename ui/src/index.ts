@@ -35,6 +35,7 @@ export {
   CircleDashedIcon,
   CircleStopIcon,
   ClockIcon,
+  CornerDownLeftIcon,
   CircleAlertIcon,
   EyeIcon,
   EyeOffIcon,

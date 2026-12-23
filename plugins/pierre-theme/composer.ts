@@ -170,13 +170,20 @@ ${footer} > ${pickers} {
 	gap: 2px;
 	block-size: ${SEND}px;
 	min-inline-size: 0;
-	max-inline-size: calc(100% - ${SEND * 2 + 16}px);
+	max-inline-size: calc(100% - var(--jalco-buttons, 2) * ${SEND + 4}px - 8px);
+}
+/* The pickers end where the row's buttons start: Attach and Send, and at times chat mode and New line. */
+${card}:has([data-jalco-controls] > :nth-child(3)) {
+	--jalco-buttons: 3;
+}
+${card}:has([data-jalco-controls] > :nth-child(4)) {
+	--jalco-buttons: 4;
 }
 ${footer}:not(:has([data-composer-figures], [data-sessions-location])) {
 	grid-row: 3;
 	justify-self: start;
 	align-self: center;
-	max-inline-size: calc(100% - ${INSET * 2 + SEND * 2 + 24}px);
+	max-inline-size: calc(100% - var(--jalco-buttons, 2) * ${SEND + 4}px - ${INSET * 2 + 16}px);
 	margin: 0 0 ${INSET}px ${INSET}px;
 }
 ${footer}:not(:has([data-composer-figures], [data-sessions-location])) > ${pickers} {

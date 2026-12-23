@@ -3,8 +3,8 @@
 import * as CLSX from 'clsx';
 import { Command as CommandPrimitive } from 'cmdk';
 import { cn } from 'cn';
-import { ArrowLeftIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleCheckIcon, CircleDashedIcon, CircleStopIcon, ClockIcon, EyeIcon, EyeOffIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, KeyRoundIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, LockIcon, MessageSquareIcon, MessagesSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, RefreshCwIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, TriangleAlertIcon, Undo2Icon, UserPlusIcon, XIcon } from 'lucide-react';
-import { Checkbox as CheckboxPrimitive, Collapsible as CollapsiblePrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, Popover as PopoverPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
+import { ArrowLeftIcon, ArrowUpIcon, CheckIcon, ChevronDownIcon, ChevronRightIcon, CircleAlertIcon, CircleCheckIcon, CircleDashedIcon, CircleStopIcon, ClockIcon, CornerDownLeftIcon, EyeIcon, EyeOffIcon, FolderGit2Icon, FolderIcon, GitBranchIcon, InboxIcon, InfoIcon, KeyRoundIcon, LaptopIcon, Layers2Icon, LayersIcon, LayoutListIcon, LockIcon, MessageSquareIcon, MessagesSquareIcon, MoreHorizontalIcon, PanelLeftIcon, PlusIcon, RadioTowerIcon, RefreshCwIcon, SearchIcon, ServerIcon, SettingsIcon, SquareIcon, TextQuoteIcon, Trash2Icon, TriangleAlertIcon, Undo2Icon, UserPlusIcon, XIcon } from 'lucide-react';
+import { Checkbox as CheckboxPrimitive, Collapsible as CollapsiblePrimitive, Dialog as DialogPrimitive, DropdownMenu as DropdownMenuPrimitive, HoverCard as HoverCardPrimitive, Label as LabelPrimitive, Popover as PopoverPrimitive, Progress as ProgressPrimitive, RadioGroup as RadioGroupPrimitive, Separator as SeparatorPrimitive, Tabs as TabsPrimitive, Tooltip as TooltipPrimitive } from 'radix-ui';
 import * as React$1 from 'react';
 
 type ClassValue = CLSX.ClassValue;
@@ -174,6 +174,7 @@ export declare function PopoverAnchor({ ...props }: React$1.ComponentProps<typeo
 export declare function PopoverHeader({ className, ...props }: React$1.ComponentProps<"div">): React$1.JSX.Element;
 export declare function PopoverTitle({ className, ...props }: React$1.ComponentProps<"h2">): React$1.JSX.Element;
 export declare function PopoverDescription({ className, ...props }: React$1.ComponentProps<"p">): React$1.JSX.Element;
+export declare function Progress({ className, value, ...props }: React$1.ComponentProps<typeof ProgressPrimitive.Root>): React$1.JSX.Element;
 export declare function RadioGroup({ className, ...props }: React$1.ComponentProps<typeof RadioGroupPrimitive.Root>): React$1.JSX.Element;
 export declare function RadioGroupItem({ className, ...props }: React$1.ComponentProps<typeof RadioGroupPrimitive.Item>): React$1.JSX.Element;
 export declare function TooltipProvider({ delayDuration, skipDelayDuration, ...props }: React$1.ComponentProps<typeof TooltipPrimitive.Provider>): React$1.JSX.Element;
@@ -264,10 +265,12 @@ export {
 	CheckIcon,
 	ChevronDownIcon,
 	ChevronRightIcon,
+	CircleAlertIcon,
 	CircleCheckIcon,
 	CircleDashedIcon,
 	CircleStopIcon,
 	ClockIcon,
+	CornerDownLeftIcon,
 	EyeIcon,
 	EyeOffIcon,
 	FolderGit2Icon,
@@ -293,6 +296,7 @@ export {
 	SettingsIcon,
 	SquareIcon,
 	TextQuoteIcon,
+	Trash2Icon,
 	TriangleAlertIcon,
 	Undo2Icon,
 	UserPlusIcon,

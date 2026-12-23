@@ -1,12 +1,15 @@
 // The composer's +, chat mode, Send and Stop, drawn with the kit. Pi Roam draws its own in the same row, with nothing to
 // replace them by: these stand in the row's slot for plugins and press Pi's, which the theme hides while these are there
 // (`composer.ts`). So files, queueing, chat mode and refusals stay Pi's, and Pi's own buttons show if this doesn't load.
+import { Composer } from "@earendil-works/elanor-react";
 import { type Command, useKeyMatch } from "@earendil-works/pi-roam/v1/web";
-import { type PointerEvent, type ReactNode, type RefObject, useCallback, useRef, useState, useSyncExternalStore } from "react";
+import type { ComposerButtonProps } from "@earendil-works/pi-roam/v1/web/transcript";
+import { type PointerEvent, type ReactNode, type RefObject, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
 	ArrowUpIcon,
 	Button,
 	cn,
+	CornerDownLeftIcon,
 	DropdownMenu,
 	DropdownMenuContent,
 	DropdownMenuItem,
@@ -16,6 +19,7 @@ import {
 	PlusIcon,
 	SquareIcon,
 } from "./kit/kit.js";
+import { onScreenKeyboard, returnSends, watchKeyboard } from "./return-key.ts";
 
 /** Pi's own controls, by their marks. */
 const PI = {
@@ -30,38 +34,55 @@ const QUEUE = { id: "pi.transcript.queue" } as unknown as Command;
 const SEND_OTHER = { id: "pi.transcript.send-other" } as unknown as Command;
 
 const rowOf = (root: RefObject<HTMLElement | null>) => root.current?.closest("[data-composer-field]")?.lastElementChild ?? undefined;
+const fieldOf = (root: RefObject<HTMLElement | null>) => root.current?.closest("[data-composer]")?.querySelector<HTMLElement>("[data-message]") ?? undefined;
 
-/** Which of Pi's controls the row has now, and how they stand. */
-function readOf(row: Element | undefined): string {
+/** Which controls the row has now, and how they stand: Pi's, and `line` while an on-screen keyboard writes in `field`. */
+function readOf(row: Element | undefined, field: HTMLElement | undefined): string {
 	const find = (mark: string) => row?.querySelector<HTMLButtonElement>(mark);
 	const send = find(PI.send);
 	return [
 		find(PI.attach) ? "attach" : "",
 		find(PI.stop) ? "stop" : "",
 		send && !send.disabled && send.getAttribute("aria-disabled") !== "true" ? "send" : "",
+		field && field === document.activeElement && onScreenKeyboard(field) ? "line" : "",
 		find(PI.chat) ? `chat-${find(PI.chat)?.dataset.composerChatMode}` : "",
 	]
 		.filter(Boolean)
 		.join(" ");
 }
 
-export function ComposerControls() {
+export function ComposerControls({ insert }: Pick<ComposerButtonProps, "insert">) {
 	const root = useRef<HTMLSpanElement>(null);
+	const { submit } = Composer.useActions();
+	useEffect(() => {
+		const field = fieldOf(root);
+		return field && returnSends(field, () => submit());
+	}, [submit]);
 	const subscribe = useCallback((changed: () => void) => {
 		const row = rowOf(root);
 		if (row === undefined) return () => {};
 		const watch = new MutationObserver(changed);
 		watch.observe(row, { childList: true, subtree: true, attributes: true, attributeFilter: ["disabled", "aria-disabled", "data-composer-chat-mode"] });
+		const field = fieldOf(root);
+		const unwatch = field && watchKeyboard(field, changed);
 		changed();
-		return () => watch.disconnect();
+		return () => {
+			watch.disconnect();
+			unwatch?.();
+		};
 	}, []);
-	const has = useSyncExternalStore(subscribe, () => readOf(rowOf(root))).split(" ");
+	const has = useSyncExternalStore(subscribe, () => readOf(rowOf(root), fieldOf(root))).split(" ");
 	const press = (mark: string) => rowOf(root)?.querySelector<HTMLButtonElement>(mark)?.click();
 	const chat = has.find((each) => each.startsWith("chat-"));
 	const chatOn = chat === "chat-on";
 	return (
 		<span className="contents" data-ui="pierre" ref={root}>
 			<span className="flex items-center gap-1 font-sans" data-jalco-controls="">
+				{has.includes("line") ? (
+					<Round label="New line" onClick={() => insert("\n")}>
+						<CornerDownLeftIcon />
+					</Round>
+				) : null}
 				{chat === undefined ? null : (
 					<Round active={chatOn} label={chatOn ? "Talking to people" : "Talk to people"} onClick={() => press(PI.chat)} pressed={chatOn}>
 						<MessagesSquareIcon />
@@ -74,7 +95,7 @@ export function ComposerControls() {
 				) : null}
 				<SendOrStop
 					chat={chat === undefined ? undefined : chatOn}
-					field={() => root.current?.closest("[data-composer]")?.querySelector<HTMLElement>("[data-message]") ?? undefined}
+					field={() => fieldOf(root)}
 					ready={has.includes("send")}
 					send={() => press(PI.send)}
 					stop={has.includes("stop") ? () => press(PI.stop) : undefined}
