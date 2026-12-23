@@ -1,11 +1,11 @@
-// The alerts of Pis on other machines, on a Mac that runs none itself: what `server.ts` does there, started at login by
-// macOS instead. `node plugins/alerts/mac.ts install`, or `uninstall`. Node builtins only: no Pi is around to load more.
-import { execFileSync } from "node:child_process";
+// The alerts of Pis on other machines, for a Mac without this plugin on: what `server.ts` does there, started at login by
+// macOS instead. `node plugins/alerts/mac.ts install`, or `uninstall`. Node builtins only: a Pi may not be around.
+import { execFile, execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { openHelper } from "./helper.ts";
+import { type Line, openHelper } from "./helper.ts";
 import { hostsNamed, openRemote, type Remote } from "./remote.ts";
 
 const LABEL = "dev.jalco.pi-alerts";
@@ -13,18 +13,37 @@ const FOLDER = join(homedir(), "Library/Application Support/Pi Alerts");
 const PLIST = join(homedir(), "Library/LaunchAgents", `${LABEL}.plist`);
 const LOG = join(homedir(), "Library/Logs/Pi Alerts.log");
 
+/** A chat's address at Radius as a link the Pi Roam app opens itself; `undefined`: an address it can't open. */
+export function appLink(url: string): string | undefined {
+	const at = /^https:\/\/[^/]+\/pi\/[\w-]+\/([\w-]+)(\/.*)$/.exec(url);
+	return at === null ? undefined : `com.earendil.pi-roam://open/${at[1]}${at[2]}`;
+}
+
 /** Shows the alerts of every machine in `~/.config/roam/hosts` until it is stopped. */
 function run(): void {
 	const remotes = new Map<string, Remote>();
+	const urls = new Map<string, string>();
+	const open = (link: string, failed: (error: Error) => void) =>
+		execFile(process.env.JALCO_ALERTS_OPEN ?? "/usr/bin/open", [link], (error) => error && failed(error));
+	const failed = (what: string, error: unknown) => console.error(`${what}: ${String(error)}`);
 	const helper = openHelper(
 		FOLDER,
 		(session) => {
 			const at = session.lastIndexOf(":");
 			remotes.get(session.slice(0, at))?.click(session.slice(at + 1));
+			const url = urls.get(session);
+			const link = url && appLink(url);
+			if (link) open(link, () => open(url, (error) => failed("the chat didn't open", error)));
 		},
-		(what, error) => console.error(`${what}: ${String(error)}`),
+		failed,
 	);
-	for (const name of hostsNamed()) remotes.set(name, openRemote(name, helper.send));
+	// The alerts app opens web addresses alone, and macOS may ask to allow it again once it changes: links open from here.
+	const show = (line: Line) => {
+		if (!("show" in line) || line.show.url === undefined || appLink(line.show.url) === undefined) return helper.send(line);
+		urls.set(line.show.session, line.show.url);
+		helper.send({ show: { ...line.show, url: undefined } });
+	};
+	for (const name of hostsNamed()) remotes.set(name, openRemote(name, show));
 	const stop = () => {
 		for (const remote of remotes.values()) remote.close();
 		helper.close();

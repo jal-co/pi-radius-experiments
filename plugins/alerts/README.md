@@ -23,9 +23,9 @@ Its alerts show on your Mac too. Install the plugin on both, put the machine's s
 Mac, and apply the plugin there. The Mac reads them over ssh, so it needs a key that signs in by itself, and Pi Roam
 running on the Mac. While the Mac sleeps they wait: it gets the newest 20 once it is back.
 
-### A Mac without a Pi
+### Without the plugin on the Mac
 
-If only the other machine runs Pi Roam, macOS can read its alerts by itself, from login on. In a checkout of this
+macOS can read the other machine's alerts by itself, from login on, whether or not a Pi runs on the Mac. In a checkout of this
 repository on the Mac, with the machine in `~/.config/roam/hosts`:
 
 ```sh
@@ -33,7 +33,9 @@ node plugins/alerts/mac.ts install     # again after an update or a change to th
 node plugins/alerts/mac.ts uninstall
 ```
 
-It needs Node 24 or later. A click opens the chat in your browser, at the Pi's Radius address or host name. Don't run it
+It needs Node 24 or later. A click opens the chat in the Pi Roam app when its Pi is at Radius. The app finds
+that Pi through the Mac's own, so keep that one signed in to Radius. Without the app, or at a host name, the chat opens in
+your browser. Don't run it
 beside the plugin on a Pi on the same Mac: both would show each alert. Its log is `~/Library/Logs/Pi Alerts.log`.
 
 ## How it works
