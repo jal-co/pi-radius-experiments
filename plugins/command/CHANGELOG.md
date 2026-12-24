@@ -2,6 +2,9 @@
 
 ### Added
 
+- Machines, a tab of its own: the CPU, memory and disk each machine has in use, and what runs there by the chat or
+  worktree that started it. What a removed worktree or a cleaned up chat left comes first, marked stale. Stop asks, then
+  ends only the process you saw; Pi Roam's own can't be stopped. A machine that is offline is left asleep until you check.
 - Clean up on every chat in the sidebar, also one that is no task: then only the chat goes, no files.
 - The coordinator does what you do in the sidebar, with any chat: `chats` finds it, `stash` puts it away until a time or
   until you want it back, `unstash` brings it back, and `settle` and `reopen` clean up and undo that.

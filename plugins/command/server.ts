@@ -1,6 +1,7 @@
 // The board on the server: one stored value, its writes merged in the store's commit.
 import {
 	BACKGROUND_CONTEXT,
+	callerKeyOf,
 	type Context,
 	contribute,
 	defineFacet,
@@ -15,14 +16,16 @@ import {
 	type RequestId,
 	type SessionId,
 	until,
+	withAbortSignal,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { makeWorkspace, RequestOutcomeOf, ServerRuntime, serveRequestTypes, serveSelections, Things, thingServer } from "@earendil-works/pi-roam/v1/server";
 import { AgentConversation, ROOT_MAIN, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
-import { Machine, type MachineId } from "@earendil-works/pi-roam/v1/environments";
-import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { Machine, type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { checkMachine, MachineConnections, machineAnswer, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { PlaceFoldersOf } from "@earendil-works/pi-roam/v1/server/files";
 import { execFile } from "node:child_process";
 import { homedir } from "node:os";
 import { promisify } from "node:util";
@@ -62,6 +65,8 @@ import { noted, reviewOf } from "./friction.ts";
 import { findIssues, myIssues, readConfig, TOOLS } from "./linear.ts";
 import { commandPlugin } from "./plugin.ts";
 import { PULL } from "./linear.ts";
+import { groupsOf, type Home, unitsOf } from "./owners.ts";
+import { type Look, LOOK, lookOf, STOP } from "./resources.ts";
 import { pullOfBranch, readPulls, slugOf } from "./pulls.ts";
 import { archivedOf, pastOf } from "./past.ts";
 import { matches, wordsOf as wordsIn } from "./history.ts";
@@ -76,6 +81,8 @@ export const migrate = (old: JsonValue): Board => old as Board;
 
 const Stored = commandPlugin.thingValue(BoardKind, "state", { version: 13, schema: Board, empty: EMPTY, migrate });
 
+/** How long a machine gets to answer: one asleep never does. */
+const LOOK_TIMEOUT = 15_000;
 /** How often the server sweeps the tasks' pull requests. */
 const SWEEP_EVERY = 5 * 60_000;
 /** How often it looks whether a task with waiting follow-ups is free. */
@@ -759,6 +766,56 @@ export default defineFacet((host, facet) => {
 					await stored.update((board) => ({ ...board, tasks: merged(board.tasks, { session, cleaned: true }) }), ctx);
 				return cleaned;
 			};
+			/** `script`'s output on `machine`; `undefined`: it is out of reach, or asleep and silent past `timeout`. */
+			const askMachine = async (machine: string, script: string, args: readonly string[], timeout: number, ctx: Ctx): Promise<string | undefined> => {
+				const signal = AbortSignal.timeout(timeout);
+				const at = withAbortSignal(signal, ctx);
+				const asked = (async () => {
+					const on = await reachMachine(things, machines.value, workspace, machine as MachineId, at);
+					if (on === undefined || on.platform !== "posix") return undefined;
+					let out = "";
+					const ran = await on.env.exec(["sh", "-c", script, "sh", ...args], { timeout, onOutput: (text, _context, info) => { if (info.stream !== "stderr") out += text; } }, at);
+					return ran.ok && ran.value.exitCode === 0 ? out : undefined;
+				})().catch(() => undefined);
+				return Promise.race([asked, new Promise<undefined>((resolve) => signal.addEventListener("abort", () => resolve(undefined), { once: true }))]);
+			};
+			/** Refuses all but a person who may use `machine`. */
+			const mayUse = async (machine: string, ctx: Ctx): Promise<void> => {
+				if (caller.kind !== "person") throw forbidden("command: only people look into machines and stop what runs there");
+				checkMachine(machine as MachineId, caller, await machineAnswer(things, workspace, machine as MachineId, caller, ctx));
+			};
+			/** The folders on `machine` that chats have: those here, and the tasks' whose chat was cleaned up. */
+			const homesOn = async (machine: string, ctx: Ctx): Promise<Home[]> => {
+				const rows = await chatsNow(ctx);
+				const here = new Set<string>(rows.map((row) => row.row));
+				const tasks = boardNow().tasks.filter((task) => task.machine === machine && task.worktree !== undefined);
+				const away = tasks.filter((task) => !here.has(task.session));
+				const archived = away.length === 0 ? [] : await things.archivedOf({ workspaces: away.map((task) => task.session as string as WorkspaceId) }, ctx);
+				const homes = await Promise.all(
+					rows.map(async (row): Promise<Home[]> => {
+						const session = row.row as string as SessionId;
+						const place = await ctx.get(PlaceFoldersOf, { workspace: row.row, machine: machine as MachineId });
+						try {
+							const folders = await until(place.folders, () => true, ctx);
+							const task = tasks.find((each) => each.session === session)?.worktree;
+							return [...new Set<string>([...folders, ...(task === undefined ? [] : [task])])].map((folder) => ({ folder, session, name: row.name, over: false }));
+						} finally {
+							place.release();
+						}
+					}),
+				);
+				return [
+					...homes.flat(),
+					...away.flatMap((task, index) => (archived[index]?.archived ? [{ folder: task.worktree!, session: task.session, name: task.title ?? task.branch ?? "A chat", over: true }] : [])),
+				];
+			};
+			/** The server's own pid, where `machine` is the device it runs on. */
+			const ownPid = async (machine: string, ctx: Ctx): Promise<number | undefined> =>
+				(await things.answerOf({ workspace, thing: machine as MachineId, callerKey: callerKeyOf({ kind: "server" }) }, ctx))?.kind === ThisDevice.name ? process.pid : undefined;
+			const lookAt = async (machine: string, ctx: Ctx): Promise<Look | "offline" | "unread"> => {
+				const out = await askMachine(machine, LOOK, [], LOOK_TIMEOUT, ctx);
+				return out === undefined ? "offline" : (lookOf(out) ?? "unread");
+			};
 			const launchTask = async ({ task: asked, call }: { readonly task: LaunchArgs; readonly call: string }, ctx: Ctx): Promise<Launched> => {
 				const board = boardNow();
 				if (caller.kind === "agent" ? caller.session !== board.coordinator : caller.kind !== "person")
@@ -903,6 +960,29 @@ export default defineFacet((host, facet) => {
 						return { ...board, hidden: hidden ? [...others, row].slice(-1000) : others };
 					}, ctx);
 					return null;
+				},
+				resources: async ({ machine, again = false }, ctx) => {
+					await mayUse(machine, ctx);
+					// One seen offline is left asleep until a person asks again, or something else reached it.
+					if (!again && machines.value.status(machine as MachineId) === "unavailable") return { kind: "offline" };
+					const look = await lookAt(machine, ctx);
+					if (look === "offline") return { kind: "offline" };
+					if (look === "unread") return { kind: "failed", detail: "It answered, but not with numbers this page can read." };
+					const { host, system, busy, cores, memory, disk } = look;
+					return { kind: "live", host, system, cpu: { used: busy, total: cores }, memory, disk, groups: groupsOf(look, await homesOn(machine, ctx), await ownPid(machine, ctx)) };
+				},
+				stopProcess: async ({ machine, pid, start }, ctx) => {
+					await mayUse(machine, ctx);
+					const look = await lookAt(machine, ctx);
+					if (look === "offline" || look === "unread") return { kind: "offline" };
+					const now = look.processes.find((each) => each.pid === pid);
+					if (now === undefined) return { kind: "gone" };
+					if (now.start !== start) return { kind: "changed" };
+					const unit = unitsOf(look, await homesOn(machine, ctx), await ownPid(machine, ctx)).units.find(({ root }) => root === now);
+					if (unit === undefined || !unit.stoppable) throw forbidden("command: that process isn't one to stop from here");
+					const said = await askMachine(machine, STOP, unit.members.flatMap((each) => [String(each.pid), each.start]), 30_000, ctx);
+					const word = said?.trim();
+					return { kind: word === "stopped" || word === "gone" || word === "changed" || word === "running" ? word : "offline" };
 				},
 				cleanUp: async ({ session, preserve }, ctx) => {
 					const task = boardNow().tasks.find((each) => each.session === session);
