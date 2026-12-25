@@ -54,6 +54,8 @@
 
 ### Changed
 
+- Briefs ask for a short, plain outcome instead of exact commands and hashes, and Command no longer recites a launched
+  task's session, branch and worktree. `report` says its note takes at most 300 characters.
 - Stash is the sidebar's Snooze, under one name: the chat leaves the list and nothing in it stops. A task stashed before
   this, which was stopped and archived, is among the cleaned up ones; Bring back has its worktree as it was.
 - "Settle" and "archive" are Stash or Clean up wherever you read them; the agents' tools keep their names. The board's

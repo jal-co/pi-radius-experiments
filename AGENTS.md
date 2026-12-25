@@ -29,6 +29,7 @@ Plugins for Pi Roam: one folder each under `plugins/`, and the UI kit they share
 - **People decide.** Only the Command session's agent may launch a task without a press, for work the person approved in
   its chat; other agents launch nothing. Nothing here pushes, merges or forces. A worktree goes without a press only
   once its pull request is merged and nothing in it would be lost.
+- **No pull requests.** Work lands on `main` directly: ask once to push it there, never to open a PR.
 - **Nothing private.** No real issue ids, names of customers, hosts or home folders, in code, tests or screenshots.
 
 ## Checking
