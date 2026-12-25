@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.home-page",
+	"version": "0.1.0",
+	"title": "Home page",
+	"description": "A calm page to start from: what waits for you, what is working now, your last sessions, and how much of your plans is used.",
+	"icon": "home",
+	"requires": ["pi.things", "pi.sessions", "pi.coding"]
+}

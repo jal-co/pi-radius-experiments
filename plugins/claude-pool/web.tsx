@@ -2,6 +2,8 @@
 // editor for its Admins, its models, and what the command is.
 import { defineFacet, NO_TIME, Translations } from "@earendil-works/pi-roam/v1";
 import {
+	Components,
+	componentOf,
 	RowHeading,
 	RowList,
 	type ThingSettingsProps,
@@ -16,8 +18,10 @@ import { AccountRows } from "./account-rows.tsx";
 import { AccountsEditor } from "./accounts-editor.tsx";
 import { ClaudeMark } from "./claude-mark.tsx";
 import { PoolModels } from "./contract.ts";
+import { FromPool } from "./for-home.ts";
 import { ErrorLine } from "./kit/kit.js";
 import "./kit/kit.css";
+import { Limits } from "./limits.tsx";
 import { messages } from "./messages.ts";
 
 const READ = ["info", "models", "modelsRefreshedAt", "accounts", "about", "pool"] as const;
@@ -32,6 +36,7 @@ export default defineFacet((_host, self) => {
 		settings: { component: Settings, read: READ },
 	});
 	self.contribute(Translations, messages.translations);
+	self.contribute(Components, [componentOf(FromPool, Limits)]);
 });
 
 function Status({ held }: ThingSettingsProps<typeof PoolModels, readonly ["pool", "accounts"]>) {

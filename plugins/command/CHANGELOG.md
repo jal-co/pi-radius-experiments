@@ -2,6 +2,7 @@
 
 ### Added
 
+- The Home page plugin can show what the tasks report: ready, stuck, or a pull request to merge.
 - Machines, a tab of its own: the CPU, memory and disk each machine has in use, and what runs there by the chat or
   worktree that started it. What a removed worktree or a cleaned up chat left comes first, marked stale. Stop asks, then
   ends only the process you saw; Pi Roam's own can't be stopped. A machine that is offline is left asleep until you check.
