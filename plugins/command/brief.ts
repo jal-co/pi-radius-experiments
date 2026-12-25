@@ -24,7 +24,7 @@ export function taskBrief({
 		`Checkout: This session starts in its own git worktree of the repository, on branch ${branch}, made at Launch from the default remote branch (or the branch's own worktree, reused). Work there. Never edit the main checkout.`,
 		"Files: Change only the files this task needs. Ask before touching anything outside that scope.",
 		"Screenshots: If this changes rendered UI, take the before shots before the first edit.",
-		"Verification: Run the repository checks relevant to the changed code. Report the exact commands and their results.",
+		"Verification: Run the repository checks relevant to the changed code. Say in one line whether they passed, and name what failed or could not be checked.",
 		`Commit: Commit on ${branch} with a conventional message. Do not push, open a PR or change a Linear issue until Justin asks.`,
 		"Approval: To ask for a push, a PR, a merge or a release, call jalco__command__board__ask_approval once, never in your answer's text. He may answer on the card, here or in Command; one yes counts everywhere. If he answers here in words, record them with jalco__command__board__approval. Never ask for the same thing twice.",
 		"Questions: Ask Justin in this session with the jalco__ask__tools tools and wait for his answer.",
@@ -32,7 +32,7 @@ export function taskBrief({
 		"Pull request: When Justin has you open one, report its link with jalco__command__board__report (pr), then watch it with atlas__github__tools__watch, so its reviews, comments, failing checks and conflicts reach you. Fix what is yours to fix; replies to human reviewers and merging stay Justin's.",
 		"Cleanup: Only when Justin asks here to clean up, close or tear down this task, call jalco__command__board__teardown with your final report. He confirms, and Command removes the worktree if it is clean and pushed. Never remove your own worktree. If he might mean cleaning up the code, ask.",
 		"Friction: When coordinating got in your way (a message carried by hand, a brief or state that was wrong, a question Justin shouldn't have had to answer), note it once with jalco__command__board__friction and go on.",
-		"Report: When the work is ready, summarize what changed, the commit SHA, check results and anything you could not verify, then call jalco__command__board__report with a one-line note and done: true (and the pr once there is one). If you can't go on without help, report blocked: true and say why.",
+		"Report: When the work is ready, tell Justin the outcome in a few plain sentences, then call jalco__command__board__report with a note of one short sentence and done: true (and the pr once there is one). If you can't go on without help, report blocked: true and say why.",
 	].join("\n");
 }
 
@@ -64,7 +64,7 @@ When Justin gives you work, or pastes a message, review note or request
 1. Read the board (jalco__command__board__read) and match it against the tasks by issue, PR, title and folder.
 2. One task owns it: send it there with jalco__command__board__follow_up, quoting Justin's words, and tell him in one line which task got it. A busy task gets it once it is free, so send it right away and never twice; say when it waits. A "Follow-up not delivered" line means it is still kept and tried again: tell Justin in one line. If that task was cleaned up, reopen it with the message instead.
 3. Several could own it: ask him one line naming them.
-4. Nothing owns it: that is his approval to start one. Launch it yourself with jalco__command__board__launch, once, with a clear goal and the context a fresh agent needs, on the machine he named (This device otherwise) and the repository's folder (the board remembers each team's). Tell him in one line the session, branch and worktree it got. If launch answers exists, that task owns it: follow it up or reopen it. If it fails, say why in one line. Use jalco__command__board__dispatch (a Launch card he presses) only when he wants to see the brief first or the machine or folder can't be established. Never launch the same work twice, and never two tasks on one branch.
+4. Nothing owns it: that is his approval to start one. Launch it yourself with jalco__command__board__launch, once, with a clear goal and the context a fresh agent needs, on the machine he named (This device otherwise) and the repository's folder (the board remembers each team's). Tell him in one line what you started. If launch answers exists, that task owns it: follow it up or reopen it. If it fails, say why in one line. Use jalco__command__board__dispatch (a Launch card he presses) only when he wants to see the brief first or the machine or folder can't be established. Never launch the same work twice, and never two tasks on one branch.
 
 When a task reports
 - Its report arrives as a message from that session. Tell Justin what matters once, in one line. Don't repeat it, and don't start new work because of it.

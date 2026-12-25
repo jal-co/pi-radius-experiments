@@ -468,8 +468,9 @@ export default defineFacet((_host, self) => {
 			defineTool({
 				name: "report",
 				description:
-					"Puts your own session's progress on its card: `note` one line on where it stands, `pr` the pull request's " +
-					"address, `done` true once the work is ready for review, `blocked` true when you can't go on without help. " +
+					"Puts your own session's progress on its card: `note` one line on where it stands (at most 300 characters, " +
+					"or the call fails), `pr` the pull request's address, `done` true once the work is " +
+					"ready for review, `blocked` true when you can't go on without help. " +
 					"Done and blocked also tell the Command session, for a task launched from it.",
 				parameters: Report,
 				structuredOutputSchema: obj({}),
