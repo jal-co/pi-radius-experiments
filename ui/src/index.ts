@@ -27,10 +27,12 @@ export { ErrorLine } from "./components/error-line.tsx"
 export { cn } from "cn"
 export { portalRoot } from "./lib/portal.ts"
 export {
+  ArrowDownIcon,
   ArrowLeftIcon,
   ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
+  ChevronLeftIcon,
   ChevronRightIcon,
   CircleCheckIcon,
   CircleDashedIcon,
@@ -53,8 +55,10 @@ export {
   LockIcon,
   MessageSquareIcon,
   MessagesSquareIcon,
+  MinusIcon,
   MoreHorizontalIcon,
   PanelLeftIcon,
+  PanelRightIcon,
   PlusIcon,
   Trash2Icon,
   RadioTowerIcon,
