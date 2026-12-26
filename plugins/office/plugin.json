@@ -1,0 +1,18 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.office",
+	"version": "0.1.0",
+	"title": "Office",
+	"description": "Shows Word documents, spreadsheets, slides and CSV files in Files, and lets agents read and write them.",
+	"icon": "description",
+	"requires": [
+		"pi.chrome",
+		"pi.coding",
+		"pi.commands",
+		"pi.environments",
+		"pi.files",
+		"pi.harness",
+		"pi.sessions",
+		"pi.transcript"
+	]
+}

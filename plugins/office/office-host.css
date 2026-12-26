@@ -1,0 +1,15 @@
+/* Files' own page around a viewer: no padding, and the viewer as high as the pane. What Files says itself keeps its own. */
+[data-files-shown^="jalco.office."]:has([data-ui="office"]) {
+	display: flex;
+	flex-direction: column;
+	padding: 0;
+	overflow: hidden;
+}
+
+[data-files-shown^="jalco.office."] > div:not([hidden]) {
+	display: flex;
+	flex: 1 1 0;
+	flex-direction: column;
+	min-block-size: 0;
+	min-inline-size: 0;
+}

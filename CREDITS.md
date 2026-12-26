@@ -9,6 +9,8 @@
 | Roam Secrets | `plugins/roam-secrets` | [haytham818/pi-roam-plugins](https://github.com/haytham818/pi-roam-plugins) by haytham, changed | MIT (`LICENSE` in the folder) |
 | Autocompact | `plugins/autocompact` | [andornaut/pi-roam-context-autocompact](https://github.com/andornaut/pi-roam-context-autocompact) by andornaut, changed | MIT (`LICENSE` in the folder) |
 | Claude (pool) | `plugins/claude-pool` | [HazAT/pi-roam-plugins](https://github.com/HazAT/pi-roam-plugins) `plugins/claude-code` by Daniel Griesser, itself based on [earendil-works/pi-claude-code](https://github.com/earendil-works/pi-claude-code) by Armin Ronacher, changed | MIT (`LICENSE` in the folder) |
+| Subscriptions | `plugins/subscriptions` | [rcarmo/pi-roam-plugins](https://github.com/rcarmo/pi-roam-plugins) by Rui Carmo, changed and renamed | MIT (`LICENSE` in the folder, and `KINTSUGI-LICENSE.txt` by Lucas Meijer for the usage adapters) |
+| Office | `plugins/office` | [rcarmo/pi-roam-plugins](https://github.com/rcarmo/pi-roam-plugins) by Rui Carmo, changed and renamed | MIT (`LICENSE` in the folder) |
 | The reviewer's instructions and rules | `plugins/guardrails` | [pi-auto-permissions](https://github.com/ogulcancelik/pi-extensions/tree/main/packages/pi-auto-permissions) by Can Celik, changed | MIT (`LICENSE` in the folder) |
 | Components | `ui/src/components/ui`, built into each `kit/` | [shadcn/ui](https://ui.shadcn.com) | MIT |
 | Their behaviour | bundled in `kit/kit.js` | [Radix Primitives](https://www.radix-ui.com/primitives), © WorkOS | MIT |

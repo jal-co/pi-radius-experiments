@@ -29,6 +29,8 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [Roam Secrets](plugins/roam-secrets) | An agent asks for a password or token and uses it without seeing it | [haytham](https://github.com/haytham818/pi-roam-plugins) |
 | [Autocompact](plugins/autocompact) | Summarizes long chats in the background, earlier than Pi does | [andornaut](https://github.com/andornaut/pi-roam-context-autocompact) |
 | [Claude (pool)](plugins/claude-pool) | Several Claude subscriptions as one model provider: sessions take turns, and one whose limit is reached hands the request to the next | [Daniel Griesser](https://github.com/HazAT/pi-roam-plugins) |
+| [Subscriptions](plugins/subscriptions) | How much of each provider's plan or credit is used, as one line in the sidebar. A press shows when it starts over and whether it lasts | [Rui Carmo](https://github.com/rcarmo/pi-roam-plugins) |
+| [Office](plugins/office) | Word documents, spreadsheets, slides and CSV files open in Files, and agents read and write them | [Rui Carmo](https://github.com/rcarmo/pi-roam-plugins) |
 
 [`ui/`](ui) is the shadcn/ui kit they are all drawn with.
 
