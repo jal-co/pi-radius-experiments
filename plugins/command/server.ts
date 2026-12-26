@@ -1269,7 +1269,11 @@ export default defineFacet((host, facet) => {
 							),
 						ctx,
 					);
-					return { detail: "The task has it now, also if it is working." };
+					// Passed in other words than the task asked in, its card is still open.
+					const waiting = id === undefined ? boardNow().approvals?.find((each) => each.session === session && each.answer === undefined) : undefined;
+					return {
+						detail: `The task has it now, also if it is working.${waiting ? ` It still waits for his answer to "${waiting.ask}" (approval id ${waiting.id}): if he answered that, pass it by that id too.` : ""}`,
+					};
 				},
 				noteFriction: async ({ kind, text, session, call }, ctx) => {
 					const board = boardNow();

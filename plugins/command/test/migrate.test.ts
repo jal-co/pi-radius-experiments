@@ -16,3 +16,17 @@ it("keeps a version 1 board", () => {
 	assert.equal(checkValue(Board, now), undefined);
 	assert.deepEqual(now, old);
 });
+
+it("keeps the approvals it has, with and without commits", () => {
+	const answer = { yes: true, words: "yes", where: "command", at: 2 };
+	const old: JsonValue = {
+		issues: [],
+		refreshedAt: 0,
+		tasks: [],
+		coordinator: null,
+		approvals: [{ id: "a", session: "s1", ask: "Push it?", commits: ["abc1234"], at: 1, answer }, { id: "b", session: "s1", ask: "Send it?", at: 1 }],
+	};
+	const now = migrate(old);
+	assert.equal(checkValue(Board, now), undefined);
+	assert.deepEqual(now, old);
+});

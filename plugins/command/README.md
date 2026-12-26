@@ -80,8 +80,9 @@ comes first calls it off. Command gets the outcome and the report. `history` (`h
 **Approvals** (`approvals.ts`). A task asks for a push, PR or merge with `ask-approval`: one card, in its chat and the
 board's Inbox, and Command hears of it. You answer on the card, in the task's chat (it records your words with
 `approval`) or in Command (`pass-answer`, which reaches the task inside the run it is in). The first answer counts
-everywhere, and asking again for commits a yes covers answers `approved` at once. A yes covers the commits it names,
-nothing later. A card answered in words closes when its task picks the answer up; only a session can close its own.
+everywhere, and the same ask again, in the same words and for commits the yes covers, answers `approved` at once. Other
+words are asked again, as they may mean another action: a yes to a push is none to a merge. A yes covers the commits it
+names, nothing later. A card answered in words closes when its task picks the answer up; only a session can close its own.
 
 **Friction** (`friction.ts`). Tasks and Command note what gets in the way of coordinating with `friction`: a message
 carried by hand, a state that was wrong, a question you shouldn't have had. A sibling request that found no task notes

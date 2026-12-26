@@ -68,6 +68,8 @@
 
 ### Fixed
 
+- A yes covers only the action it was given for. An ask in other words on the same commits, such as a merge after a push,
+  is asked again instead of answered with the earlier yes, both when a task asks and when Command passes an answer.
 - A merged pull request no longer cleans up a task that got a follow-up since and hasn't reported done, and never one that
   was reopened after that merge.
 - Linear reads on a server where `op` signs in with `OP_SERVICE_ACCOUNT_TOKEN`.

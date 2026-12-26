@@ -217,7 +217,8 @@ export default defineFacet((_host, self) => {
 				description:
 					"For a task launched from Command: asks Justin's yes to push, open a PR, merge or publish, once, on a card he can " +
 					"answer in this chat, the board's Inbox or Command. `ask` one plain sentence that stands alone (\"Push the login fix and " +
-					"open its PR?\"), `commits` those it covers, `about` what he needs to decide. Ask this way, never in your answer's " +
+					"open its PR?\") and names the action and where it goes: a yes covers those words only, so repeat an ask word for " +
+					"word. `commits` those it covers, `about` what he needs to decide. Ask this way, never in your answer's " +
 					"text. Answers `status`: approved (he said yes already: go on), waiting (asked before) or asked; then end your turn, " +
 					"or do what doesn't need it. His answer arrives here by itself.",
 				parameters: obj({ ask: str({ min: 1, max: 300 }), about: opt(str({ max: 1000 })), commits: opt(arr(str({ min: 7, max: 40 }), { max: 30 })) }),
@@ -276,7 +277,8 @@ export default defineFacet((_host, self) => {
 				description:
 					"Command session only: passes on Justin's yes or no to a push, PR, merge or release that he gave here, in his exact " +
 					"`words`. `id` the approval's, from \"Approval asked\" or read's `approvals`. Where the task didn't ask yet: its " +
-					"`session`, `ask` what he approved and the `commits` it covers. The task gets it at once, also while it works.",
+					"`session`, `ask` the action he approved and where it goes, and the `commits` it covers. The task gets it at " +
+					"once, also while it works.",
 				parameters: obj({
 					id: opt(str({ max: 200 })),
 					session: opt(SessionId),

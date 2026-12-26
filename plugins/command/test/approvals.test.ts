@@ -12,13 +12,23 @@ const open = withApproval(EMPTY, push);
 const said = answeredWith(open, "a", yes);
 
 it("covers the commits it names, short or whole, and none later", () => {
-	const asks = (board: Board, commits?: string[], ask = "Push it?") => coveredBy(board, { session, ask, commits })?.id;
+	const asks = (board: Board, commits?: string[], ask = "push the  login fix?") => coveredBy(board, { session, ask, commits })?.id;
 	assert.equal(asks(said, ["abc1234"]), "a");
 	assert.equal(asks(said, ["abc1234ffffffffffffffffffffffffffffffffff"]), "a");
 	assert.equal(asks(said, ["abc1234", "9999999"]), undefined, "one that came later");
 	assert.equal(asks(said, undefined, "Push the login fix?"), undefined, "commits it covers, but none are named");
 	assert.equal(asks(open, ["abc1234"]), "a", "asked already");
-	assert.equal(coveredBy(said, { session: "other" as SessionId, ask: "", commits: ["abc1234"] }), undefined);
+	assert.equal(coveredBy(said, { session: "other" as SessionId, ask: push.ask, commits: ["abc1234"] }), undefined);
+});
+
+it("covers no other action on the same commits, answered or still open", () => {
+	const commits = ["abc1234"];
+	const asks = ["Load it in the live app?", "Push it to main?", "Push it and open its PR?", "Merge PR #7?", "Install it?", "Release it?"];
+	for (const first of asks) {
+		const waiting = withApproval(EMPTY, { id: "a", session, ask: first, commits, at: 1 });
+		for (const board of [waiting, answeredWith(waiting, "a", yes)])
+			for (const next of asks) assert.equal(coveredBy(board, { session, ask: next, commits })?.id, next === first ? "a" : undefined, `${first} then ${next}`);
+	}
 });
 
 it("covers the same words where no commit is named, and nothing after a no", () => {
@@ -26,7 +36,7 @@ it("covers the same words where no commit is named, and nothing after a no", () 
 	assert.equal(coveredBy(board, { session, ask: "send the release?" })?.id, "b");
 	assert.equal(coveredBy(board, { session, ask: "Send the next release?" }), undefined);
 	const no = answeredWith(open, "a", { ...yes, yes: false });
-	assert.equal(coveredBy(no, { session, ask: "", commits: ["abc1234"] }), undefined);
+	assert.equal(coveredBy(no, { session, ask: push.ask, commits: ["abc1234"] }), undefined);
 });
 
 it("keeps the first answer", () => {

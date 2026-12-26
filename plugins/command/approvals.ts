@@ -8,13 +8,15 @@ const plain = (text: string) => text.toLowerCase().replace(/\s+/g, " ").trim();
 
 type Asked = Pick<Approval, "session" | "ask"> & { readonly commits?: readonly string[] | undefined };
 
-/** The approval that covers `asked` already: every commit of it, or without commits the same words. A no covers nothing. */
+/** The approval that covers `asked` already: the same words, for every commit of it, or for none where it named none.
+ * Other words may mean another action, so they are asked again. A no covers nothing. */
 export function coveredBy(board: Board, { session, ask, commits = [] }: Asked): Approval | undefined {
 	return board.approvals?.findLast(
 		(each) =>
 			each.session === session &&
 			each.answer?.yes !== false &&
-			(commits.length > 0 ? commits.every((commit) => each.commits?.some((known) => same(known, commit))) : !each.commits?.length && plain(each.ask) === plain(ask)),
+			plain(each.ask) === plain(ask) &&
+			(commits.length > 0 ? commits.every((commit) => each.commits?.some((known) => same(known, commit))) : !each.commits?.length),
 	);
 }
 

@@ -701,6 +701,59 @@ it("asks for an approval once, and a yes on the card, in Command or in the task 
 	assert.deepEqual({ ...(await answerOf("bbbbbbb")), at: 0 }, { yes: true, words: "yes", where: "command", at: 0 });
 });
 
+it("takes a yes for one action as none for another on the same commit", async () => {
+	const commits = ["abcdef1"];
+	const task = await session("Task", [
+		calling("ask_approval", { ask: "Push it to main?", commits }),
+		"Went on.",
+		"Heard the install.",
+		calling("ask_approval", { ask: "Merge PR #7?", commits }),
+		"Asked to merge.",
+		"Heard the release.",
+	]);
+	const pass = (ask: string) => calling("pass_answer", { session: task, ask, commits, yes: true, words: "yes" });
+	const command = await session("Command", [
+		pass("Push it to main?"),
+		"Passed the push.",
+		pass("Install it?"),
+		"Passed the install.",
+		pass("Install it?"),
+		"Passed it again.",
+		...Array.from({ length: 6 }, () => "Heard."),
+	]);
+	await onBoard(async (board, ctx) => {
+		await board.setCoordinator({ session: command }, ctx);
+		await board.launched({ session: task, title: "Task", folder }, ctx);
+	});
+
+	await say(command, "Push it");
+	await heard(command, "Passed the push.");
+	await heard(task, "Went on.");
+	assert.match(await words(task), /status[\\"]+:[\\"]+approved/);
+
+	await say(command, "Install it");
+	await heard(command, "Passed the install.");
+	await heard(task, 'Justin answered in Command. Yes, to \\"Install it?\\" (abcdef1).');
+	await heard(task, "Heard the install.");
+	assert.doesNotMatch(await words(command), /Answered before/);
+	await say(command, "Install it, I said");
+	await heard(command, "Passed it again.");
+	assert.match(await words(command), /Answered before: Yes, to [\\"]+Install it/);
+
+	await say(task, "Merge it");
+	await heard(task, "Asked to merge.");
+	assert.match(await words(task), /status[\\"]+:[\\"]+asked/);
+	const { approvals } = await board();
+	assert.deepEqual(approvals?.map(({ ask, answer }) => [ask, answer?.yes]), [["Push it to main?", true], ["Install it?", true], ["Merge PR #7?", undefined]]);
+
+	// Other words than its card's: Command is told the card still waits.
+	const passing = await session("Command two", [pass("Merge the pull request"), "Passed."]);
+	await onBoard((board, ctx) => board.setCoordinator({ session: passing }, ctx));
+	await say(passing, "Merge it");
+	await heard(passing, "Passed.");
+	assert.match(await words(passing), /still waits for his answer to [\\"]+Merge PR #7/);
+});
+
 it("closes an approval's card once it was answered in the task's words", async () => {
 	const task = await session("Task", [
 		calling("ask_approval", { ask: "Push it?" }),
