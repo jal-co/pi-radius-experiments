@@ -29,7 +29,7 @@ import {
 	TriangleAlertIcon,
 } from "./kit/kit.js";
 import { MakerLogo, shortName } from "./maker-logo.tsx";
-import { groupsOf, type Listed, searched } from "./model-list.ts";
+import { groupsOf, type Listed, searched, withRelay } from "./model-list.ts";
 import { pierrePlugin } from "./plugin.ts";
 
 type Props = ComponentProps<typeof ModelPicker>;
@@ -182,7 +182,7 @@ function Models({
 		setOpen(next);
 	};
 	useImperativeHandle(handle, () => ({ open: () => change(true) }));
-	const groups = useMemo(() => groupsOf(models, value?.provider, seen), [models, value?.provider, seen]);
+	const groups = useMemo(() => groupsOf(withRelay(models, value?.provider), value?.provider, seen), [models, value?.provider, seen]);
 	const found = useMemo(() => (query.trim() === "" ? undefined : searched(groups, query)), [groups, query]);
 	const pick = ({ key, provider, model }: Listed) => {
 		if (key !== current) {

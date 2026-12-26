@@ -4,7 +4,8 @@
 - The model picker ends before the composer's buttons, also with chat mode's among them.
 - Step rows are lines in the shape of a message between agents: an icon, what it did, to what, then the count and the chevron at the end. They stand on the same columns, at the same height and as close to each other.
 - A closed run says how many of its steps failed, or that it waits. It names its files, never the commands of a run of several.
-- Models of Claude (pool) show its bloom in the picker and the composer, so they are told from Anthropic's.
+- Models of Claude (pool) and Claude relay show the bloom in the picker and the composer, so they are told from Anthropic's.
+- Where a Claude relay offers models, the picker leaves out the Anthropic sign-ins' own, except the one a chat is using.
 
 ## [0.3.0]
 

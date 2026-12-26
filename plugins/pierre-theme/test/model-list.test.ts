@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { groupsOf, searched } from "../model-list.ts";
+import { groupsOf, searched, withRelay } from "../model-list.ts";
 
 const model = (name: string, id = name.toLowerCase().replaceAll(" ", "-")) => ({ model: id, name, reasoning: true });
 const rows = [
@@ -20,4 +20,14 @@ it("finds a model by any words of its name, id or provider", () => {
 	assert.deepEqual(names("anthropic haiku"), ["Claude Haiku 4.5"]);
 	assert.deepEqual(names("gpt 5.2"), ["GPT-5.2", "GPT-5.2 Codex"]);
 	assert.deepEqual(names("llama"), []);
+});
+
+it("offers a Claude relay's models in place of the Anthropic sign-ins', except the one in use", () => {
+	const row = (provider: string, name: string, providerName: string, models = [model("Claude Opus 4.6")]) => ({ provider, name, providerName, models });
+	const shown = (relay: object, current?: string) =>
+		withRelay([row("p", "Personal", "Anthropic"), row("w", "Work", "Anthropic"), row("r", "Radius", "Radius"), relay] as unknown as typeof rows, current).map((each) => each.provider);
+	const relay = row("c", "My Claude", "Claude relay");
+	assert.deepEqual(shown(relay), ["r", "c"]);
+	assert.deepEqual(shown(relay, "w"), ["w", "r", "c"]);
+	assert.deepEqual(shown({ ...relay, models: [] }), ["p", "w", "r", "c"]);
 });

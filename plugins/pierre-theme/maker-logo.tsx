@@ -22,7 +22,10 @@ const MAKERS: readonly (readonly [RegExp, string])[] = [
 ];
 
 /** The kinds whose icon stands for their models, by the provider's own name (`providerName`, which a rename leaves). */
-const OWN_MARKS: Readonly<Record<string, KindName>> = { "Claude (pool)": "jalco.claude-pool.models" as KindName };
+const OWN_MARKS: Readonly<Record<string, KindName>> = {
+	"Claude (pool)": "jalco.claude-pool.models" as KindName,
+	"Claude relay": "jalco.claude-relay.models" as KindName,
+};
 
 const logoOf = (text: string) => MAKERS.find(([pattern, id]) => pattern.test(text) && LOGOS[id] !== undefined)?.[1];
 

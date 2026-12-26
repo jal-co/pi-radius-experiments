@@ -20,6 +20,15 @@ const folded = (text: string) =>
 		.replace(/[^\p{L}\p{N}]+/gu, " ")
 		.trim();
 
+/**
+ * `rows` without the Anthropic sign-ins where a Claude relay offers their models. The one in use stays, so the picker shows
+ * what a chat has.
+ */
+export function withRelay(rows: readonly ProviderRows[], current: string | undefined): readonly ProviderRows[] {
+	if (!rows.some((row) => row.providerName === "Claude relay" && row.models.length > 0)) return rows;
+	return rows.filter((row) => row.providerName !== "Anthropic" || row.provider === current);
+}
+
 /** `rows` come nearest last. */
 export function groupsOf(rows: readonly ProviderRows[], current: string | undefined, used: Readonly<Record<string, number>>): readonly Group[] {
 	const rank = (id: string) => (id === current ? Number.POSITIVE_INFINITY : (used[id] ?? 0));
