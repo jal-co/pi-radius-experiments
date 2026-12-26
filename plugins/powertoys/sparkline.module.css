@@ -1,0 +1,61 @@
+.spark {
+	display: block;
+	overflow: visible;
+}
+
+.spark[data-meter-tone] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-text-primary) 62%, var(--semantic-color-text-secondary));
+	--meter-fill: color-mix(in oklch, var(--meter-stroke) 16%, transparent);
+}
+.spark[data-meter-tone="cpu"] {
+	--meter-stroke: var(--semantic-color-icon-information, var(--semantic-color-text-primary));
+}
+.spark[data-meter-tone="ram"] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-icon-positive) 72%, var(--semantic-color-icon-information));
+}
+.spark[data-meter-tone="storage"] {
+	--meter-stroke: var(--semantic-color-icon-positive);
+}
+.spark[data-meter-tone="io"] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-text-warning) 78%, var(--semantic-color-text-secondary));
+}
+.spark[data-meter-tone="gpu"] {
+	--meter-stroke: color-mix(in oklch, var(--semantic-color-icon-information) 55%, var(--semantic-color-text-warning));
+}
+.spark[data-meter-severity="warning"] {
+	--meter-stroke: var(--semantic-color-text-warning);
+}
+.spark[data-meter-severity="critical"] {
+	--meter-stroke: var(--semantic-color-text-negative);
+}
+@media (forced-colors: active) {
+	.spark[data-meter-tone],
+	.spark[data-meter-severity] {
+		--meter-stroke: CanvasText;
+	}
+}
+
+.sparkBaseline {
+	stroke: color-mix(in oklch, var(--semantic-color-border-secondary) 55%, transparent);
+	stroke-width: 1;
+}
+
+.sparkArea {
+	fill: var(--meter-fill);
+}
+
+.sparkLine {
+	fill: none;
+	stroke: var(--meter-stroke, currentColor);
+	stroke-width: 1.35;
+	stroke-linecap: round;
+	stroke-linejoin: round;
+}
+
+.sparkLineSecondary {
+	fill: none;
+	stroke: var(--semantic-color-text-negative);
+	stroke-width: 1.2;
+	stroke-dasharray: 2.5 2;
+	stroke-linecap: round;
+}

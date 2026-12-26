@@ -1,0 +1,14 @@
+{
+	"name": "jalco-powertoys",
+	"version": "0.1.0",
+	"type": "module",
+	"license": "MIT",
+	"exports": {
+		"./contract": "./contract.ts",
+		"./contract.web": "./contract.web.ts"
+	},
+	"engines": {
+		"node": ">=26.15.1"
+	},
+	"private": true
+}

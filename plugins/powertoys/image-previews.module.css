@@ -1,0 +1,71 @@
+.group {
+	user-select: none;
+	grid-column: 1 / -1;
+	grid-row: 3;
+	display: grid;
+	gap: var(--semantic-dimension-space-gap-x-small);
+	inline-size: min(100%, 28rem);
+	min-inline-size: 0;
+	margin-block-start: var(--semantic-dimension-space-gap-small);
+}
+.group:empty,
+.group:has(> .files:only-child:empty) {
+	display: none;
+}
+[data-transcript-user="own"] > .group {
+	justify-self: end;
+}
+/* Compact Pi's own image grids without replacing the gallery triggers, overlay or viewer. */
+[data-powertoys-local-images] [data-transcript] [data-transcript-images]:not(:has([data-transcript-image-failed])) {
+	display: flex;
+	flex-wrap: wrap;
+	inline-size: fit-content;
+	container-type: normal;
+}
+[data-powertoys-local-images]
+	[data-transcript]
+	[data-transcript-images]:not(:has([data-transcript-image-failed]))
+	> [data-image-grid-item],
+.local {
+	flex: none;
+	min-block-size: 0;
+	inline-size: 96px;
+	max-inline-size: 100%;
+	aspect-ratio: 3 / 2;
+}
+[data-powertoys-local-images]
+	[data-transcript]
+	[data-transcript-images]:not(:has([data-transcript-image-failed]))
+	[data-transcript-image] {
+	position: absolute;
+	min-block-size: 0;
+	block-size: 100%;
+	max-block-size: none;
+	object-fit: cover;
+}
+.local {
+	display: block;
+	cursor: pointer;
+	padding: 0;
+	border: 0;
+	background: transparent;
+	border-radius: var(--semantic-dimension-radius-small);
+	overflow: hidden;
+}
+.local img {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+}
+.local:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-halo);
+}
+.files {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--semantic-dimension-space-gap-x-small);
+}
+.files:empty {
+	display: none;
+}

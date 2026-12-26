@@ -1,0 +1,476 @@
+.pane {
+	--timing-seed-wait: var(
+		--semantic-color-background-fill-data-viz-100,
+		var(--semantic-color-background-fill-primary, AccentColor)
+	);
+	--timing-seed-stream: var(
+		--semantic-color-background-fill-data-viz-400,
+		var(--semantic-color-text-warning, AccentColor)
+	);
+	--timing-seed-tool: var(
+		--semantic-color-background-fill-data-viz-200,
+		var(--semantic-color-text-positive, AccentColor)
+	);
+	--timing-seed-nested: oklch(from var(--timing-seed-tool) l c calc(h + 48));
+	--timing-seed-fail: var(--semantic-color-text-negative, AccentColor);
+	--timing-seed-compact: var(
+		--semantic-color-background-fill-data-viz-500,
+		var(--semantic-color-text-code-keyword, AccentColor)
+	);
+	--timing-seed-subagent: oklch(from var(--timing-seed-compact) l c calc(h - 36));
+
+	display: flex;
+	flex-direction: column;
+	block-size: 100%;
+	min-block-size: 0;
+	min-inline-size: 0;
+	background: var(--semantic-color-background-canvas);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+}
+
+.scroll {
+	position: relative;
+	flex: 1;
+	min-block-size: 0;
+	overflow-x: hidden;
+	overflow-y: auto;
+	overscroll-behavior: contain;
+	scroll-padding-block-start: 72px;
+	padding: 0 12px 16px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.scroll {
+		scroll-behavior: smooth;
+	}
+}
+
+.turnCard {
+	--timing-head-sticky-offset: 44px;
+	border: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	border-radius: var(--semantic-dimension-radius-medium, 8px);
+	background: var(--semantic-color-background-surface);
+}
+
+.turnHeadBar {
+	position: sticky;
+	inset-block-start: 0;
+	z-index: 5;
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	min-block-size: var(--timing-head-sticky-offset);
+	box-sizing: border-box;
+	padding: 6px 10px;
+	border-start-start-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
+	border-start-end-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
+	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	background: color-mix(in oklch, var(--semantic-color-background-surface) 93%, var(--semantic-color-text-primary) 7%);
+}
+
+.turnCard[data-collapsed="true"] {
+	content-visibility: auto;
+	contain-intrinsic-size: auto 48px;
+}
+
+.turnCard[data-collapsed="true"] .turnHeadBar {
+	border-block-end: none;
+	border-end-start-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
+	border-end-end-radius: calc(var(--semantic-dimension-radius-medium, 8px) - 1px);
+}
+
+.turnHead {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	min-inline-size: 0;
+	gap: 2px;
+	padding: 0;
+	border: none;
+	background: transparent;
+	color: var(--semantic-color-text-primary);
+	font: inherit;
+	text-align: start;
+	cursor: pointer;
+}
+
+.turnPromptRow {
+	display: flex;
+	align-items: baseline;
+	gap: 6px;
+	min-inline-size: 0;
+	white-space: nowrap;
+}
+
+.caret {
+	flex-shrink: 0;
+	align-self: center;
+	inline-size: 14px;
+	block-size: 14px;
+	color: var(--semantic-color-text-secondary);
+}
+
+.turnTitle {
+	flex-shrink: 0;
+	font-size: 0.81rem;
+	font-weight: 650;
+}
+
+.turnHead:hover .turnTitle {
+	color: var(--semantic-color-text-information, var(--semantic-color-text-primary));
+}
+
+.turnExcerpt {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 0.79rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.turnMeta {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+	font-size: 0.74rem;
+	color: var(--semantic-color-text-secondary);
+	font-variant-numeric: tabular-nums;
+}
+
+.turnBody {
+	position: relative;
+	display: grid;
+	grid-template-columns: minmax(156px, min(236px, 38%)) minmax(0, 1fr);
+}
+
+.stickyAxisOverlay {
+	grid-column: 1 / -1;
+	position: sticky;
+	inset-block-start: var(--timing-head-sticky-offset);
+	z-index: 4;
+	display: grid;
+	grid-template-columns: minmax(156px, min(236px, 38%)) minmax(0, 1fr);
+	block-size: 24px;
+	margin-block-end: -24px;
+	background: color-mix(in oklch, var(--semantic-color-background-surface) 96%, var(--semantic-color-text-primary) 4%);
+	border-block-end: var(--semantic-dimension-border-width-default, 1px) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 80%, transparent);
+	pointer-events: none;
+}
+
+.labelHeader {
+	display: flex;
+	align-items: center;
+	block-size: 24px;
+	padding-inline: 8px;
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.69rem;
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.stickyAxisOverlay .labelHeader {
+	border-inline-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+}
+
+.axisRulerWrap {
+	min-inline-size: 0;
+	overflow: hidden;
+}
+
+.labels {
+	border-inline-end: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	font-size: 0.78rem;
+	min-inline-size: 0;
+}
+
+.labelHeaderSpacer {
+	block-size: 24px;
+}
+
+.labelRow {
+	display: flex;
+	align-items: center;
+	gap: 5px;
+	inline-size: 100%;
+	block-size: 26px;
+	padding-inline: 8px;
+	border: none;
+	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid
+		color-mix(in oklch, var(--semantic-color-border-secondary) 72%, transparent);
+	background: transparent;
+	font: inherit;
+	text-align: start;
+	white-space: nowrap;
+	min-inline-size: 0;
+	cursor: default;
+}
+
+.labelRowInteractive {
+	cursor: pointer;
+}
+
+.labelRow:hover,
+.labelRow:focus-visible {
+	background: var(--semantic-color-background-fill-secondary);
+	outline: none;
+}
+
+.rowName {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	color: var(--semantic-color-text-primary);
+}
+
+.rowNameWithArgs {
+	flex: 0 1 auto;
+	max-inline-size: 56%;
+}
+
+.rowArgHint {
+	flex: 1 1 0;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 0.68rem;
+	color: var(--semantic-color-text-secondary);
+	opacity: 0.88;
+}
+
+.elisionLabelRow {
+	cursor: pointer;
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 10%, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.72rem;
+}
+
+.elisionLabelRow:hover,
+.elisionLabelRow:focus-visible {
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 18%, var(--semantic-color-background-surface));
+	color: var(--semantic-color-text-primary);
+}
+
+.elisionLabelText {
+	flex: 1;
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-weight: 600;
+}
+
+.elisionPill {
+	flex-shrink: 0;
+	padding: 0 5px;
+	border-radius: 999px;
+	background: color-mix(in oklch, var(--semantic-color-text-secondary) 18%, var(--semantic-color-background-surface));
+	font-size: 0.66rem;
+	font-weight: 600;
+	color: var(--semantic-color-text-primary);
+}
+
+.rowNameTool {
+	padding-inline-start: 12px;
+}
+
+.rowNameNested {
+	padding-inline-start: 24px;
+	font-size: 0.74rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.rowNameSubagent {
+	padding-inline-start: 12px;
+	font-weight: 600;
+	color: color-mix(in oklch, var(--timing-seed-subagent) 78%, var(--semantic-color-text-primary));
+}
+
+.rowNameSubChild {
+	padding-inline-start: 24px;
+	font-size: 0.75rem;
+}
+
+.rowNameSubDeep {
+	padding-inline-start: 34px;
+	font-size: 0.73rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.nestedGlyph {
+	margin-inline-end: 4px;
+	opacity: 0.72;
+}
+
+.rowSub {
+	flex-shrink: 0;
+	max-inline-size: 5.5rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	font-size: 0.68rem;
+	color: var(--semantic-color-text-secondary);
+}
+
+.rowDur {
+	flex-shrink: 0;
+	font-size: 0.71rem;
+	font-variant-numeric: tabular-nums;
+	color: var(--semantic-color-text-secondary);
+}
+
+.chartWrap {
+	container-type: inline-size;
+	min-inline-size: 0;
+	/* Even at Fit, the SVG's minimum width can exceed a narrow pane. */
+	overflow-x: auto;
+	overflow-y: hidden;
+}
+
+.svg {
+	display: block;
+	font-family: var(--semantic-font-family-ui, system-ui, -apple-system, sans-serif);
+	font-variant-numeric: tabular-nums;
+	user-select: none;
+}
+
+.gridLine {
+	stroke: var(--semantic-color-border-secondary);
+	stroke-width: 1;
+	opacity: 0.65;
+}
+
+.rowRule {
+	stroke: var(--semantic-color-border-secondary);
+	stroke-width: 1;
+	opacity: 0.55;
+}
+
+.tickText {
+	font-size: 10px;
+	fill: var(--semantic-color-text-secondary);
+}
+
+.bandPath {
+	fill: color-mix(in oklch, var(--semantic-color-text-secondary) 24%, var(--semantic-color-background-surface));
+	stroke: color-mix(in oklch, var(--semantic-color-text-secondary) 44%, var(--semantic-color-background-surface));
+	stroke-width: 1;
+	opacity: 0.82;
+}
+
+.elisionBandGroup {
+	cursor: pointer;
+}
+
+.elisionBandGroup:focus {
+	outline: none;
+}
+
+.elisionBandPath {
+	fill: color-mix(in oklch, var(--semantic-color-text-secondary) 20%, var(--semantic-color-background-surface));
+	stroke: color-mix(in oklch, var(--semantic-color-text-secondary) 44%, var(--semantic-color-background-surface));
+	stroke-width: 1;
+	opacity: 0.9;
+}
+
+.elisionBandGroup:hover .elisionBandPath,
+.elisionBandGroup:focus-visible .elisionBandPath {
+	fill: color-mix(in oklch, var(--semantic-color-text-secondary) 30%, var(--semantic-color-background-surface));
+	stroke: var(--semantic-color-text-primary);
+	stroke-width: 1.2;
+}
+
+.bandText {
+	paint-order: stroke;
+	stroke: var(--semantic-color-background-surface);
+	stroke-width: 2.5px;
+	stroke-linejoin: round;
+	font-size: 10.5px;
+	font-weight: 650;
+	fill: var(--semantic-color-text-primary);
+	text-anchor: middle;
+	pointer-events: none;
+}
+
+.elisionCaptionShort {
+	display: none;
+}
+
+@container (inline-size < 380px) {
+	.elisionCaption {
+		display: none;
+	}
+
+	.elisionCaptionShort {
+		display: inline;
+	}
+}
+
+.depHit {
+	fill: none;
+	stroke: transparent;
+	stroke-width: 9;
+	pointer-events: stroke;
+}
+
+.depLine {
+	fill: none;
+	stroke: var(--semantic-color-text-secondary);
+	stroke-width: 1.1;
+	opacity: 0.78;
+}
+
+.linkGroup[data-timing-dep="launch"] .depLine {
+	stroke-dasharray: 4 2;
+}
+
+.linkGroup:hover .depLine {
+	stroke: var(--semantic-color-text-primary);
+	opacity: 1;
+	stroke-width: 1.4;
+}
+
+.arrowHead {
+	fill: var(--semantic-color-text-secondary);
+}
+
+.barGroup {
+	cursor: default;
+}
+
+.barGroup:focus {
+	outline: none;
+}
+
+.barGroup:hover rect,
+.barGroup:focus-visible rect {
+	stroke: var(--semantic-color-text-primary);
+	stroke-width: 1.25;
+}
+
+.liveSegment {
+	opacity: 0.68;
+}
+
+.inBarLabel {
+	paint-order: stroke;
+	stroke: color-mix(in oklch, var(--semantic-color-background-surface) 74%, transparent);
+	stroke-width: 2px;
+	stroke-linejoin: round;
+	font-size: 10.5px;
+	font-weight: 650;
+	fill: var(--semantic-color-text-primary);
+	pointer-events: none;
+}
+
+.turnNote {
+	grid-column: 1 / -1;
+	margin: 0;
+	padding: 5px 10px;
+	border-block-start: var(--semantic-dimension-border-width-default, 1px) solid var(--semantic-color-border-secondary);
+	color: var(--semantic-color-text-secondary);
+	font-size: 0.73rem;
+}

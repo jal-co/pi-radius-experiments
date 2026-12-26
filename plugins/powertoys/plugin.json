@@ -1,0 +1,19 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.powertoys",
+	"version": "0.1.0",
+	"title": "PowerToys",
+	"description": "How long each step of a session took, live system meters in the sidebar, and small extras for panes, terminals and the browser tab.",
+	"icon": "build",
+	"requires": [
+		"pi.chrome",
+		"pi.coding",
+		"pi.commands",
+		"pi.environments",
+		"pi.harness",
+		"pi.layout",
+		"pi.preferences",
+		"pi.sessions",
+		"pi.transcript"
+	]
+}

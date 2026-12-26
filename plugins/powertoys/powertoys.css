@@ -1,0 +1,73 @@
+/* Hide the solo `[data-coding-here-share]` and collapse `.dockLine` + `--transcript-dock-overlap`
+ * whenever no subagent summary bar or elevation button is present. */
+:root[data-powertoys-hide-invite][data-powertoys-hide-invite] [data-coding-here-share] {
+	display: none;
+}
+
+:root[data-powertoys-hide-invite][data-powertoys-hide-invite]
+	[data-main-foot]
+	> div:has([data-coding-here-share]):not(:has([data-subagents-bar], [data-coding-elevated])) {
+	display: none;
+}
+
+:root[data-powertoys-hide-invite][data-powertoys-hide-invite]
+	[data-attach-drop]
+	> div:has([data-main-foot] [data-coding-here-share]):not(
+		:has([data-subagents-bar], [data-coding-elevated], [data-coding-here]:not([data-coding-here-share]))
+	) {
+	--transcript-dock-overlap: 0px;
+}
+
+/* Desktop pane-bar quick Zoom/Restore, Split right/down, and Move controls (`PaneControlsPreference`). */
+.jalco-pt-pane-controls {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	flex: none;
+	padding-inline: 2px;
+}
+
+.jalco-pt-pane-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-inline-size: 24px;
+	block-size: 24px;
+	padding-inline: 5px;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font-size: 11.5px;
+	font-weight: 500;
+	cursor: pointer;
+}
+
+.jalco-pt-pane-btn:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+}
+
+.jalco-pt-pane-btn-restore {
+	padding-inline: 7px;
+	border: 1px solid var(--semantic-color-border-primary);
+	background: var(--semantic-color-background-surface);
+	color: var(--semantic-color-text-primary);
+}
+
+.jalco-pt-restore-label {
+	line-height: 1;
+}
+
+/* Active file drag-over outline on `[data-terminal]` (`TerminalDropPastePreference`). */
+[data-terminal][data-powertoys-drop-active="true"] {
+	outline: 2px dashed var(--semantic-color-focus-halo);
+	outline-offset: -3px;
+}
+
+[data-powertoys-upload-note] {
+	flex: none;
+	color: var(--semantic-color-text-negative);
+	font: var(--semantic-typography-body-secondary);
+}

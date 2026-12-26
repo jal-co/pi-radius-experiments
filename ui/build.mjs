@@ -8,7 +8,7 @@ import { build } from "esbuild";
 
 const here = new URL("./", import.meta.url);
 /** Each plugin by its scope's name: its folder under `plugins/`. */
-const PLUGINS = { ask: "ask", autocompact: "autocompact", command: "command", pool: "claude-pool", github: "github", guardrails: "guardrails", home: "home-page", messages: "agent-messages", office: "office", pierre: "pierre-theme", secrets: "roam-secrets", subscriptions: "subscriptions", threads: "jalco-sidebar" };
+const PLUGINS = { ask: "ask", autocompact: "autocompact", command: "command", pool: "claude-pool", github: "github", guardrails: "guardrails", home: "home-page", messages: "agent-messages", office: "office", pierre: "pierre-theme", powertoys: "powertoys", secrets: "roam-secrets", subscriptions: "subscriptions", threads: "jalco-sidebar" };
 const run = (bin, ...args) => execFileSync(`node_modules/.bin/${bin}`, args, { cwd: here, stdio: ["ignore", "ignore", "inherit"] });
 
 run("dts-bundle-generator", "--no-check", "--project", "tsconfig.json", "--external-inlines", "class-variance-authority", "-o", "node_modules/.kit.d.ts", "src/index.ts");
