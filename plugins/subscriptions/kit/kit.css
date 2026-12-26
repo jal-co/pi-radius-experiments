@@ -219,6 +219,9 @@
   .relative {
     position: relative;
   }
+  .inset-0 {
+    inset: 0px;
+  }
   .inset-1 {
     inset: var(--spacing);
   }
@@ -278,10 +281,6 @@
   }
   .inline-flex {
     display: inline-flex;
-  }
-  .size-3\.5 {
-    width: calc(var(--spacing) * 3.5);
-    height: calc(var(--spacing) * 3.5);
   }
   .size-5 {
     width: calc(var(--spacing) * 5);
@@ -390,6 +389,9 @@
   }
   .flex-wrap {
     flex-wrap: wrap;
+  }
+  .place-items-center {
+    place-items: center;
   }
   .items-baseline {
     align-items: baseline;
@@ -551,6 +553,9 @@
   }
   .p-6 {
     padding: calc(var(--spacing) * 6);
+  }
+  .px-1 {
+    padding-inline: var(--spacing);
   }
   .px-2 {
     padding-inline: calc(var(--spacing) * 2);
@@ -1086,6 +1091,17 @@
   .\[\&_svg\]\:pointer-events-none {
     & svg {
       pointer-events: none;
+    }
+  }
+  .\[\&_svg\]\:block {
+    & svg {
+      display: block;
+    }
+  }
+  .\[\&_svg\]\:size-full\! {
+    & svg {
+      width: 100% !important;
+      height: 100% !important;
     }
   }
   .\[\&_svg\]\:shrink-0 {

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- Each account in the sidebar has one circle, with its logo in the center, that fills with its fullest limit.
+
 ## [0.2.0]
 
 - Radius shows the monthly credit of your plan. Only the topped-up balance was read, so a plan showed as $0.00.

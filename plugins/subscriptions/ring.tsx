@@ -10,18 +10,18 @@ export function Ring({ limit, className }: { readonly limit: LimitView; readonly
 			className={cn("shrink-0 -rotate-90", limit.tone === "neutral" ? "text-primary" : TONES[limit.tone], className)}
 			data-subscriptions-ring=""
 			fill="none"
-			strokeWidth="2.5"
+			strokeWidth="2"
 			viewBox="0 0 20 20"
 		>
-			<circle className="stroke-input" cx="10" cy="10" r="8.75" />
+			<circle className="stroke-input" cx="10" cy="10" r="9" />
 			{limit.used > 0 ? (
 				<circle
 					cx="10"
 					cy="10"
 					pathLength="100"
-					r="8.75"
+					r="9"
 					stroke="currentColor"
-					strokeDasharray={`${limit.used} 100`}
+					strokeDasharray={limit.used < 100 ? `${limit.used} 100` : undefined}
 				/>
 			) : null}
 		</svg>

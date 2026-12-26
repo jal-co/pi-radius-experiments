@@ -30,17 +30,28 @@ export function SidebarLimits({
 			{accounts.map((account) => (
 				<LimitsPopover accounts={[account]} actions={actions} key={account.providerId} now={now} side="top">
 					<Button
-						className="w-full justify-start gap-2 px-2 font-normal text-sidebar-foreground"
+						className="w-full justify-start gap-2 px-1 font-normal text-sidebar-foreground"
 						data-subscription-row={account.providerId}
 						variant="ghost"
 					>
-						<AccountMark account={account} />
+						<RingedMark account={account} now={now} />
 						<span className="min-w-0 flex-1 truncate text-start">{account.accountName}</span>
 						<Figures account={account} now={now} />
 					</Button>
 				</LimitsPopover>
 			))}
 		</section>
+	);
+}
+
+/** The account's logo inside its fullest limit. */
+function RingedMark({ account, now }: { readonly account: SubscriptionAccount; readonly now: number }) {
+	const [limit] = fullest(limitsOf(account).shown, 1);
+	return (
+		<span className={cn("relative grid size-6 shrink-0 place-items-center", account.stale && "opacity-60")}>
+			{limit ? <Ring className="absolute inset-0 size-6" limit={limitView(limit, now)} /> : null}
+			<AccountMark account={account} size={limit ? 12 : 16} />
+		</span>
 	);
 }
 
@@ -61,8 +72,7 @@ function Figures({ account, now }: { readonly account: SubscriptionAccount; read
 			{limits.map((limit) => {
 				const view = limitView(limit, now);
 				return (
-					<span className="flex items-center gap-1" key={`${view.label}:${limit.kind}`}>
-						<Ring className="size-3.5" limit={view} />
+					<span className="flex gap-1" key={`${view.label}:${limit.kind}`}>
 						<span className="max-w-16 truncate text-muted-foreground">{view.short}</span>
 						<span className={view.tone === "neutral" ? undefined : TONES[view.tone]}>{percent(view.used)}</span>
 					</span>

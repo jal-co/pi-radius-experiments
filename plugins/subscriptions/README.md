@@ -2,7 +2,7 @@
 
 How much of each model provider's plan or credit is used, and whether it lasts until it starts over.
 
-- **In the sidebar**: one line for each account, with its two fullest limits as circles that fill up. A limit turns yellow when it would run out
+- **In the sidebar**: one line for each account, with its two fullest limits. The circle around its logo fills with the fuller one. A limit turns yellow when it would run out
   before it starts over, and red when it is reached. Press a line for the rest.
 - **Folded sidebar, or lines hidden**: a ring in the sidebar's foot, for the provider of the chat you are in.
 - **Beside a chat**: **Subscriptions** in a session's **+** menu shows every account at once.
