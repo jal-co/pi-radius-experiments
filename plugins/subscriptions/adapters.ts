@@ -19,7 +19,13 @@ import {
 	unknown,
 } from "@earendil-works/pi-roam/v1";
 import type { ReportedAllowance, SubscriptionUsage, UsageWindow } from "./contract.ts";
-import { monthlyDurationSeconds, parseSubscriptionUsageDate, SubscriptionUsageError } from "./window-math.ts";
+import {
+	EXTRA_USAGE_OFF,
+	EXTRA_USAGE_ON,
+	monthlyDurationSeconds,
+	parseSubscriptionUsageDate,
+	SubscriptionUsageError,
+} from "./window-math.ts";
 
 const openSchemaCache = new WeakMap<object, Schema<unknown>>();
 
@@ -304,7 +310,7 @@ export async function fetchAnthropicSubscriptionUsage(
 	const extra = payload.extra_usage;
 	const details =
 		extra !== null && typeof extra === "object" && "is_enabled" in extra && typeof extra.is_enabled === "boolean"
-			? [{ label: "Extra usage", value: extra.is_enabled ? "On" : "Off" }]
+			? [extra.is_enabled ? EXTRA_USAGE_ON : EXTRA_USAGE_OFF]
 			: undefined;
 
 	return {

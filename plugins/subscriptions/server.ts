@@ -31,10 +31,12 @@ import { Secrets, withSecret } from "@earendil-works/pi-roam/v1/server/secrets";
 import {
 	isSubscriptionProvider,
 	RailPanelPreference,
+	type SubscriptionAccount,
 	type SubscriptionProvider,
 	Subscriptions,
 	SubscriptionsWorkerReader,
 } from "./contract.ts";
+import { CreditsOff, serveCreditsOff } from "./credits-off.ts";
 import { createSubscriptionService, type ResolvedSubscriptionAccount } from "./service.ts";
 
 interface StoredSecretPayload {
@@ -313,25 +315,37 @@ export async function resolveSessionAccounts(
 	}
 }
 
+async function withCreditsOff(
+	accounts: readonly SubscriptionAccount[],
+	server: ServerContext,
+): Promise<SubscriptionAccount[]> {
+	if (!accounts.some(({ provider }) => provider === "anthropic")) return [...accounts];
+	const marked = new Set(await (await server.get(CreditsOff, {})).list({}, server));
+	return accounts.map((account) =>
+		account.provider === "anthropic" ? { ...account, creditsOff: marked.has(account.providerId) } : account,
+	);
+}
+
 export default defineFacet((host, self) => {
 	self.contribute(Preferences, [RailPanelPreference]);
+	serveCreditsOff(host);
+	// One for every page and chat: a provider also limits how often its usage is read.
+	const service = createSubscriptionService({ redact: redactedAnswer, listAccounts: async () => [] });
 
 	host.serve(
 		Subscriptions,
 		(_params, _principal, _admitted, objSelf) => {
 			const runtime = objSelf.registry(ServerRuntime);
-
-			const service = createSubscriptionService({
-				redact: redactedAnswer,
-				listAccounts: async () => [],
-			});
-
 			return {
-				list: async ({ refresh, providerId }, callCtx) => ({
-					accounts: await service(providerId, refresh === true, () =>
-						runtime.value.host.root((server) => resolveOwnerAccounts(callCtx, server, providerId), callCtx),
-					),
-				}),
+				list: async ({ refresh, providerId }, callCtx) => {
+					const { host } = runtime.value;
+					const accounts = await service(providerId, refresh === true, () =>
+						host.root((server) => resolveOwnerAccounts(callCtx, server, providerId), callCtx),
+					);
+					return { accounts: await host.root((server) => withCreditsOff(accounts, server), callCtx) };
+				},
+				setCreditsOff: (mark, callCtx) =>
+					runtime.value.host.root(async (server) => (await server.get(CreditsOff, {})).set(mark, server), callCtx),
 			};
 		},
 		{ admit: admitOwner },
@@ -341,11 +355,6 @@ export default defineFacet((host, self) => {
 		SubscriptionsWorkerReader,
 		(_params, _principal, { session }, objSelf) => {
 			const runtime = objSelf.registry(ServerRuntime);
-			const service = createSubscriptionService({
-				redact: redactedAnswer,
-				listAccounts: async () => [],
-			});
-
 			return {
 				list: async ({ refresh, providerId }, callCtx) => {
 					const { host } = runtime.value;
@@ -359,7 +368,12 @@ export default defineFacet((host, self) => {
 						.root(async (server) => {
 							const models = await sessionModels(server, session);
 							const allowed = new Set(models.providers.value);
-							return { accounts: accounts.filter((account) => allowed.has(account.providerId)) };
+							return {
+								accounts: await withCreditsOff(
+									accounts.filter((account) => allowed.has(account.providerId)),
+									server,
+								),
+							};
 						}, callCtx)
 						.catch(() => ({ accounts: [] }));
 				},

@@ -2,6 +2,7 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import type { ReactNode } from "react";
 import { AccountMark } from "./account-mark.tsx";
 import type { SubscriptionAccount, UsageWindow } from "./contract.ts";
+import { CreditsOffSwitch } from "./credits-off-switch.tsx";
 import { Facts } from "./facts.tsx";
 import { Button, ChevronRightIcon, Collapsible, CollapsibleContent, CollapsibleTrigger, ErrorLine } from "./kit/kit.js";
 import { LimitMeter } from "./limit-meter.tsx";
@@ -45,6 +46,7 @@ export function AccountDetails({ account, now }: { readonly account: Subscriptio
 			) : null}
 			{shown.map(meter)}
 			<Facts facts={facts} />
+			{account.provider === "anthropic" ? <CreditsOffSwitch account={account} /> : null}
 			{unused.length > 0 ? <Fold title={t("unusedLimits", unused.length)}>{unused.map(meter)}</Fold> : null}
 			{others.length > 0 ? (
 				<Fold title={t("otherAllowances")}>

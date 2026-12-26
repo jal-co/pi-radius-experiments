@@ -1,10 +1,20 @@
 // Worker facet for `jalco.subscriptions`: exposes `jalco__subscriptions__status` (redacted quota windows,
-// pacing, and prepaid balances), `jalco__subscriptions__pane__open`, and `jalco__subscriptions__pane__close` in Code Mode.
+// pacing, and prepaid balances), `jalco__subscriptions__pane__open`, and `jalco__subscriptions__pane__close` in Code Mode,
+// and moves a chat on when its Claude account is at its limit (`account-switch.worker.ts`).
 
 import { arr, bool, contribute, defineFacet, lit, obj, opt, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
+import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { chord, defineExtension, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool, HarnessPlugins, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	answered,
+	defineTool,
+	HarnessPlugins,
+	HeldThings,
+	SessionSettings,
+	Shows,
+} from "@earendil-works/pi-roam/v1/worker/harness";
+import { accountSwitch } from "./account-switch.worker.ts";
 import { SubscriptionAccountSchema, SubscriptionsWorkerReader } from "./contract.ts";
 import { SubscriptionsPaneCloseRequests, serveSubscriptionsPaneClose } from "./pane-close.worker.ts";
 import { subscriptionsPlugin } from "./plugin.ts";
@@ -79,6 +89,10 @@ export default defineFacet((host: import("@earendil-works/pi-roam/v1").FacetHost
 			tools: [statusTool, openPaneTool, closePaneTool],
 		});
 
-		self.contribute(HarnessPlugins, [extension]);
+		const held = self.registry(HeldThings);
+		const settings = self.registry(SessionSettings);
+		const chosenModel = (conversation: ConversationKey) =>
+			settings.value?.known ? settings.value.conversations.get(conversation)?.model : undefined;
+		self.contribute(HarnessPlugins, [extension, accountSwitch(() => held.value, chosenModel)]);
 	});
 });

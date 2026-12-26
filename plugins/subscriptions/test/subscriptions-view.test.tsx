@@ -10,7 +10,7 @@ import { useRegistry } from "@earendil-works/pi-roam/v1/web";
 import { PageRoot } from "@earendil-works/pi-roam/v1/web/kit";
 import { waitFor } from "@testing-library/dom";
 import { selectFeaturedAccount } from "../active-chat.tsx";
-import { RailPanelPreference, type SubscriptionAccount, Subscriptions } from "../contract.ts";
+import { type CreditsOffMark, RailPanelPreference, type SubscriptionAccount, Subscriptions } from "../contract.ts";
 import subscriptionsWeb from "../web.tsx";
 
 const pi = ids.workspace("pi");
@@ -69,6 +69,7 @@ function Root() {
 let page: PageStandIns | undefined;
 let servedAccounts: SubscriptionAccount[] = [];
 let listCalls = 0;
+let marks: CreditsOffMark[] = [];
 
 async function startPage(
 	accounts: SubscriptionAccount[],
@@ -77,6 +78,7 @@ async function startPage(
 ) {
 	servedAccounts = accounts;
 	listCalls = 0;
+	marks = [];
 	page = await pageStandIns(
 		{
 			as: { person: ownerPerson, name: "Alex", owner: true },
@@ -111,6 +113,10 @@ async function startPage(
 											? servedAccounts.filter((a) => a.providerId === providerId)
 											: servedAccounts;
 									return { accounts: filtered };
+								},
+								setCreditsOff: async (mark) => {
+									marks.push(mark);
+									return null;
 								},
 							}),
 							{ admit: () => constant(allow({})) },
@@ -207,6 +213,37 @@ it("keeps one line for each account above the sidebar's foot and shows the rest 
 	await activePage.user.keyboard("{Escape}");
 	await waitFor(() => assert.ok(popover() === null));
 	assert.ok(document.activeElement === line);
+	assert.deepEqual(activePage.errors, []);
+});
+
+it("marks a Claude account's credits off, and offers that for no other provider", async () => {
+	const claude: SubscriptionAccount = {
+		...COPILOT_ACCOUNT,
+		providerId: ids.thing("claude", ModelProvider),
+		thingKind: "pi.providers.anthropic" as KindName,
+		accountName: "Claude two",
+		provider: "anthropic",
+		creditsOff: false,
+	};
+	const activePage = await startPage([claude, COPILOT_ACCOUNT]);
+	const open = async (account: SubscriptionAccount) => {
+		const line = await waitFor(() => row(account) ?? assert.fail("no line"));
+		await activePage.user.click(line);
+		await waitFor(() => assert.ok(popover()));
+	};
+	const toggle = () => popover()?.querySelector<HTMLElement>("[data-subscriptions-credits-off]");
+	await open(COPILOT_ACCOUNT);
+	assert.ok(!toggle());
+	await activePage.user.keyboard("{Escape}");
+	await waitFor(() => assert.ok(popover() === null));
+	await open(claude);
+	const control = await waitFor(() => toggle() ?? assert.fail("no switch"));
+	await waitFor(() => assert.ok(!control.hasAttribute("disabled")));
+	assert.equal(control.getAttribute("aria-checked"), "false");
+	await activePage.user.click(control);
+	await waitFor(() => assert.equal(toggle()?.getAttribute("aria-checked"), "true"));
+	assert.deepEqual(marks, [{ providerId: claude.providerId, creditsOff: true }]);
+	assert.equal(listCalls, 1, "a mark reads no usage again");
 	assert.deepEqual(activePage.errors, []);
 });
 

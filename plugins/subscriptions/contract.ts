@@ -109,9 +109,14 @@ export const SubscriptionAccountSchema = obj({
 	usage: union([SubscriptionUsageSchema, nul()]),
 	stale: bool(),
 	error: union([str(), nul()]),
+	/** On an Anthropic account: whether an owner said its usage credits are off, so chats may move to it at a limit. */
+	creditsOff: opt(bool()),
 });
 
 export type SubscriptionAccount = Static<typeof SubscriptionAccountSchema>;
+
+export const CreditsOffMark = obj({ providerId: ProviderId, creditsOff: bool() });
+export type CreditsOffMark = Static<typeof CreditsOffMark>;
 
 /** Controls whether the fixed Subscriptions pane appears at the bottom of the Coding sidebar. */
 export const RailPanelPreference = subscriptionsPlugin.preference<boolean>("rail-panel", {
@@ -122,7 +127,7 @@ export const RailPanelPreference = subscriptionsPlugin.preference<boolean>("rail
 
 /** Owner-only remote contract querying cached subscription & credit balances on the server. */
 export const Subscriptions = subscriptionsPlugin.remote("subscriptions", {
-	version: 1,
+	version: 2,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({}),
@@ -135,12 +140,13 @@ export const Subscriptions = subscriptionsPlugin.remote("subscriptions", {
 			}),
 			obj({ accounts: arr(SubscriptionAccountSchema) }),
 		),
+		setCreditsOff: method(CreditsOffMark),
 	},
 });
 
 /** Worker-scoped read-only contract returning redacted subscription windows & credit balances (zero OAuth tokens). */
 export const SubscriptionsWorkerReader = subscriptionsPlugin.remote("worker-reader", {
-	version: 2,
+	version: 3,
 	params: {},
 	hostAddress: () => Server(),
 	admission: obj({ session: SessionId }),

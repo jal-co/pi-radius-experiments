@@ -213,6 +213,9 @@
   :where(& button):where(:not([data-guest-of="subscriptions"] *:not([data-guest-of="subscriptions"] [data-ui="subscriptions"], [data-guest-of="subscriptions"] [data-ui="subscriptions"] *))) {
     cursor: pointer;
   }
+  .pointer-events-none {
+    pointer-events: none;
+  }
   .absolute {
     position: absolute;
   }
@@ -272,6 +275,9 @@
   }
   .mb-2 {
     margin-bottom: calc(var(--spacing) * 2);
+  }
+  .block {
+    display: block;
   }
   .contents {
     display: contents;
@@ -669,6 +675,10 @@
     --tw-shadow: var(--float);
     box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
   }
+  .ring-0 {
+    --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(0px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
   .outline-hidden {
     --tw-outline-style: none;
     outline-style: none;
@@ -714,14 +724,55 @@
       }
     }
   }
+  .group-has-\[\:focus-visible\]\/field-label\:border-transparent {
+    :is(:where(.group\/field-label):has(*:is(:focus-visible)) &) {
+      border-color: transparent;
+    }
+  }
+  .group-has-\[\:focus-visible\]\/field-label\:ring-0 {
+    :is(:where(.group\/field-label):has(*:is(:focus-visible)) &) {
+      --tw-ring-shadow: var(--tw-ring-inset, ) 0 0 0 calc(0px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
   .group-has-\[\>svg\]\/alert\:col-start-2 {
     :is(:where(.group\/alert):has(>svg) &) {
       grid-column-start: 2;
     }
   }
+  .group-data-\[size\=default\]\/switch\:size-4 {
+    :is(:where(.group\/switch)[data-size="default"] &) {
+      width: calc(var(--spacing) * 4);
+      height: calc(var(--spacing) * 4);
+    }
+  }
+  .group-data-\[size\=sm\]\/switch\:size-3 {
+    :is(:where(.group\/switch)[data-size="sm"] &) {
+      width: calc(var(--spacing) * 3);
+      height: calc(var(--spacing) * 3);
+    }
+  }
   .group-data-\[state\=open\]\:rotate-90 {
     :is(:where(.group)[data-state="open"] &) {
       rotate: 90deg;
+    }
+  }
+  .after\:absolute {
+    &::after {
+      content: var(--tw-content);
+      position: absolute;
+    }
+  }
+  .after\:-inset-x-3 {
+    &::after {
+      content: var(--tw-content);
+      inset-inline: calc(var(--spacing) * -3);
+    }
+  }
+  .after\:-inset-y-2 {
+    &::after {
+      content: var(--tw-content);
+      inset-block: calc(var(--spacing) * -2);
     }
   }
   .hover\:bg-\[color-mix\(in_oklch\,var\(--secondary\)\,var\(--foreground\)_5\%\)\] {
@@ -912,6 +963,26 @@
       }
     }
   }
+  .data-\[size\=default\]\:h-\[18\.4px\] {
+    &[data-size="default"] {
+      height: 18.4px;
+    }
+  }
+  .data-\[size\=default\]\:w-\[32px\] {
+    &[data-size="default"] {
+      width: 32px;
+    }
+  }
+  .data-\[size\=sm\]\:h-\[14px\] {
+    &[data-size="sm"] {
+      height: 14px;
+    }
+  }
+  .data-\[size\=sm\]\:w-\[24px\] {
+    &[data-size="sm"] {
+      width: 24px;
+    }
+  }
   .\*\:data-\[slot\=alert-description\]\:text-destructive\/90 {
     :is(& > *) {
       &[data-slot="alert-description"] {
@@ -1057,6 +1128,82 @@
   .data-closed\:zoom-out-97 {
     &:where([data-state="closed"]), &:where([data-closed]:not([data-closed="false"])) {
       --tw-exit-scale: calc(97 * 1%);
+    }
+  }
+  .data-checked\:bg-primary {
+    &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+      background-color: var(--primary);
+    }
+  }
+  .group-data-\[size\=default\]\/switch\:data-checked\:translate-x-\[calc\(100\%-2px\)\] {
+    :is(:where(.group\/switch)[data-size="default"] &) {
+      &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+        --tw-translate-x: calc(100% - 2px);
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .group-data-\[size\=sm\]\/switch\:data-checked\:translate-x-\[calc\(100\%-2px\)\] {
+    :is(:where(.group\/switch)[data-size="sm"] &) {
+      &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+        --tw-translate-x: calc(100% - 2px);
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .dark\:data-checked\:bg-primary-foreground {
+    &:is([data-color-scheme="dark"] *) {
+      &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+        background-color: var(--primary-foreground);
+      }
+    }
+  }
+  .data-unchecked\:bg-input {
+    &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+      background-color: var(--input);
+    }
+  }
+  .group-data-\[size\=default\]\/switch\:data-unchecked\:translate-x-0 {
+    :is(:where(.group\/switch)[data-size="default"] &) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        --tw-translate-x: 0px;
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .group-data-\[size\=sm\]\/switch\:data-unchecked\:translate-x-0 {
+    :is(:where(.group\/switch)[data-size="sm"] &) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        --tw-translate-x: 0px;
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .dark\:data-unchecked\:bg-foreground {
+    &:is([data-color-scheme="dark"] *) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        background-color: var(--foreground);
+      }
+    }
+  }
+  .dark\:data-unchecked\:bg-input\/80 {
+    &:is([data-color-scheme="dark"] *) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        background-color: var(--input);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--input) 80%, transparent);
+        }
+      }
+    }
+  }
+  .data-disabled\:cursor-not-allowed {
+    &:where([data-disabled="true"]), &:where([data-disabled]:not([data-disabled="false"])) {
+      cursor: not-allowed;
+    }
+  }
+  .data-disabled\:opacity-50 {
+    &:where([data-disabled="true"]), &:where([data-disabled]:not([data-disabled="false"])) {
+      opacity: 50%;
     }
   }
   .\[\&_a\]\:underline {
@@ -1330,6 +1477,11 @@
   syntax: "*";
   inherits: false;
 }
+@property --tw-content {
+  syntax: "*";
+  initial-value: "";
+  inherits: false;
+}
 @property --tw-translate-x {
   syntax: "*";
   inherits: false;
@@ -1430,6 +1582,7 @@
       --tw-outline-style: solid;
       --tw-duration: initial;
       --tw-ease: initial;
+      --tw-content: "";
       --tw-translate-x: 0;
       --tw-translate-y: 0;
       --tw-translate-z: 0;

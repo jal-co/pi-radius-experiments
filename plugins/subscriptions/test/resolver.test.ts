@@ -15,6 +15,7 @@ import { admitOwner, OneThing, ThingRecords, Things } from "@earendil-works/pi-r
 import { Secrets } from "@earendil-works/pi-roam/v1/server/secrets";
 import { fetchCodexSubscriptionUsage } from "../adapters.ts";
 import { type SubscriptionAccount, Subscriptions, SubscriptionsWorkerReader } from "../contract.ts";
+import { CreditsOff } from "../credits-off.ts";
 import facet, { resolveOwnerAccounts, resolveSessionAccounts } from "../server.ts";
 
 const direct = "direct" as ProviderId;
@@ -78,6 +79,7 @@ function providers() {
 						return rows.find((r) => r.thing === thing)?.kind;
 					},
 				};
+			if (contract === CreditsOff) return { list: async () => [] };
 			if (contract === OneThing) return { thing: constant("radius-account") };
 			if (contract === ThingRecords)
 				return {
@@ -292,6 +294,12 @@ it("binds the worker reader to its authenticated session and filters before meta
 	assert.deepEqual(await two(), []);
 	assert.deepEqual(calls, ["scope:home:own"]);
 	assert.equal(requests, 1);
+	grants.set(work, [codex]);
+	assert.deepEqual(
+		(await one()).map((a) => a.usage?.plan),
+		["pro"],
+	);
+	assert.equal(requests, 1, "another chat takes the answer already there");
 });
 
 it("drops a ready status row when its Use grant is revoked during another provider's fetch", async (t) => {

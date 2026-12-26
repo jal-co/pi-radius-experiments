@@ -39,6 +39,10 @@ const UNKNOWN_TIMING: UsageWindowTiming = {
 	paceDifferenceSeconds: null,
 };
 
+/** Whether an Anthropic account goes on past its limits for money, as its usage says it. */
+export const EXTRA_USAGE_ON = { label: "Extra usage", value: "On" } as const;
+export const EXTRA_USAGE_OFF = { label: "Extra usage", value: "Off" } as const;
+
 /** Parses external ISO-8601 reset timestamps without local-time or rolled-calendar guesses. */
 export function parseSubscriptionUsageDate(value: string | undefined | null, invalidMessage: string): Date | null {
 	if (value == null) return null;

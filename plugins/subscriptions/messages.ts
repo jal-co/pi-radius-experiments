@@ -21,6 +21,10 @@ export const messages = subscriptionsPlugin.messages({
 		lastChecked: (at: string) => `Last checked ${at}`,
 		unusedLimits: (count: number) => `${count} unused ${count === 1 ? "limit" : "limits"}`,
 		otherAllowances: "Other allowances",
+		creditsOffLabel: "Move chats here at a limit",
+		creditsOffAbout:
+			"When another Claude account hits its limit. Turn on only if usage credits are off for this one.",
+		creditsOnAbout: "Anthropic says extra usage is on, so chats never move here by themselves.",
 		noMetered: "This provider reports no usage.",
 	},
 });

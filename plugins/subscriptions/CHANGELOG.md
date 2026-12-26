@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.3.0]
+
+- A chat whose Claude account hits its limit moves to another Claude account, where Pi's own retry answers. Only accounts
+  you switch on for it are used, and never one that Anthropic says has extra usage on.
+- One cache of the providers' answers for all pages and chats. Each had its own, so Anthropic was asked too often and
+  answered 429.
+
 ## [0.2.2]
 
 - The circle around an account's logo and the bars of its limits have the logo's colour, on a soft disc of it.

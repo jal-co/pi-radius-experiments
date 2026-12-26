@@ -3,7 +3,7 @@ import { BACKGROUND_CONTEXT, withAbortSignal } from "@earendil-works/pi-roam/v1"
 import type { ProviderId } from "@earendil-works/pi-roam/v1/providers";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type SubscriptionAccount, Subscriptions } from "./contract.ts";
+import { type CreditsOffMark, type SubscriptionAccount, Subscriptions } from "./contract.ts";
 
 const EMPTY_READ = [] as const;
 const POLL_INTERVAL_MS = 60_000;
@@ -101,6 +101,16 @@ function triggerSharedLoad(
 				}
 			}
 		});
+}
+
+/** Shows an account's mark as just saved, without reading every account's usage again. */
+export function showCreditsOff({ providerId, creditsOff }: CreditsOffMark): void {
+	publishStore({
+		...sharedSnapshot,
+		accounts: sharedSnapshot.accounts.map((each) =>
+			each.providerId === providerId ? { ...each, creditsOff } : each,
+		),
+	});
 }
 
 export function useSubscriptionsData(enabled: boolean): SubscriptionPollState {
