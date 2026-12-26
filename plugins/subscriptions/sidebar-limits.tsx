@@ -1,12 +1,11 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { AccountMark } from "./account-mark.tsx";
 import type { SubscriptionAccount } from "./contract.ts";
 import { Button, cn } from "./kit/kit.js";
 import { TONES } from "./limit-meter.tsx";
 import { fullest, limitsOf, limitView, money, percent } from "./limits.ts";
 import { type LimitsActions, LimitsPopover } from "./limits-popover.tsx";
 import { messages } from "./messages.ts";
-import { Ring } from "./ring.tsx";
+import { RingedMark } from "./ringed-mark.tsx";
 
 const MOST_LIMITS = 2;
 
@@ -27,31 +26,23 @@ export function SidebarLimits({
 			className="max-h-44 overflow-y-auto border-t p-2 font-sans"
 			data-subscriptions-rail=""
 		>
-			{accounts.map((account) => (
-				<LimitsPopover accounts={[account]} actions={actions} key={account.providerId} now={now} side="top">
-					<Button
-						className="w-full justify-start gap-2 px-1 font-normal text-sidebar-foreground"
-						data-subscription-row={account.providerId}
-						variant="ghost"
-					>
-						<RingedMark account={account} now={now} />
-						<span className="min-w-0 flex-1 truncate text-start">{account.accountName}</span>
-						<Figures account={account} now={now} />
-					</Button>
-				</LimitsPopover>
-			))}
+			{accounts.map((account) => {
+				const [limit] = fullest(limitsOf(account).shown, 1);
+				return (
+					<LimitsPopover accounts={[account]} actions={actions} key={account.providerId} now={now} side="top">
+						<Button
+							className="w-full justify-start gap-2 px-1 font-normal text-sidebar-foreground"
+							data-subscription-row={account.providerId}
+							variant="ghost"
+						>
+							<RingedMark account={account} limit={limit && limitView(limit, now)} size={26} />
+							<span className="min-w-0 flex-1 truncate text-start">{account.accountName}</span>
+							<Figures account={account} now={now} />
+						</Button>
+					</LimitsPopover>
+				);
+			})}
 		</section>
-	);
-}
-
-/** The account's logo inside its fullest limit. */
-function RingedMark({ account, now }: { readonly account: SubscriptionAccount; readonly now: number }) {
-	const [limit] = fullest(limitsOf(account).shown, 1);
-	return (
-		<span className={cn("relative grid size-6 shrink-0 place-items-center", account.stale && "opacity-60")}>
-			{limit ? <Ring className="absolute inset-0 size-6" limit={limitView(limit, now)} /> : null}
-			<AccountMark account={account} size={limit ? 12 : 16} />
-		</span>
 	);
 }
 

@@ -2,7 +2,7 @@
  * Claude's bloom from Simple Icons (https://simpleicons.org, `claude.svg`, CC0 1.0), in the colour the Claude (pool)
  * provider's own mark has.
  */
-const CLAUDE = "#D97757";
+export const CLAUDE = "#D97757";
 
 export function ClaudeMark({ size }: { readonly size: number }) {
 	return (

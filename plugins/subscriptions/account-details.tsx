@@ -7,6 +7,7 @@ import { Button, ChevronRightIcon, Collapsible, CollapsibleContent, CollapsibleT
 import { LimitMeter } from "./limit-meter.tsx";
 import { accountFacts, allowanceFacts, limitsOf, timestamp } from "./limits.ts";
 import { messages } from "./messages.ts";
+import { tintOf } from "./tint.ts";
 
 /** Everything one account reports: its limits, balance and allowances. */
 export function AccountDetails({ account, now }: { readonly account: SubscriptionAccount; readonly now: number }) {
@@ -22,7 +23,7 @@ export function AccountDetails({ account, now }: { readonly account: Subscriptio
 		const allowance = allowances.find((each) => each.quotaId === limit.meteredFeature);
 		return (
 			<div className="flex flex-col gap-1.5" key={`${limit.limitName}:${limit.kind}:${limit.durationSeconds}`}>
-				<LimitMeter limit={limit} now={now} />
+				<LimitMeter limit={limit} now={now} tint={tintOf(account)} />
 				{allowance ? <Facts facts={allowanceFacts(allowance)} /> : null}
 			</div>
 		);

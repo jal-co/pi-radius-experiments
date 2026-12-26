@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.2]
+
+- The circle around an account's logo and the bars of its limits have the logo's colour, on a soft disc of it.
+
 ## [0.2.1]
 
 - Each account in the sidebar has one circle, with its logo in the center, that fills with its fullest limit.

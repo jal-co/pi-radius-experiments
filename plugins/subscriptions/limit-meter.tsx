@@ -1,5 +1,5 @@
 import type { UsageWindow } from "./contract.ts";
-import { Progress } from "./kit/kit.js";
+import { cn, Progress } from "./kit/kit.js";
 import { limitView, percent, type Tone } from "./limits.ts";
 
 export const TONES: Record<Tone, string> = {
@@ -8,14 +8,16 @@ export const TONES: Record<Tone, string> = {
 	reached: "text-destructive",
 };
 
-const FILLS: Record<Tone, string> = {
-	neutral: "",
-	warning: "*:data-[slot=progress-indicator]:bg-warning",
-	reached: "*:data-[slot=progress-indicator]:bg-destructive",
-};
-
 /** One limit: a bar with a tick where even use would stand, and what comes of it. */
-export function LimitMeter({ limit, now }: { readonly limit: UsageWindow; readonly now: number }) {
+export function LimitMeter({
+	limit,
+	now,
+	tint,
+}: {
+	readonly limit: UsageWindow;
+	readonly now: number;
+	readonly tint: string;
+}) {
 	const view = limitView(limit, now);
 	return (
 		<div className="flex flex-col gap-1.5" data-subscription-window={limit.limitName}>
@@ -24,7 +26,12 @@ export function LimitMeter({ limit, now }: { readonly limit: UsageWindow; readon
 				<span className="shrink-0 text-muted-foreground tabular-nums">{percent(view.used)} used</span>
 			</div>
 			<div className="relative">
-				<Progress aria-label={view.label} className={FILLS[view.tone]} value={view.used} />
+				<Progress
+					aria-label={view.label}
+					className={cn("bg-current/18 *:data-[slot=progress-indicator]:bg-current", TONES[view.tone])}
+					style={view.tone === "neutral" ? { color: tint } : undefined}
+					value={view.used}
+				/>
 				{view.elapsed === undefined ? null : (
 					<span
 						aria-hidden="true"

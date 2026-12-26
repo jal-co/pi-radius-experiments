@@ -1,12 +1,11 @@
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
-import { AccountMark } from "./account-mark.tsx";
 import type { SubscriptionAccount } from "./contract.ts";
 import { SubscriptionsIcon } from "./icon.tsx";
 import { Button } from "./kit/kit.js";
 import { limitsOf, limitView, money, percent } from "./limits.ts";
 import { type LimitsActions, LimitsPopover } from "./limits-popover.tsx";
 import { messages } from "./messages.ts";
-import { Ring } from "./ring.tsx";
+import { RingedMark } from "./ringed-mark.tsx";
 
 const MOST_ACCOUNTS = 3;
 
@@ -44,20 +43,13 @@ export function FootGauge({
 		>
 			<Button
 				aria-label={said}
-				className="relative text-sidebar-foreground"
+				className="text-sidebar-foreground"
 				data-subscriptions-foot-gauge={featured?.providerId ?? ""}
 				size="icon-sm"
 				title={said}
 				variant="ghost"
 			>
-				{featured ? (
-					<>
-						{view ? <Ring className="absolute inset-1 size-5" limit={view} /> : null}
-						<AccountMark account={featured} size={view ? 10 : 16} />
-					</>
-				) : (
-					<SubscriptionsIcon />
-				)}
+				{featured ? <RingedMark account={featured} limit={view} size={24} /> : <SubscriptionsIcon />}
 			</Button>
 		</LimitsPopover>
 	);
