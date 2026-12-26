@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.systemmap",
+	"version": "0.1.0",
+	"title": "System Map",
+	"description": "Maps of how services connect, which people and agents trace, edit and point at together.",
+	"icon": "lan",
+	"requires": ["pi.harness", "pi.secrets", "pi.environments", "pi.sessions", "pi.files"]
+}

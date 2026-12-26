@@ -33,6 +33,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [Office](plugins/office) | Word documents, spreadsheets, slides and CSV files open in Files, and agents read and write them | [Rui Carmo](https://github.com/rcarmo/pi-roam-plugins) |
 | [PowerToys](plugins/powertoys) | How long each turn, tool and subagent took, meters of the machine in the sidebar, pane buttons, and files dropped into terminals | [Rui Carmo](https://github.com/rcarmo/pi-roam-plugins) |
 | [Usage](plugins/usage) | Tokens, cost and prompt cache of the last 7 or 30 days, by model | [Rui Carmo](https://github.com/rcarmo/pi-roam-plugins) |
+| [System Map](plugins/systemmap) | Maps of how services connect, which people and agents read and change together | [Rui Carmo](https://github.com/rcarmo/pi-roam-plugins) |
 
 [`ui/`](ui) is the shadcn/ui kit they are all drawn with.
 

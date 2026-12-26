@@ -13,6 +13,7 @@
 | Office | `plugins/office` | [rcarmo/pi-roam-plugins](https://github.com/rcarmo/pi-roam-plugins) by Rui Carmo, changed and renamed | MIT (`LICENSE` in the folder) |
 | PowerToys | `plugins/powertoys` | [rcarmo/pi-roam-plugins](https://github.com/rcarmo/pi-roam-plugins) by Rui Carmo, changed and renamed | MIT (`LICENSE` in the folder) |
 | Usage | `plugins/usage` | [rcarmo/pi-roam-plugins](https://github.com/rcarmo/pi-roam-plugins) by Rui Carmo, changed and renamed | MIT (`LICENSE` in the folder) |
+| System Map | `plugins/systemmap` | [rcarmo/pi-roam-plugins](https://github.com/rcarmo/pi-roam-plugins) by Rui Carmo, changed and renamed | MIT (`LICENSE` in the folder) |
 | The reviewer's instructions and rules | `plugins/guardrails` | [pi-auto-permissions](https://github.com/ogulcancelik/pi-extensions/tree/main/packages/pi-auto-permissions) by Can Celik, changed | MIT (`LICENSE` in the folder) |
 | Components | `ui/src/components/ui`, built into each `kit/` | [shadcn/ui](https://ui.shadcn.com) | MIT |
 | Their behaviour | bundled in `kit/kit.js` | [Radix Primitives](https://www.radix-ui.com/primitives), © WorkOS | MIT |

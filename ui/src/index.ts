@@ -27,6 +27,7 @@ export { ErrorLine } from "./components/error-line.tsx"
 export { cn } from "cn"
 export { portalRoot } from "./lib/portal.ts"
 export {
+  ActivityIcon,
   ArrowDownIcon,
   ArrowLeftIcon,
   ArrowUpIcon,
@@ -38,8 +39,10 @@ export {
   CircleDashedIcon,
   CircleStopIcon,
   ClockIcon,
+  CodeIcon,
   CornerDownLeftIcon,
   CircleAlertIcon,
+  DownloadIcon,
   EyeIcon,
   EyeOffIcon,
   FolderGit2Icon,
