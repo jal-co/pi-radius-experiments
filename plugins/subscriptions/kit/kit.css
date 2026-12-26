@@ -1230,6 +1230,11 @@
       margin-bottom: calc(var(--spacing) * 4);
     }
   }
+  .\[\&_path\]\:fill-current\! {
+    & path {
+      fill: currentcolor !important;
+    }
+  }
   .\[\&_svg\]\:pointer-events-none {
     & svg {
       pointer-events: none;

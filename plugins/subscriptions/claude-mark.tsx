@@ -4,12 +4,12 @@
  */
 export const CLAUDE = "#D97757";
 
-export function ClaudeMark({ size }: { readonly size: number }) {
+export function ClaudeMark({ size, color = CLAUDE }: { readonly size: number; readonly color?: string }) {
 	return (
 		<svg
 			aria-hidden="true"
 			className="shrink-0"
-			fill={CLAUDE}
+			fill={color}
 			style={{ width: size, height: size }}
 			viewBox="0 0 24 24"
 		>

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.1]
+
+- The logos in the sidebar's circles are smaller and have one colour, their circle's, in its yellow and red too.
+
 ## [0.3.0]
 
 - A chat whose Claude account hits its limit moves to another Claude account, where Pi's own retry answers. Only accounts
