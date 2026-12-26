@@ -11,6 +11,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | Plugin | What it does |
 | --- | --- |
 | [Command](plugins/command) | One board for what waits on you: questions to answer in place, pull requests to merge, your Linear issues and every agent task. A coordinator chat dispatches work and hears the reports |
+| [Home page](plugins/home-page) | A calm page to start from: what waits for you, what works now, your last sessions, and how much of your plans is used |
 | [Ask](plugins/ask) | Agents stop and ask you: several questions in one form, a yes or no, a pick, a written answer. Also **Add to chat**: select words and press Cmd+L |
 | [Agent messages](plugins/agent-messages) | What agents write to each other, as one line each in the chat: a report, a request, a reply. What needs you stands out |
 | [Pierre Dark](plugins/pierre-theme) | A near-black theme with Geist, its own composer controls and model picker, and Share on the tab row |
@@ -41,7 +42,7 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
-# and any of: agent-messages, alerts, close-tab, guardrails, hide-secrets, jalco-sidebar, github, roam-secrets, autocompact, claude-pool
+# and any of: agent-messages, alerts, close-tab, guardrails, hide-secrets, home-page, jalco-sidebar, github, roam-secrets, autocompact, claude-pool
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach

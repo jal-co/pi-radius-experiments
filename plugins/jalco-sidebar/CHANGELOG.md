@@ -1,3 +1,7 @@
+## [Unreleased]
+
+- The Home page plugin can show a session's repository.
+
 ## [0.8.0]
 
 - Renamed from Threads to jalco-sidebar (`jalco.sidebar`). It is based on

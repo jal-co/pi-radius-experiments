@@ -2,6 +2,7 @@
 
 ## [Unreleased]
 
+- The Home page plugin can show how much of each account's limits is used.
 - Claude is no longer told that it works in an empty temporary folder without git on the Pi's machine: that is where the
   `claude` command runs, not the session. Only Pi Roam's own line on the machine and folder is left. Chats from before
   get this too; the first answer of each writes its prompt cache once more.
