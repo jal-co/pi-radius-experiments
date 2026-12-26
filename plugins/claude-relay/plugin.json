@@ -1,0 +1,11 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "jalco.claude-relay",
+	"version": "0.1.0",
+	"title": "Claude relay",
+	"description": "A model provider over the Anthropic sign-ins this Pi already has, in your order. When one reaches its plan's limit, the next takes over until it resets.",
+	"icon": "arrow-right",
+	"requires": [
+		"pi.providers"
+	]
+}

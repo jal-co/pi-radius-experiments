@@ -19,6 +19,7 @@ They are built for one person's setup and change often. Take what is useful; exp
 | [Close tab](plugins/close-tab) | Cmd+W closes the split you're in, also while you're clicked into a widget |
 | [Guardrails](plugins/guardrails) | A small model checks commits, pushes, deletes and the like against what you asked for. What you didn't ask for waits for your yes |
 | [Hide secrets](plugins/hide-secrets) | API keys, tokens and passwords are hidden before a chat stores them or a model reads them |
+| [Claude relay](plugins/claude-relay) | Several Anthropic sign-ins as one model provider, in your order. One at its limit waits for its reset while the next answers |
 
 **Changed copies of other people's**, for Pi Roam 1.10 and in the same look
 
@@ -47,7 +48,7 @@ cd pi-roam-stuff
 pi-roam plugin install "$PWD/plugins/pierre-theme"
 pi-roam plugin install "$PWD/plugins/ask"
 pi-roam plugin install "$PWD/plugins/command"
-# and any of: agent-messages, alerts, close-tab, guardrails, hide-secrets, home-page, jalco-sidebar, github, roam-secrets, autocompact, claude-pool
+# and any of: agent-messages, alerts, close-tab, guardrails, hide-secrets, home-page, jalco-sidebar, github, roam-secrets, autocompact, claude-pool, claude-relay
 ```
 
 Each is a plugin of its own, so install only those you want, then reload the page. The server code of a plugin can reach

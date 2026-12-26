@@ -21,7 +21,8 @@
 | Class names | bundled in `kit/kit.js` | [class-variance-authority](https://cva.style), [cn](https://www.npmjs.com/package/cn) | Apache-2.0, MIT |
 | Styles | `kit/kit.css` | [Tailwind CSS](https://tailwindcss.com), [tw-animate-css](https://github.com/Wombosvideo/tw-animate-css) | MIT |
 | Geist, Geist Mono | `plugins/pierre-theme/fonts` | [Vercel](https://vercel.com/font), packed by [Fontsource](https://fontsource.org) | OFL 1.1 (`fonts/OFL.txt`) |
-| Claude's mark | `plugins/claude-pool/claude-mark.tsx`, `plugins/subscriptions/claude-mark.tsx` | [Simple Icons](https://simpleicons.org) | CC0 1.0 |
+| Claude relay's server and test set-up | parts of `plugins/claude-relay/server.ts` and `test/relay.test.ts` follow `plugins/claude-pool` | [HazAT/pi-roam-plugins](https://github.com/HazAT/pi-roam-plugins) by Daniel Griesser | MIT |
+| Claude's mark | `plugins/claude-pool/claude-mark.tsx`, `plugins/claude-relay/claude-mark.tsx`, `plugins/subscriptions/claude-mark.tsx` | [Simple Icons](https://simpleicons.org) | CC0 1.0 |
 | Makers' logos | `plugins/pierre-theme/provider-logos.ts` | [models.dev](https://github.com/sst/models.dev) | MIT, text in the file; the marks are their owners' |
 
 ## Ideas followed
