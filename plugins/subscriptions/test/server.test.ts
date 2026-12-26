@@ -49,6 +49,7 @@ it("keeps Radius credentials on the configured HTTPS gateway and rejects invalid
 	const fetcher = async (url: string, init: RequestInit) => {
 		calls.push(url);
 		assert.equal(init.redirect, "error");
+		if (url.endsWith("/context")) return jsonResponse({}, 404);
 		return jsonResponse({
 			currency: "USD",
 			balance: { available: 2 },
@@ -65,7 +66,65 @@ it("keeps Radius credentials on the configured HTTPS gateway and rejects invalid
 	}
 	assert.equal(calls.length, 0);
 	await fetchRadiusUsage("fixture", fetcher, "gateway.example:9443/v1");
-	assert.deepEqual(calls, ["https://gateway.example:9443/v1/billing"]);
+	assert.deepEqual(calls, ["https://gateway.example:9443/v1/billing", "https://gateway.example:9443/v1/context"]);
+});
+
+const RADIUS_BILLING = {
+	currency: "USD",
+	balance: { available: 0 },
+	current_period: { ends_at: "2027-01-01T00:00:00Z", actual_charged: 0 },
+};
+const RADIUS_CONTEXT = { actor: { principal_id: "usr_me" }, organization: { id: "org_1" } };
+
+it("reads the monthly credit of the signed-in person's own Radius seat, apart from the balance", async () => {
+	const calls: string[] = [];
+	const usage = await fetchRadiusUsage("fixture", async (url) => {
+		calls.push(new URL(url).pathname);
+		if (url.endsWith("/context")) return jsonResponse(RADIUS_CONTEXT);
+		if (!url.endsWith("/membership")) return jsonResponse(RADIUS_BILLING);
+		return jsonResponse({
+			tiers: [{ id: "tier_2", label: "Pro" }],
+			membership: {
+				current_period_start: "2026-12-23T00:00:00.000Z",
+				current_period_end: "2027-01-23T00:00:00.000Z",
+			},
+			seats: [
+				{ principal_id: "usr_other", tier: "tier_2", allowance: 40, used: 39 },
+				{ principal_id: "usr_me", tier: "tier_2", allowance: 40, used: 10 },
+			],
+		});
+	});
+	assert.deepEqual(calls, ["/v1/billing", "/v1/context", "/v1/organizations/org_1/billing/membership"]);
+	assert.equal(usage.plan, "Pro");
+	assert.equal(usage.windows[0]?.usedPercent, 25);
+	assert.equal(usage.windows[0]?.durationSeconds, 31 * 86400);
+	assert.deepEqual(usage.details, [{ label: "Plan credit left", value: "$30.00 of $40.00" }]);
+	assert.equal(usage.balance?.available, 0);
+});
+
+it("shows Radius's balance alone without a plan, but never takes a failed plan read for no plan", async () => {
+	const answering = (membership: () => Response) => async (url: string) =>
+		url.endsWith("/context")
+			? jsonResponse(RADIUS_CONTEXT)
+			: url.endsWith("/membership")
+				? membership()
+				: jsonResponse(RADIUS_BILLING);
+	for (const none of [
+		() => jsonResponse({ tiers: [], membership: null, seats: [] }),
+		() => jsonResponse({}, 403),
+		() => jsonResponse({}, 404),
+	]) {
+		const usage = await fetchRadiusUsage("fixture", answering(none));
+		assert.deepEqual(usage.windows, []);
+		assert.equal(usage.balance?.available, 0);
+	}
+	await assert.rejects(
+		fetchRadiusUsage(
+			"fixture",
+			answering(() => jsonResponse({}, 503)),
+		),
+		/HTTP 503/,
+	);
 });
 
 it("normalises payloads across all eleven Pi Roam subscription and credit usage adapters", async () => {
@@ -135,12 +194,14 @@ it("normalises payloads across all eleven Pi Roam subscription and credit usage 
 	);
 	assert.equal(opencode.windows.length, 3);
 
-	const radius = await fetchRadiusUsage("rad_123", async () =>
-		jsonResponse({
-			currency: "USD",
-			balance: { available: 42.5 },
-			current_period: { ends_at: "2027-01-01T00:00:00Z", actual_charged: 7.5 },
-		}),
+	const radius = await fetchRadiusUsage("rad_123", async (url) =>
+		url.endsWith("/context")
+			? jsonResponse({}, 404)
+			: jsonResponse({
+					currency: "USD",
+					balance: { available: 42.5 },
+					current_period: { ends_at: "2027-01-01T00:00:00Z", actual_charged: 7.5 },
+				}),
 	);
 	assert.equal(radius.balance?.available, 42.5);
 	assert.equal(radius.balance?.monthSpend, 7.5);

@@ -2,11 +2,11 @@ import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { AccountMark } from "./account-mark.tsx";
 import type { SubscriptionAccount } from "./contract.ts";
 import { SubscriptionsIcon } from "./icon.tsx";
-import { Button, cn } from "./kit/kit.js";
-import { TONES } from "./limit-meter.tsx";
+import { Button } from "./kit/kit.js";
 import { limitsOf, limitView, money, percent } from "./limits.ts";
 import { type LimitsActions, LimitsPopover } from "./limits-popover.tsx";
 import { messages } from "./messages.ts";
+import { Ring } from "./ring.tsx";
 
 const MOST_ACCOUNTS = 3;
 
@@ -52,9 +52,7 @@ export function FootGauge({
 			>
 				{featured ? (
 					<>
-						{view ? (
-							<Ring className={view.tone === "neutral" ? "text-primary" : TONES[view.tone]} used={view.used} />
-						) : null}
+						{view ? <Ring className="absolute inset-1 size-5" limit={view} /> : null}
 						<AccountMark account={featured} size={view ? 10 : 16} />
 					</>
 				) : (
@@ -62,22 +60,5 @@ export function FootGauge({
 				)}
 			</Button>
 		</LimitsPopover>
-	);
-}
-
-function Ring({ used, className }: { readonly used: number; readonly className: string }) {
-	return (
-		<svg
-			aria-hidden="true"
-			className={cn("absolute inset-1 size-5 -rotate-90", className)}
-			fill="none"
-			strokeWidth="2"
-			viewBox="0 0 20 20"
-		>
-			<circle className="stroke-input" cx="10" cy="10" r="9" />
-			{used > 0 ? (
-				<circle cx="10" cy="10" pathLength="100" r="9" stroke="currentColor" strokeDasharray={`${used} 100`} />
-			) : null}
-		</svg>
 	);
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0]
+
+- Radius shows the monthly credit of your plan. Only the topped-up balance was read, so a plan showed as $0.00.
+- The sidebar's limits are circles that fill up.
+- Anthropic accounts have Claude's bloom.
+
 ## [0.1.0]
 
 - First version, from Rui Carmo's Subscriptions 0.1.8. One line for each account in the sidebar in place of its meters, the

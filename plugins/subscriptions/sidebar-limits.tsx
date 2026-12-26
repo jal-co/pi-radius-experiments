@@ -6,6 +6,7 @@ import { TONES } from "./limit-meter.tsx";
 import { fullest, limitsOf, limitView, money, percent } from "./limits.ts";
 import { type LimitsActions, LimitsPopover } from "./limits-popover.tsx";
 import { messages } from "./messages.ts";
+import { Ring } from "./ring.tsx";
 
 const MOST_LIMITS = 2;
 
@@ -60,7 +61,8 @@ function Figures({ account, now }: { readonly account: SubscriptionAccount; read
 			{limits.map((limit) => {
 				const view = limitView(limit, now);
 				return (
-					<span className="flex gap-1" key={`${view.label}:${limit.kind}`}>
+					<span className="flex items-center gap-1" key={`${view.label}:${limit.kind}`}>
+						<Ring className="size-3.5" limit={view} />
 						<span className="max-w-16 truncate text-muted-foreground">{view.short}</span>
 						<span className={view.tone === "neutral" ? undefined : TONES[view.tone]}>{percent(view.used)}</span>
 					</span>

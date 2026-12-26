@@ -6,9 +6,12 @@ import type { UsageWindow } from "./contract.ts";
 /** Expected provider or authentication failures safe to surface in the Subscriptions UI. */
 export class SubscriptionUsageError extends Error {
 	readonly retryAfterSeconds: number | null;
-	constructor(message: string, retryAfterSeconds: number | null = null) {
+	/** The provider's HTTP status, when it answered with a refusal. */
+	readonly status: number | null;
+	constructor(message: string, retryAfterSeconds: number | null = null, status: number | null = null) {
 		super(message);
 		this.retryAfterSeconds = retryAfterSeconds;
+		this.status = status;
 	}
 }
 

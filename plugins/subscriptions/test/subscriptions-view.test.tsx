@@ -186,6 +186,12 @@ it("keeps one line for each account above the sidebar's foot and shows the rest 
 		assert.match(row(COPILOT_ACCOUNT)?.textContent ?? "", /GitHub Copilot30d35%/);
 		assert.match(row(RADIUS_ACCOUNT)?.textContent ?? "", /Radius Credits\$84\.20/);
 	});
+	const fill = row(COPILOT_ACCOUNT)?.querySelector("[data-subscriptions-ring] circle:last-of-type");
+	assert.equal(fill?.getAttribute("stroke-dasharray"), "35 100");
+	assert.ok(
+		row(RADIUS_ACCOUNT)?.querySelector("[data-subscriptions-ring]") === null,
+		"a balance has no limit to fill",
+	);
 	const dock = document.querySelector<HTMLElement>("[data-coding-sidebar] [data-rcarmo-rail-dock]");
 	assert.ok(dock?.nextElementSibling === document.querySelector("[data-coding-sidebar] [data-coding-rail-foot]"));
 	assert.equal(dock?.querySelector<HTMLElement>('[data-rcarmo-rail-slot="subscriptions"]')?.style.order, "10");

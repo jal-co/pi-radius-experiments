@@ -140,7 +140,8 @@ async function fetchSubscriptionUsageJson<S extends Schema<unknown>>(
 ): Promise<Static<S>> {
 	const response = await requestSubscriptionUsage(url, init, msgs.unreachable, fetcher);
 	if (response.status === 401) throw new SubscriptionUsageError(msgs.rejected);
-	if (!response.ok) throw new SubscriptionUsageError(msgs.unavailable(response.status), usageRetryAfter(response));
+	if (!response.ok)
+		throw new SubscriptionUsageError(msgs.unavailable(response.status), usageRetryAfter(response), response.status);
 	return readSubscriptionUsageJson(response, schema, msgs);
 }
 
@@ -932,35 +933,93 @@ function normalizeGatewayOrigin(raw?: string | undefined): string {
 	return parsed.origin;
 }
 
+const radiusContextSchema = obj({
+	actor: obj({ principal_id: str({ min: 1 }) }),
+	organization: obj({ id: str({ min: 1 }) }),
+});
+
+const radiusMembershipSchema = obj({
+	tiers: arr(obj({ id: str(), label: str() })),
+	membership: union([obj({ current_period_start: str(), current_period_end: str() }), nul()]),
+	seats: arr(obj({ principal_id: str(), tier: str(), allowance: opt(num()), used: opt(num()) })),
+});
+
+const RADIUS_MESSAGES: SubscriptionUsageMessages = {
+	unreachable: "Could not reach Radius to check credits. Try again.",
+	rejected: "Radius rejected the credentials. Reconnect Radius.",
+	unavailable: (status) => `Radius credits are unavailable (HTTP ${status}). Try again later.`,
+	invalid: "Radius returned an invalid billing response.",
+	unrecognized: "Radius returned an unrecognized billing response.",
+};
+
+type RadiusPlan = Pick<SubscriptionUsage, "plan" | "windows" | "details">;
+
+/** The monthly credit of the signed-in person's own seat: Radius counts it apart from the balance they topped up. */
+async function fetchRadiusPlan(
+	origin: string,
+	init: RequestInit,
+	currency: string,
+	fetcher: Fetcher,
+): Promise<RadiusPlan | undefined> {
+	const read = <S extends Schema<unknown>>(path: string, schema: S) =>
+		fetchSubscriptionUsageJson(`${origin}/v1/${path}`, init, schema, RADIUS_MESSAGES, fetcher);
+	const { actor, organization } = await read("context", radiusContextSchema);
+	const { membership, seats, tiers } = await read(
+		`organizations/${encodeURIComponent(organization.id)}/billing/membership`,
+		radiusMembershipSchema,
+	);
+	const seat = seats.find((each) => each.principal_id === actor.principal_id);
+	if (!membership || !seat?.allowance || seat.used === undefined) return undefined;
+	const start = parseSubscriptionUsageDate(membership.current_period_start, RADIUS_MESSAGES.unrecognized);
+	const end = parseSubscriptionUsageDate(membership.current_period_end, RADIUS_MESSAGES.unrecognized);
+	const amount = new Intl.NumberFormat("en-US", { style: "currency", currency });
+	const left = Math.max(0, seat.allowance - seat.used);
+	return {
+		plan: tiers.find((tier) => tier.id === seat.tier)?.label ?? null,
+		windows: [
+			{
+				limitName: "Plan credit",
+				meteredFeature: null,
+				kind: "primary",
+				usedPercent: (seat.used / seat.allowance) * 100,
+				durationSeconds: start && end ? (end.getTime() - start.getTime()) / 1000 : null,
+				resetsAt: end?.toISOString() ?? null,
+			},
+		],
+		details: [{ label: "Plan credit left", value: `${amount.format(left)} of ${amount.format(seat.allowance)}` }],
+	};
+}
+
 export async function fetchRadiusUsage(
 	accessToken: string,
 	fetcher: Fetcher = fetch,
 	gatewayUrl?: string | undefined,
 ): Promise<SubscriptionUsage> {
 	const origin = normalizeGatewayOrigin(gatewayUrl);
-	const payload = await fetchSubscriptionUsageJson(
+	const init = { headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } };
+	const billing = await fetchSubscriptionUsageJson(
 		`${origin}/v1/billing`,
-		{ headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" } },
+		init,
 		radiusPayloadSchema,
-		{
-			unreachable: "Could not reach Radius to check credits. Try again.",
-			rejected: "Radius rejected the credentials. Reconnect Radius.",
-			unavailable: (status) => `Radius credits are unavailable (HTTP ${status}). Try again later.`,
-			invalid: "Radius returned an invalid billing response.",
-			unrecognized: "Radius returned an unrecognized billing response.",
-		},
+		RADIUS_MESSAGES,
 		fetcher,
 	);
+	const plan = await fetchRadiusPlan(origin, init, billing.currency, fetcher).catch((error: unknown) => {
+		// A credential that may not read plans still has its balance. Any other failure must not pass for "no plan".
+		if (error instanceof SubscriptionUsageError && (error.status === 403 || error.status === 404)) return undefined;
+		throw error;
+	});
 	return {
 		plan: null,
+		windows: [],
+		...plan,
 		checkedAt: new Date().toISOString(),
 		allowed: null,
 		limitReached: null,
-		windows: [],
 		balance: {
-			currency: payload.currency,
-			available: payload.balance.available,
-			monthSpend: payload.current_period.actual_charged,
+			currency: billing.currency,
+			available: billing.balance.available,
+			monthSpend: billing.current_period.actual_charged,
 		},
 	};
 }

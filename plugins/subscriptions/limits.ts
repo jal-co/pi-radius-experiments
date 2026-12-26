@@ -108,16 +108,24 @@ export function fullest(limits: readonly UsageWindow[], most: number): readonly 
 
 export type Fact = readonly [label: string, value: string];
 
-export function accountFacts({ usage }: SubscriptionAccount): readonly Fact[] {
+export function accountFacts({ usage, provider }: SubscriptionAccount): readonly Fact[] {
 	if (!usage) return [];
+	const besidePlan = provider === "radius" && usage.windows.length > 0;
 	const facts: Fact[] = (usage.details ?? []).map(({ label, value }) => [label, value]);
 	const { balance, credits, resets } = usage;
 	if (credits?.unlimited) facts.push(["Credit balance", "Unlimited"]);
 	else if (credits?.balance != null) facts.push(["Credit balance", credits.balance]);
 	if (resets) facts.push(["Available resets", numbers.format(resets.available)]);
-	if (balance) facts.push(["Available credit", money(balance.currency, balance.available)]);
+	if (balance)
+		facts.push([
+			besidePlan ? "Credit beyond the plan" : "Available credit",
+			money(balance.currency, balance.available),
+		]);
 	if (balance && balance.monthSpend !== null)
-		facts.push(["Spent this month", money(balance.currency, balance.monthSpend)]);
+		facts.push([
+			besidePlan ? "Spent beyond the plan" : "Spent this month",
+			money(balance.currency, balance.monthSpend),
+		]);
 	if (usage.limitReached) facts.push(["Account status", "Limit reached"]);
 	return facts;
 }
